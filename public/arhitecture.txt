@@ -1,0 +1,63 @@
+vender-mlk/
+├── prisma/
+│   └── schema.prisma
+├── supabase/
+│   └── functions/
+│       └── ingest/
+│           └── index.ts          # primește datele de la device
+├── firmware/                     #  codul vmlk 1.13.x, în același repo
+├── public/
+│   └── images/
+├── .env.example
+└── src/
+    ├── app/
+    │   ├── layout.tsx
+    │   ├── globals.css
+    │   ├── sitemap.ts
+    │   ├── robots.ts
+    │   ├── (site)/               # public, SEO
+    │   │   ├── page.tsx
+    │   │   ├── produse/
+    │   │   ├── cerere-oferta/
+    │   │   ├── despre/
+    │   │   ├── blog/
+    │   │   └── contact/
+    │   ├── (retea)/
+    │   │   └── retea/
+    │   ├── (auth)/
+    │   │   └── login/
+    │   ├── (cont)/               # portal client
+    │   │   └── cont/
+    │   ├── (admin)/              # administrare + IoT
+    │   │   └── admin/
+    │   │       └── iot/
+    │   └── api/
+    │       ├── rfq/
+    │       ├── orders/
+    │       └── public/
+    ├── modules/                  # logica de business
+    │   ├── catalog/
+    │   ├── pricing/
+    │   ├── orders/
+    │   ├── rfq/
+    │   ├── network/
+    │   ├── iot/
+    │   └── billing/
+    ├── components/
+    │   ├── ui/
+    │   ├── glass/
+    │   ├── layout/
+    │   ├── site/
+    │   ├── map/
+    │   ├── iot/
+    │   └── admin/
+    ├── lib/
+    │   ├── brand.ts
+    │   ├── db.ts
+    │   ├── auth.ts
+    │   ├── supabase.ts
+    │   └── utils.ts
+    ├── styles/
+    │   └── tokens.css
+    ├── types/
+    └── middleware.ts

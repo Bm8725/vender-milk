@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+body {
+  background:
+    radial-gradient(circle at 95% 0%, #9fe3b9 0%, transparent 38%),
+    radial-gradient(circle at 0% 55%, #cdefa8 0%, transparent 36%),
+    radial-gradient(circle at 100% 90%, #a8e8d6 0%, transparent 34%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font-body), sans-serif;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display), sans-serif;
+  letter-spacing: -0.02em;
+}
+
+:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }

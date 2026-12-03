@@ -1,0 +1,308 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Prisma 6: decomentează cele două linii de mai jos.
+  // Prisma 7: URL-urile se setează în prisma.config.ts, nu aici.
+  // url       = env("DATABASE_URL")
+  // directUrl = env("DIRECT_URL")
+}
+
+// ==========================================
+// 1. UTILIZATORI & MULTI-TENANCY (Firme)
+// ==========================================
+
+enum UserRole {
+  SUPER_ADMIN   // Echipa Vender-MLK (producător/admin)
+  ORG_OWNER     // Fermier / Proprietar de rețea de vendere
+  ORG_OPERATOR  // Angajat care încarcă lapte / face igienizare
+}
+
+enum ApprovalStatus {
+  APPROVED  // Poate folosi aplicația
+  PENDING   // Așteaptă aprobarea unui SUPER_ADMIN (cerere de administrator)
+  REJECTED  // Cererea a fost respinsă
+}
+
+model User {
+  id            String    @id @default(uuid()) // ID-ul utilizatorului din Neon Auth
+  email         String    @unique
+  fullName      String?
+  phone         String?
+  role          UserRole  @default(ORG_OWNER)
+
+  // Aprobare pentru conturile de administrator.
+  // Rolul SUPER_ADMIN se setează DOAR la aprobare (sau prin ADMIN_EMAILS), niciodată din formular.
+  approvalStatus ApprovalStatus @default(APPROVED)
+  requestedRole  UserRole?
+  approvedById   String?
+  approvedBy     User?     @relation("UserApprovals", fields: [approvedById], references: [id])
+  approvedUsers  User[]    @relation("UserApprovals")
+  approvedAt     DateTime?
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Organization {
+  id            String    @id @default(uuid())
+  name          String    // Ex: Ferma Lactate Bio SRL
+  cui           String?   @unique // Cod Unic de Înregistrare
+  regCom        String?
+  address       String?
+  billingEmail  String?
+  onboardingStep Int      @default(0) // Pasul de configurare la care a rămas fermierul
+
+  users         User[]
+  devices       Device[]
+  rfqs          Rfq[]
+  orders        Order[]
+  invoices      Invoice[]
+  invitations   Invitation[]
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// Invitații pentru angajați (link cu token, valabil limitat)
+model Invitation {
+  id             String       @id @default(uuid())
+  email          String
+  role           UserRole     @default(ORG_OPERATOR)
+  tokenHash      String       @unique // se salvează doar hash-ul, tokenul merge pe email
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedById    String
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+
+  createdAt      DateTime     @default(now())
+
+  @@index([email])
+}
+
+// ==========================================
+// 2. CATALOG, OFERTE (RFQ), COMENZI & FACTURI
+// ==========================================
+
+enum ProductCategory {
+  VENDING_MACHINE // Automate lapte (interior/exterior)
+  TANK            // Tancuri de răcire / schimb
+  CONSUMABLE      // Sticle, capace, detergenți igienizare
+  SPARE_PART      // Pompe, electrovalve, senzori, plăci vmlk
+}
+
+model Product {
+  id            String          @id @default(uuid())
+  slug          String          @unique
+  sku           String          @unique
+  name          String
+  description   String?
+  category      ProductCategory
+  basePrice     Decimal         @db.Decimal(10, 2)
+  currency      String          @default("RON")
+  specs         Json?           // Ex: {"capacitate_litri": 200, "putere_w": 850}
+  images        String[]
+  isActive      Boolean         @default(true)
+
+  orderItems    OrderItem[]
+  rfqItems      RfqItem[]
+
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+enum RfqStatus {
+  NEW
+  IN_REVIEW
+  QUOTED
+  ACCEPTED
+  REJECTED
+}
+
+model Rfq {
+  id             String       @id @default(uuid())
+  referenceCode  String       @unique // Ex: RFQ-2026-0042
+  status         RfqStatus    @default(NEW)
+
+  // Poate fi trimis de un client logat sau un vizitator din site
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  contactName    String
+  contactEmail   String
+  contactPhone   String
+  companyName    String?
+  notes          String?
+
+  items          RfqItem[]
+  convertedOrder Order?
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model RfqItem {
+  id          String   @id @default(uuid())
+  rfqId       String
+  rfq         Rfq      @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  quantity    Int      @default(1)
+  customNotes String?  // Ex: "Branding personalizat + modul POS"
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  IN_PRODUCTION
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model Order {
+  id             String       @id @default(uuid())
+  orderNumber    String       @unique // Ex: CMD-2026-0105
+  status         OrderStatus  @default(PENDING)
+  totalAmount    Decimal      @db.Decimal(10, 2)
+  currency       String       @default("RON")
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  rfqId          String?      @unique
+  rfq            Rfq?         @relation(fields: [rfqId], references: [id])
+
+  items          OrderItem[]
+  invoices       Invoice[]
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+}
+
+model Invoice {
+  id             String       @id @default(uuid())
+  invoiceNumber  String       @unique
+  amount         Decimal      @db.Decimal(10, 2)
+  isPaid         Boolean      @default(false)
+  dueDate        DateTime?
+  pdfUrl         String?
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  orderId        String?
+  order          Order?       @relation(fields: [orderId], references: [id])
+
+  createdAt      DateTime     @default(now())
+}
+
+// ==========================================
+// 3. IoT, TELEMETRIE & REȚEA PUBLICĂ
+// ==========================================
+
+enum DeviceStatus {
+  ONLINE
+  OFFLINE
+  MAINTENANCE   // Igienizare / Mentenanță în curs
+  OUT_OF_STOCK  // Stoc epuizat
+  ALERT         // Eroare critică (ex: temperatură ridicată)
+}
+
+model Device {
+  id               String       @id @default(uuid())
+  serialNumber     String       @unique // Ex: VMLK-00142
+  apiKeyHash       String       @unique // Token secret folosit de firmware-ul 1.13.x
+  firmwareVersion  String       @default("1.13.0")
+
+  // Detalii Rețea & Hartă Publică
+  publicName       String       // Ex: "Dozator Piața Centrală"
+  isPublicOnMap    Boolean      @default(true)
+  address          String?
+  city             String?
+  latitude         Float?
+  longitude        Float?
+  milkPricePerLiter Decimal?    @db.Decimal(6, 2)
+
+  // Stare Live (actualizată de ruta de ingest)
+  status           DeviceStatus @default(OFFLINE)
+  currentTempC     Float?       // Temperatura curentă în tanc
+  currentLevelL    Float?       // Litri rămași
+  tankCapacityL    Float        @default(200)
+  doorOpen         Boolean      @default(false)
+  lastCleaningAt   DateTime?    // Ultima igienizare (important DSV)
+  lastHeartbeatAt  DateTime?
+
+  organizationId   String?
+  organization     Organization? @relation(fields: [organizationId], references: [id])
+
+  telemetryLogs    TelemetryLog[]
+  salesLogs        SaleLog[]
+  alerts           DeviceAlert[]
+
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+}
+
+model TelemetryLog {
+  id           BigInt   @id @default(autoincrement())
+  deviceId     String
+  device       Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  tempC        Float
+  levelL       Float
+  voltage      Float?   // Tensiune alimentare / baterie backup
+  rssi         Int?     // Semnal GSM/WiFi
+  rawPayload   Json?    // Payload-ul brut trimis de placa vmlk
+  recordedAt   DateTime @default(now())
+
+  @@index([deviceId, recordedAt(sort: Desc)])
+}
+
+model SaleLog {
+  id            BigInt   @id @default(autoincrement())
+  deviceId      String
+  device        Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  litersDispensed Float
+  amountPaid      Decimal  @db.Decimal(8, 2)
+  paymentMethod   String   // CASH, CARD_POS, VOUCHER
+  soldAt          DateTime @default(now())
+
+  @@index([deviceId, soldAt(sort: Desc)])
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+model DeviceAlert {
+  id          String        @id @default(uuid())
+  deviceId    String
+  device      Device        @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  severity    AlertSeverity
+  code        String        // Ex: TEMP_HIGH, DOOR_OPEN_LONG, PUMP_ERR
+  message     String
+  isResolved  Boolean       @default(false)
+  resolvedAt  DateTime?
+
+  createdAt   DateTime      @default(now())
+
+  @@index([deviceId, isResolved])
+}
