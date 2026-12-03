@@ -19,6 +19,7 @@ async function Redirector({ searchParams }: { searchParams: Promise<{ tip?: stri
   if (user.approvalStatus !== 'APPROVED') redirect('/in-asteptare');
   if (user.role === 'SUPER_ADMIN') redirect('/admin');
   redirect('/cont');
+  return null;
 }
 
 export default function BunVenitPage({ searchParams }: { searchParams: Promise<{ tip?: string }> }) {
