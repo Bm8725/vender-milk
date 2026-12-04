@@ -5,7 +5,8 @@
  */
 import { Suspense } from 'react';
 import { auth } from '@/lib/auth';
-import NavbarClient, { type NavUser } from './NavbarClient';
+import NavbarClient from './NavbarClient';
+import type { NavUser } from './nav-shared';
 
 async function NavbarWithSession() {
   let user: NavUser | null = null;

@@ -1,12 +1,16 @@
 /**
  * src/app/(site)/page.tsx
- * Prima pagină (Home). Conținut static, fără apeluri la baza de date.
+ * Prima pagină (Home), cu ilustrațiile din /public/images și animații CSS.
+ * Conținut static, fără apeluri la baza de date.
  */
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { brand, ctaLink } from '@/lib/brand';
 import { Icon, type IconName } from '@/components/site/icons';
-import HeroMachine from '@/components/site/HeroMachine';
+import SiteAnimations from '@/components/site/animations';
+import Reveal from '@/components/site/Reveal';
+import HeroLive from '@/components/site/HeroLive';
 
 export const metadata: Metadata = {
   title: 'Vender-MLK | Automate de lapte pentru fermieri',
@@ -17,22 +21,45 @@ export const metadata: Metadata = {
     description: brand.tagline,
     type: 'website',
     locale: 'ro_RO',
+    images: [{ url: '/images/farm-morning.png', width: 1600, height: 1067, alt: 'Fermier lângă o vacă, cu o tabletă în mână' }],
   },
 };
 
-const features: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'thermo', title: 'Răcire controlată', text: 'Laptele stă la temperatura potrivită până la vânzare, iar temperatura e măsurată continuu.' },
-  { icon: 'card', title: 'Plată simplă', text: 'Clienții plătesc cu cardul, în numerar sau cu vouchere, direct la automat.' },
-  { icon: 'pulse', title: 'Monitorizare în timp real', text: 'Vezi temperatura, nivelul din tanc și starea automatului de pe telefon sau calculator.' },
-  { icon: 'bell', title: 'Alerte la timp', text: 'Primești semnal când temperatura crește, ușa rămâne deschisă sau stocul se termină.' },
-  { icon: 'shield', title: 'Igienizare evidențiată', text: 'Ținem evidența ultimei igienizări, utilă la controalele sanitar-veterinare.' },
-  { icon: 'users', title: 'Echipa ta, în același cont', text: 'Îți inviți angajații. Ei văd partea tehnică, iar veniturile rămân doar la tine.' },
+const marquee = [
+  'Răcire controlată',
+  'Plată cu cardul',
+  'Monitorizare 24/7',
+  'Alerte în timp real',
+  'Igienizare evidențiată',
+  'Portal pentru fermieri',
+  'Angajați cu acces limitat',
 ];
 
-const steps: { n: string; title: string; text: string }[] = [
+const steps = [
   { n: '1', title: 'Ne spui ce ai nevoie', text: 'Completezi o cerere de ofertă: câte automate, unde și ce capacitate vrei.' },
   { n: '2', title: 'Instalăm și conectăm', text: 'Automatul ajunge la fermă, este pus în funcțiune și apare în contul tău.' },
   { n: '3', title: 'Vinzi și urmărești', text: 'Clienții cumpără non-stop, iar tu vezi vânzările și starea aparatului în portal.' },
+];
+
+const iotPoints: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'thermo', title: 'Temperatura, măsurată continuu', text: 'Vezi cum se comportă răcirea și ce s-a întâmplat în ultimele 24 de ore.' },
+  { icon: 'drop', title: 'Nivelul din tanc', text: 'Știi cât lapte a mai rămas și când trebuie să reumpli.' },
+  { icon: 'bell', title: 'Alerte când ceva nu e în regulă', text: 'Ușă deschisă prea mult, temperatură ridicată sau stoc epuizat: afli imediat.' },
+];
+
+const features: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'thermo', title: 'Răcire controlată', text: 'Laptele stă la temperatura potrivită până la vânzare.' },
+  { icon: 'card', title: 'Plată simplă', text: 'Card, numerar sau vouchere, direct la automat.' },
+  { icon: 'pulse', title: 'Monitorizare live', text: 'Starea aparatului, de pe telefon sau calculator.' },
+  { icon: 'bell', title: 'Alerte la timp', text: 'Primești semnal când apare o problemă.' },
+  { icon: 'shield', title: 'Igienizare evidențiată', text: 'Ținem evidența ultimei igienizări.' },
+  { icon: 'users', title: 'Echipa ta în cont', text: 'Angajații văd doar partea tehnică.' },
+];
+
+const hygiene: { title: string; text: string }[] = [
+  { title: 'Evidența ultimei igienizări', text: 'Vezi oricând când a fost igienizat fiecare automat.' },
+  { title: 'Temperatura înregistrată', text: 'Istoricul rămâne în portal, la îndemână.' },
+  { title: 'Alerte când ies valorile din parametri', text: 'Nu afli de problemă de la client, ci de la sistem.' },
 ];
 
 const categories: { icon: IconName; title: string; text: string }[] = [
@@ -42,27 +69,12 @@ const categories: { icon: IconName; title: string; text: string }[] = [
   { icon: 'wrench', title: 'Piese de schimb', text: 'Pompe, electrovalve, senzori și plăci de comandă.' },
 ];
 
-const faqs: { q: string; a: string }[] = [
-  {
-    q: 'Cum plătesc clienții laptele?',
-    a: 'Automatul acceptă plata cu cardul, în numerar sau cu vouchere. Vânzările apar apoi în contul tău, pe fiecare aparat.',
-  },
-  {
-    q: 'Pot închiria automatul, în loc să îl cumpăr?',
-    a: 'Da. Spune-ne în cererea de ofertă dacă preferi închirierea sau cumpărarea, iar condițiile le stabilim împreună în ofertă.',
-  },
-  {
-    q: 'Cum urmăresc automatul când nu sunt la fermă?',
-    a: 'Din contul tău vezi temperatura, nivelul din tanc, starea aparatului și alertele, de pe telefon sau calculator.',
-  },
-  {
-    q: 'Pot da acces angajaților mei?',
-    a: 'Da. Îți inviți angajații din cont. Ei văd doar partea tehnică a aparatelor, fără venituri, facturi sau echipă.',
-  },
-  {
-    q: 'Cum primesc o ofertă?',
-    a: 'Completează formularul de cerere de ofertă cu ce ai nevoie, iar echipa noastră îți răspunde cu o propunere personalizată.',
-  },
+const faqs = [
+  { q: 'Cum plătesc clienții laptele?', a: 'Automatul acceptă plata cu cardul, în numerar sau cu vouchere. Vânzările apar apoi în contul tău, pe fiecare aparat.' },
+  { q: 'Pot închiria automatul, în loc să îl cumpăr?', a: 'Da. Spune-ne în cererea de ofertă dacă preferi închirierea sau cumpărarea, iar condițiile le stabilim împreună în ofertă.' },
+  { q: 'Cum urmăresc automatul când nu sunt la fermă?', a: 'Din contul tău vezi temperatura, nivelul din tanc, starea aparatului și alertele, de pe telefon sau calculator.' },
+  { q: 'Pot da acces angajaților mei?', a: 'Da. Îți inviți angajații din cont. Ei văd doar partea tehnică a aparatelor, fără venituri, facturi sau echipă.' },
+  { q: 'Cum primesc o ofertă?', a: 'Completează formularul de cerere de ofertă cu ce ai nevoie, iar echipa noastră îți răspunde cu o propunere personalizată.' },
 ];
 
 const faqJsonLd = {
@@ -81,48 +93,88 @@ const portalDevices = [
   { name: 'Automat Gara', temp: '6,9 °C', level: 12, ok: false },
 ];
 
+const pins: { left: string; top: string; delay: number }[] = [
+  { left: '16%', top: '28%', delay: 0 },
+  { left: '44%', top: '60%', delay: 600 },
+  { left: '68%', top: '22%', delay: 1200 },
+  { left: '82%', top: '68%', delay: 1800 },
+  { left: '30%', top: '80%', delay: 2400 },
+];
+
+const eyebrow = 'text-sm font-semibold uppercase tracking-wider text-blue-600';
+const h2 = 'mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl';
+
 export default function HomePage() {
   return (
     <>
+      <SiteAnimations />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd).replace(/</g, '\\u003c') }}
       />
 
       {/* ============ HERO ============ */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-blue-50/80 to-white" aria-labelledby="hero-title">
-        <div className="pointer-events-none absolute -top-24 right-0 h-96 w-96 rounded-full bg-blue-100/70 blur-3xl" aria-hidden="true" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2 lg:gap-8 lg:px-8 lg:py-28">
+      <section className="relative overflow-hidden bg-gradient-to-b from-blue-50 via-white to-white" aria-labelledby="hero-title">
+        <div className="vm-blob pointer-events-none absolute -left-24 top-10 h-80 w-80 rounded-full bg-blue-200/50 blur-3xl" aria-hidden="true" />
+        <div className="vm-blob pointer-events-none absolute -right-20 top-40 h-96 w-96 rounded-full bg-amber-100/60 blur-3xl [animation-delay:-6s]" aria-hidden="true" />
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.35]"
+          aria-hidden="true"
+          style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #bfdbfe 1px, transparent 0)', backgroundSize: '28px 28px', maskImage: 'linear-gradient(to bottom, black, transparent 80%)', WebkitMaskImage: 'linear-gradient(to bottom, black, transparent 80%)' }}
+        />
+
+        <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-4 pb-24 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.02fr_1fr] lg:gap-10 lg:px-8 lg:pb-28 lg:pt-24">
           <div>
-            <p className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-3.5 py-1.5 text-xs font-semibold text-blue-700 shadow-sm">
-              <Icon name="drop" className="h-3.5 w-3.5" />
+            <p
+              className="vm-fade-up inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-3.5 py-1.5 text-xs font-semibold text-blue-700 shadow-sm"
+              style={{ '--d': '0ms' } as React.CSSProperties}
+            >
+              <span className="relative flex h-2 w-2">
+                <span className="vm-ring absolute inline-flex h-full w-full rounded-full bg-blue-400" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-600" />
+              </span>
               Pentru fermieri care vând direct
             </p>
-            <h1 id="hero-title" className="mt-5 text-4xl font-extrabold leading-[1.1] tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">
-              Lapte proaspăt, vândut direct din fermă, <span className="text-blue-600">non-stop</span>
+
+            <h1
+              id="hero-title"
+              className="vm-fade-up mt-6 text-4xl font-extrabold leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-6xl"
+              style={{ '--d': '120ms' } as React.CSSProperties}
+            >
+              Lapte proaspăt, vândut direct din fermă,{' '}
+              <span className="relative inline-block">
+                <span className="vm-gradient-text">non-stop</span>
+                <svg className="vm-underline absolute -bottom-2 left-0 w-full" viewBox="0 0 200 12" fill="none" preserveAspectRatio="none" aria-hidden="true">
+                  <path d="M2 8c40-8 100-8 196-2" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
+                </svg>
+              </span>
             </h1>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-600">
+
+            <p
+              className="vm-fade-up mt-6 max-w-xl text-lg leading-relaxed text-slate-600"
+              style={{ '--d': '240ms' } as React.CSSProperties}
+            >
               Automate de lapte cu răcire controlată, plată cu cardul și monitorizare în timp real. Tu produci, noi ne ocupăm de tehnologie.
             </p>
 
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <div className="vm-fade-up mt-8 flex flex-col gap-3 sm:flex-row" style={{ '--d': '360ms' } as React.CSSProperties}>
               <Link
                 href={ctaLink.href}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="group inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:-translate-y-0.5 hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 {ctaLink.label}
-                <Icon name="arrow" className="h-4 w-4" />
+                <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
               </Link>
               <Link
                 href="/retea"
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:-translate-y-0.5 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 <Icon name="map" className="h-4 w-4" />
                 Vezi rețeaua de automate
               </Link>
             </div>
 
-            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600">
+            <ul className="vm-fade-up mt-9 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600" style={{ '--d': '480ms' } as React.CSSProperties}>
               {['Răcire controlată', 'Plată cu cardul', 'Monitorizare 24/7'].map((t) => (
                 <li key={t} className="flex items-center gap-2">
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
@@ -134,98 +186,223 @@ export default function HomePage() {
             </ul>
           </div>
 
-          <HeroMachine />
+          {/* Imagine + carduri plutitoare */}
+          <div className="vm-fade-up relative mx-auto w-full max-w-xl lg:max-w-none" style={{ '--d': '300ms' } as React.CSSProperties}>
+            <div className="vm-float-slow relative overflow-hidden rounded-[2rem] border border-white bg-white shadow-2xl shadow-blue-900/20 ring-1 ring-slate-900/5">
+              <Image
+                src="/images/farm-morning.svg"
+                alt="Fermier cu o tabletă în mână, lângă o vacă, dimineața la fermă"
+                width={1200}
+                height={800}
+                priority
+                unoptimized
+                className="h-auto w-full"
+              />
+            </div>
+
+            <div className="vm-fade-up absolute -bottom-10 left-2 w-[16.5rem] sm:-left-10" style={{ '--d': '800ms' } as React.CSSProperties}>
+              <div className="vm-float">
+                <HeroLive />
+              </div>
+            </div>
+
+            <div className="vm-fade-up absolute -top-5 right-3 sm:-right-5" style={{ '--d': '1000ms' } as React.CSSProperties}>
+              <div className="vm-float-slow flex items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-lg">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                  <Icon name="shield" className="h-4 w-4" />
+                </span>
+                <div className="leading-tight">
+                  <p className="text-xs font-semibold text-slate-900">Alertele merg singure</p>
+                  <p className="text-[10px] text-slate-500">Temperatură, ușă, stoc</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* ============ CUM FUNCȚIONEAZĂ ============ */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8" aria-labelledby="pasi-title">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">Simplu</p>
-          <h2 id="pasi-title" className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-            De la cerere la prima vânzare, în trei pași
-          </h2>
+      {/* ============ BANDĂ CU AVANTAJE ============ */}
+      <div className="vm-marquee border-y border-slate-200 bg-white py-4" style={{ maskImage: 'linear-gradient(to right, transparent, black 8%, black 92%, transparent)', WebkitMaskImage: 'linear-gradient(to right, transparent, black 8%, black 92%, transparent)' }}>
+        <div className="vm-marquee-track">
+          {[0, 1].map((copy) => (
+            <ul key={copy} className="flex shrink-0 items-center" aria-hidden={copy === 1 ? true : undefined}>
+              {marquee.map((m) => (
+                <li key={m} className="flex items-center gap-3 px-6 text-sm font-semibold text-slate-500">
+                  <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+                  {m}
+                </li>
+              ))}
+            </ul>
+          ))}
         </div>
+      </div>
 
-        <ol className="mt-12 grid gap-6 md:grid-cols-3">
-          {steps.map((s) => (
-            <li key={s.n} className="relative rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-lg font-bold text-white">{s.n}</span>
-              <h3 className="mt-5 text-lg font-semibold text-slate-900">{s.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">{s.text}</p>
+      {/* ============ CUM FUNCȚIONEAZĂ ============ */}
+      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8" aria-labelledby="pasi-title">
+        <Reveal className="mx-auto max-w-2xl text-center">
+          <p className={eyebrow}>Simplu</p>
+          <h2 id="pasi-title" className={h2}>De la cerere la prima vânzare, în trei pași</h2>
+        </Reveal>
+
+        <ol className="relative mt-14 grid gap-6 md:grid-cols-3">
+          <div className="pointer-events-none absolute left-[16%] right-[16%] top-[3.1rem] hidden border-t-2 border-dashed border-blue-200 md:block" aria-hidden="true" />
+          {steps.map((s, i) => (
+            <li key={s.n}>
+              <Reveal delay={i * 140} className="relative h-full rounded-2xl border border-slate-200 bg-white p-7 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-blue-700 text-lg font-bold text-white shadow-md shadow-blue-600/30">{s.n}</span>
+                <h3 className="mt-5 text-lg font-semibold text-slate-900">{s.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">{s.text}</p>
+              </Reveal>
             </li>
           ))}
         </ol>
       </section>
 
-      {/* ============ BENEFICII ============ */}
-      <section className="bg-slate-50" aria-labelledby="beneficii-title">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">Ce primești</p>
-            <h2 id="beneficii-title" className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-              Tot ce ai nevoie ca să vinzi liniștit
+      {/* ============ IoT (secțiune întunecată) ============ */}
+      <section className="relative overflow-hidden bg-slate-950" aria-labelledby="iot-title">
+        <div className="vm-blob pointer-events-none absolute -left-24 top-10 h-96 w-96 rounded-full bg-blue-600/25 blur-3xl" aria-hidden="true" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-2 lg:px-8">
+          <Reveal dir="left">
+            <p className="text-sm font-semibold uppercase tracking-wider text-blue-400">Monitorizare în timp real</p>
+            <h2 id="iot-title" className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              Vezi tot ce se întâmplă, fără să fii acolo
             </h2>
-            <p className="mt-4 text-slate-600">Un automat gândit pentru fermă, cu un portal în care ții totul sub control.</p>
-          </div>
+            <p className="mt-4 text-slate-300">
+              Fiecare automat trimite continuu date către portalul tău. Tu deschizi contul și știi exact cum stau lucrurile.
+            </p>
 
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map((f) => (
-              <article key={f.title} className="rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-0.5 hover:shadow-md">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-                  <Icon name={f.icon} />
-                </span>
-                <h3 className="mt-4 text-base font-semibold text-slate-900">{f.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">{f.text}</p>
-              </article>
-            ))}
+            <ul className="mt-8 space-y-5">
+              {iotPoints.map((p) => (
+                <li key={p.title} className="flex gap-4">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-300 ring-1 ring-blue-400/20">
+                    <Icon name={p.icon} />
+                  </span>
+                  <div>
+                    <p className="font-semibold text-white">{p.title}</p>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-400">{p.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <Link
+              href="/inregistrare"
+              className="group mt-9 inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 transition hover:-translate-y-0.5 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+            >
+              Creează cont de fermier
+              <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
+            </Link>
+          </Reveal>
+
+          <Reveal dir="right" delay={120}>
+            <div className="vm-float-slow overflow-hidden rounded-3xl shadow-2xl shadow-blue-950/60 ring-1 ring-white/10">
+              <Image
+                src="/images/iot-monitoring.svg"
+                alt="Automate conectate la un panou de monitorizare cu temperatură, nivel și alerte"
+                width={1200}
+                height={800}
+                unoptimized
+                className="h-auto w-full"
+              />
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ============ BENEFICII + LAPTE ============ */}
+      <section className="bg-slate-50" aria-labelledby="beneficii-title">
+        <div className="mx-auto grid max-w-7xl items-center gap-14 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-2 lg:px-8">
+          <Reveal dir="left" className="order-2 lg:order-1">
+            <div className="overflow-hidden rounded-3xl shadow-xl shadow-blue-900/10 ring-1 ring-slate-900/5">
+              <Image
+                src="/images/milk-fresh.svg"
+                alt="Sticlă și pahar cu lapte proaspăt"
+                width={1200}
+                height={800}
+                unoptimized
+                className="h-auto w-full transition duration-700 hover:scale-[1.03]"
+              />
+            </div>
+          </Reveal>
+
+          <div className="order-1 lg:order-2">
+            <Reveal>
+              <p className={eyebrow}>Ce primești</p>
+              <h2 id="beneficii-title" className={h2}>Tot ce ai nevoie ca să vinzi liniștit</h2>
+              <p className="mt-4 text-slate-600">Un automat gândit pentru fermă, cu un portal în care ții totul sub control.</p>
+            </Reveal>
+
+            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+              {features.map((f, i) => (
+                <Reveal key={f.title} delay={i * 80}>
+                  <article className="h-full rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-md">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                      <Icon name={f.icon} className="h-5 w-5" />
+                    </span>
+                    <h3 className="mt-3 text-sm font-semibold text-slate-900">{f.title}</h3>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-600">{f.text}</p>
+                  </article>
+                </Reveal>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ============ PORTAL ============ */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8" aria-labelledby="portal-title">
-        <div className="grid items-center gap-12 lg:grid-cols-2">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">Contul tău</p>
-            <h2 id="portal-title" className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-              Toate automatele fermei, într-un singur loc
-            </h2>
+      {/* ============ IGIENIZARE ============ */}
+      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8" aria-labelledby="igiena-title">
+        <div className="grid items-center gap-14 lg:grid-cols-2">
+          <Reveal>
+            <p className={eyebrow}>Igienizare și trasabilitate</p>
+            <h2 id="igiena-title" className={h2}>Fii pregătit oricând vine un control</h2>
             <p className="mt-4 text-slate-600">
-              Îți faci cont, îți configurezi ferma și îți inviți angajații. Fiecare vede doar ce are nevoie.
+              Păstrezi la zi igienizarea și temperatura, iar informațiile sunt într-un singur loc, nu pe hârtii risipite.
             </p>
 
-            <ul className="mt-6 space-y-4">
-              <li className="flex gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Icon name="users" className="h-4 w-4" /></span>
-                <p className="text-sm text-slate-600"><b className="text-slate-900">Proprietar:</b> vede aparatele, vânzările, comenzile și facturile și își gestionează echipa.</p>
-              </li>
-              <li className="flex gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Icon name="wrench" className="h-4 w-4" /></span>
-                <p className="text-sm text-slate-600"><b className="text-slate-900">Angajat:</b> vede doar partea tehnică: stare, nivel, temperatură și alerte.</p>
-              </li>
+            <ul className="mt-7 space-y-4">
+              {hygiene.map((h, i) => (
+                <li key={h.title}>
+                  <Reveal delay={i * 120} className="flex gap-3.5">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                      <Icon name="check" className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <p className="font-semibold text-slate-900">{h.title}</p>
+                      <p className="mt-0.5 text-sm text-slate-600">{h.text}</p>
+                    </div>
+                  </Reveal>
+                </li>
+              ))}
             </ul>
+          </Reveal>
 
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/inregistrare" className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2">
-                Creează cont de fermier
-              </Link>
-              <Link href="/login" className="inline-flex items-center justify-center rounded-xl border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
-                Am deja cont
-              </Link>
+          <Reveal dir="right" delay={100}>
+            <div className="overflow-hidden rounded-3xl shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5">
+              <Image
+                src="/images/dairy-tank.svg"
+                alt="Fermier care verifică pe tabletă tancul de răcire a laptelui"
+                width={1200}
+                height={800}
+                unoptimized
+                className="h-auto w-full transition duration-700 hover:scale-[1.03]"
+              />
             </div>
-          </div>
+          </Reveal>
+        </div>
+      </section>
 
-          {/* Mock panou */}
-          <div className="rounded-3xl border border-slate-200 bg-slate-50 p-4 shadow-sm sm:p-6" role="img" aria-label="Exemplu de panou cu automatele unei ferme">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+      {/* ============ PORTAL ============ */}
+      <section className="bg-slate-50" aria-labelledby="portal-title">
+        <div className="mx-auto grid max-w-7xl items-center gap-14 px-4 py-20 sm:px-6 sm:py-28 lg:grid-cols-2 lg:px-8">
+          <Reveal dir="left">
+            <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-900/5 sm:p-6" role="img" aria-label="Exemplu de panou cu automatele unei ferme">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-bold text-slate-900">Automatele fermei</p>
                 <span className="text-[10px] text-slate-400">Date de exemplu</span>
               </div>
               <ul className="mt-4 space-y-3">
                 {portalDevices.map((d) => (
-                  <li key={d.name} className="rounded-xl border border-slate-200 p-3.5">
+                  <li key={d.name} className="rounded-xl border border-slate-200 p-3.5 transition hover:border-blue-200 hover:bg-blue-50/30">
                     <div className="flex items-center justify-between gap-3">
                       <p className="truncate text-sm font-semibold text-slate-900">{d.name}</p>
                       <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${d.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>
@@ -243,29 +420,56 @@ export default function HomePage() {
                 ))}
               </ul>
             </div>
-          </div>
+          </Reveal>
+
+          <Reveal dir="right" delay={100}>
+            <p className={eyebrow}>Contul tău</p>
+            <h2 id="portal-title" className={h2}>Toate automatele fermei, într-un singur loc</h2>
+            <p className="mt-4 text-slate-600">
+              Îți faci cont, îți configurezi ferma și îți inviți angajații. Fiecare vede doar ce are nevoie.
+            </p>
+
+            <ul className="mt-6 space-y-4">
+              <li className="flex gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Icon name="users" className="h-4 w-4" /></span>
+                <p className="text-sm text-slate-600"><b className="text-slate-900">Proprietar:</b> vede aparatele, vânzările, comenzile și facturile și își gestionează echipa.</p>
+              </li>
+              <li className="flex gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Icon name="wrench" className="h-4 w-4" /></span>
+                <p className="text-sm text-slate-600"><b className="text-slate-900">Angajat:</b> vede doar partea tehnică: stare, nivel, temperatură și alerte.</p>
+              </li>
+            </ul>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link href="/inregistrare" className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-6 py-3 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2">
+                Creează cont de fermier
+              </Link>
+              <Link href="/login" className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                Am deja cont
+              </Link>
+            </div>
+          </Reveal>
         </div>
       </section>
 
       {/* ============ PRODUSE ============ */}
-      <section className="bg-slate-50" aria-labelledby="produse-title">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">Catalog</p>
-              <h2 id="produse-title" className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Produsele noastre</h2>
-            </div>
-            <Link href="/produse" className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline">
-              Vezi tot catalogul <Icon name="arrow" className="h-4 w-4" />
-            </Link>
+      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8" aria-labelledby="produse-title">
+        <Reveal className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <p className={eyebrow}>Catalog</p>
+            <h2 id="produse-title" className={h2}>Produsele noastre</h2>
           </div>
+          <Link href="/produse" className="group inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline">
+            Vezi tot catalogul <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
+          </Link>
+        </Reveal>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {categories.map((c) => (
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {categories.map((c, i) => (
+            <Reveal key={c.title} delay={i * 100}>
               <Link
-                key={c.title}
                 href="/produse"
-                className="group rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                className="group block h-full rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white">
                   <Icon name={c.icon} className="h-6 w-6" />
@@ -273,64 +477,75 @@ export default function HomePage() {
                 <h3 className="mt-5 text-base font-semibold text-slate-900">{c.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">{c.text}</p>
               </Link>
-            ))}
-          </div>
+            </Reveal>
+          ))}
         </div>
       </section>
 
       {/* ============ REȚEA ============ */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8" aria-labelledby="retea-title">
-        <div className="relative overflow-hidden rounded-3xl bg-slate-900 px-6 py-12 sm:px-12 sm:py-16">
-          <div
-            className="pointer-events-none absolute inset-0 opacity-20"
-            aria-hidden="true"
-            style={{
-              backgroundImage: 'radial-gradient(circle at 1px 1px, #94a3b8 1px, transparent 0)',
-              backgroundSize: '24px 24px',
-            }}
-          />
-          <div className="pointer-events-none absolute -right-10 -top-10 hidden h-64 w-64 rounded-full bg-blue-600/30 blur-3xl sm:block" aria-hidden="true" />
-          <div className="relative grid items-center gap-8 lg:grid-cols-[1fr_auto]">
-            <div className="max-w-2xl">
-              <p className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-blue-300">
-                <Icon name="map" className="h-4 w-4" /> Rețeaua Vender-MLK
-              </p>
-              <h2 id="retea-title" className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                Găsește lapte proaspăt lângă tine
-              </h2>
-              <p className="mt-4 text-slate-300">
-                Vezi pe hartă automatele din rețea, cu prețul pe litru și starea lor în timp real.
-              </p>
+      <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6 sm:pb-28 lg:px-8" aria-labelledby="retea-title">
+        <Reveal dir="scale">
+          <div className="relative overflow-hidden rounded-3xl bg-slate-900 px-6 py-12 sm:px-12 sm:py-16">
+            <div
+              className="pointer-events-none absolute inset-0 opacity-25"
+              aria-hidden="true"
+              style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #94a3b8 1px, transparent 0)', backgroundSize: '24px 24px' }}
+            />
+            <div className="vm-blob pointer-events-none absolute -right-10 -top-10 hidden h-72 w-72 rounded-full bg-blue-600/30 blur-3xl sm:block" aria-hidden="true" />
+
+            <div className="relative grid items-center gap-10 lg:grid-cols-[1fr_20rem]">
+              <div className="max-w-2xl">
+                <p className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-blue-300">
+                  <Icon name="map" className="h-4 w-4" /> Rețeaua Vender-MLK
+                </p>
+                <h2 id="retea-title" className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                  Găsește lapte proaspăt lângă tine
+                </h2>
+                <p className="mt-4 text-slate-300">
+                  Vezi pe hartă automatele din rețea, cu prețul pe litru și starea lor în timp real.
+                </p>
+                <Link
+                  href="/retea"
+                  className="group mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 transition hover:-translate-y-0.5 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
+                  Deschide harta <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
+                </Link>
+              </div>
+
+              <div className="relative hidden h-56 rounded-2xl border border-white/10 bg-white/5 lg:block" aria-hidden="true">
+                {pins.map((p) => (
+                  <span key={p.left + p.top} className="absolute" style={{ left: p.left, top: p.top }}>
+                    <span className="vm-ring absolute -inset-1.5 rounded-full bg-blue-400/60" style={{ animationDelay: `${p.delay}ms` }} />
+                    <span className="relative block h-3 w-3 rounded-full bg-blue-400 ring-4 ring-blue-400/30" />
+                  </span>
+                ))}
+              </div>
             </div>
-            <Link
-              href="/retea"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 transition hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
-            >
-              Deschide harta <Icon name="arrow" className="h-4 w-4" />
-            </Link>
           </div>
-        </div>
+        </Reveal>
       </section>
 
       {/* ============ FAQ ============ */}
       <section className="bg-slate-50" aria-labelledby="faq-title">
-        <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24">
-          <div className="text-center">
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">Întrebări frecvente</p>
-            <h2 id="faq-title" className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Ai nelămuriri?</h2>
-          </div>
+        <div className="mx-auto max-w-3xl px-4 py-20 sm:px-6 sm:py-28">
+          <Reveal className="text-center">
+            <p className={eyebrow}>Întrebări frecvente</p>
+            <h2 id="faq-title" className={h2}>Ai nelămuriri?</h2>
+          </Reveal>
 
           <div className="mt-10 space-y-3">
-            {faqs.map((f) => (
-              <details key={f.q} className="group rounded-2xl border border-slate-200 bg-white open:shadow-sm">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-left text-sm font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 [&::-webkit-details-marker]:hidden">
-                  {f.q}
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition group-open:rotate-45 group-open:bg-blue-600 group-open:text-white">
-                    <Icon name="plus" className="h-4 w-4" />
-                  </span>
-                </summary>
-                <p className="px-5 pb-5 text-sm leading-relaxed text-slate-600">{f.a}</p>
-              </details>
+            {faqs.map((f, i) => (
+              <Reveal key={f.q} delay={i * 70}>
+                <details className="group rounded-2xl border border-slate-200 bg-white open:shadow-sm">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-left text-sm font-semibold text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 [&::-webkit-details-marker]:hidden">
+                    {f.q}
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition group-open:rotate-45 group-open:bg-blue-600 group-open:text-white">
+                      <Icon name="plus" className="h-4 w-4" />
+                    </span>
+                  </summary>
+                  <p className="px-5 pb-5 text-sm leading-relaxed text-slate-600">{f.a}</p>
+                </details>
+              </Reveal>
             ))}
           </div>
 
