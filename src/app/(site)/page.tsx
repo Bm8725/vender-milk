@@ -174,6 +174,7 @@ export default function HomePage() {
               </Link>
             </div>
 
+
             <ul className="vm-fade-up mt-9 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600" style={{ '--d': '480ms' } as React.CSSProperties}>
               {['Răcire controlată', 'Plată cu cardul', 'Monitorizare 24/7'].map((t) => (
                 <li key={t} className="flex items-center gap-2">
