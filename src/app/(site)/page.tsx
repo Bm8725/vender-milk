@@ -174,7 +174,6 @@ export default function HomePage() {
               </Link>
             </div>
 
-
             <ul className="vm-fade-up mt-9 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600" style={{ '--d': '480ms' } as React.CSSProperties}>
               {['Răcire controlată', 'Plată cu cardul', 'Monitorizare 24/7'].map((t) => (
                 <li key={t} className="flex items-center gap-2">
@@ -223,7 +222,7 @@ export default function HomePage() {
       </section>
 
       {/* ============ BANDĂ CU AVANTAJE ============ */}
-      <div className="vm-marquee border-y border-slate-200 bg-white py-4" style={{ maskImage: 'linear-gradient(to right, transparent, black 8%, black 92%, transparent)', WebkitMaskImage: 'linear-gradient(to right, transparent, black 8%, black 92%, transparent)' }}>
+      <div className="vm-marquee overflow-hidden border-y border-slate-200 bg-white py-4" style={{ maskImage: 'linear-gradient(to right, transparent, black 8%, black 92%, transparent)', WebkitMaskImage: 'linear-gradient(to right, transparent, black 8%, black 92%, transparent)' }}>
         <div className="vm-marquee-track">
           {[0, 1].map((copy) => (
             <ul key={copy} className="flex shrink-0 items-center" aria-hidden={copy === 1 ? true : undefined}>
