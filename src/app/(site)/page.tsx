@@ -125,16 +125,6 @@ export default function HomePage() {
 
         <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-4 pb-24 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.02fr_1fr] lg:gap-10 lg:px-8 lg:pb-28 lg:pt-24">
           <div>
-            <p
-              className="vm-fade-up inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-3.5 py-1.5 text-xs font-semibold text-blue-700 shadow-sm"
-              style={{ '--d': '0ms' } as React.CSSProperties}
-            >
-              <span className="relative flex h-2 w-2">
-                <span className="vm-ring absolute inline-flex h-full w-full rounded-full bg-blue-400" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-600" />
-              </span>
-              Pentru fermieri care vând direct
-            </p>
 
             <h1
               id="hero-title"
