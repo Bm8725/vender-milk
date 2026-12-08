@@ -4,7 +4,7 @@
  */
 export type NavIconName =
   | 'home' | 'box' | 'map' | 'user' | 'quote' | 'grid'
-  | 'info' | 'book' | 'phone' | 'mail' | 'logout' | 'x' | 'chevron';
+  | 'info' | 'book' | 'phone' | 'mail' | 'logout' | 'x' | 'chevron' | 'building' | 'arrow';
 
 const paths: Record<NavIconName, { d: React.ReactNode; fill?: boolean }> = {
   home: { fill: true, d: <path d="M3.5 10.8L12 3.5l8.5 7.3V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z" /> },
@@ -20,6 +20,8 @@ const paths: Record<NavIconName, { d: React.ReactNode; fill?: boolean }> = {
   logout: { d: <path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3M16 8l4 4-4 4M20 12H9" /> },
   x: { d: <path d="M6 6l12 12M18 6L6 18" /> },
   chevron: { d: <path d="M6 9l6 6 6-6" /> },
+  building: { d: (<><path d="M5 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16" /><path d="M16 9h2a2 2 0 0 1 2 2v10M3 21h18M9 7h3M9 11h3M9 15h3" /></>) },
+  arrow: { d: <path d="M5 12h14M13 6l6 6-6 6" /> },
 };
 
 export function NavIcon({

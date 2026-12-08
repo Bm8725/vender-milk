@@ -1,7 +1,6 @@
 /**
  * src/components/layout/SiteShell.tsx
  * Cadrul comun al paginilor publice: bară de sus + conținut + footer.
- * Pe telefon, sub footer rămâne loc pentru bara de jos fixă, ca să nu acopere ultimele rânduri.
  */
 import Navbar from './Navbar';
 import Footer from './Footer';
@@ -20,7 +19,6 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <Footer />
-      <div className="bg-slate-900 lg:hidden" style={{ height: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }} aria-hidden="true" />
     </div>
   );
 }

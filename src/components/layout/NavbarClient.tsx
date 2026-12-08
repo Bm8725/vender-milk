@@ -2,8 +2,8 @@
  * src/components/layout/NavbarClient.tsx
  * Navigarea completă:
  *  - Desktop: bară plutitoare din sticlă mată, cu indicator care alunecă, progres de citire și meniu de cont.
- *  - Telefon: bară mică sus (se ascunde la derulare în jos) + bară de jos ca în aplicațiile native
- *    (vezi MobileTabBar) + panou „Mai mult” care urcă de jos (vezi MoreSheet).
+ *  - Telefon: bară plutitoare sus (se ascunde la derulare în jos) cu buton care se transformă în X;
+ *    meniul se deschide pe tot ecranul, în cerc, din colțul dreapta-sus (vezi MobileMenu).
  */
 'use client';
 
@@ -14,22 +14,21 @@ import { navLinks, ctaLink } from '@/lib/brand';
 import { authClient } from '@/lib/auth-client';
 import Logo from './Logo';
 import { NavIcon } from './NavIcons';
-import MobileTabBar from './MobileTabBar';
-import MoreSheet from './MoreSheet';
+import MobileMenu from './MobileMenu';
 import { initials, pathActive, type NavUser } from './nav-shared';
 
 export type { NavUser } from './nav-shared';
 
 const navCss = `
-@keyframes vmnav-ring { 0% { transform: translateX(-50%) scale(.85); opacity: .55; } 100% { transform: translateX(-50%) scale(1.75); opacity: 0; } }
 @keyframes vmnav-shine { 0% { transform: translateX(-130%); } 60%, 100% { transform: translateX(230%); } }
 @keyframes vmnav-drop { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
-.vmnav-ring { animation: vmnav-ring 2.4s ease-out infinite; }
+@keyframes vmnav-blob { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(30px, -24px) scale(1.12); } }
 .vmnav-shine { position: relative; overflow: hidden; }
 .vmnav-shine::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%); transform: translateX(-130%); animation: vmnav-shine 3.6s ease-in-out infinite; }
 .vmnav-drop { animation: vmnav-drop .22s cubic-bezier(.2,.7,.2,1) both; transform-origin: top right; }
+.vmnav-blob { animation: vmnav-blob 14s ease-in-out infinite; }
 .vmnav-progress { transform: scaleX(var(--vm-progress, 0)); }
-@media (prefers-reduced-motion: reduce) { .vmnav-ring, .vmnav-shine::after, .vmnav-drop { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vmnav-shine::after, .vmnav-drop, .vmnav-blob { animation: none; } }
 `;
 
 export default function NavbarClient({ user }: { user: NavUser | null }) {
@@ -39,12 +38,13 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
   const [scrolled, setScrolled] = useState(false);
   const [hiddenTop, setHiddenTop] = useState(false); // bara de sus de pe telefon
   const [menuOpen, setMenuOpen] = useState(false); // meniul de cont (desktop)
-  const [sheetOpen, setSheetOpen] = useState(false); // „Mai mult” (telefon)
+  const [mobileOpen, setMobileOpen] = useState(false); // meniul de telefon
   const [signingOut, setSigningOut] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [ind, setInd] = useState<{ left: number; width: number } | null>(null);
 
   const menuRef = useRef<HTMLDivElement>(null);
+  const burgerRef = useRef<HTMLButtonElement>(null);
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
 
   const activeHref = navLinks.find((l) => pathActive(pathname, l.href))?.href ?? null;
@@ -94,7 +94,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
   // La schimbarea paginii se închid meniurile
   useEffect(() => {
     setMenuOpen(false);
-    setSheetOpen(false);
+    setMobileOpen(false);
     setHiddenTop(false);
   }, [pathname]);
 
@@ -115,7 +115,20 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
     };
   }, [menuOpen]);
 
-  const closeSheet = useCallback(() => setSheetOpen(false), []);
+  // Dacă ecranul devine lat (rotire, redimensionare), meniul de telefon se închide
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = () => { if (mq.matches) setMobileOpen(false); };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
+
+  const toggleMobile = () => {
+    try { navigator.vibrate?.(8); } catch { /* nu peste tot e disponibil */ }
+    setMobileOpen((o) => !o);
+  };
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -124,7 +137,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
     } finally {
       setSigningOut(false);
       setMenuOpen(false);
-      setSheetOpen(false);
+      setMobileOpen(false);
       router.push('/');
       router.refresh();
     }
@@ -238,37 +251,82 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
         </div>
       </header>
 
-      {/* ================= TELEFON: bara de sus ================= */}
+      {/* ================= TELEFON ================= */}
       <header
-        className={`sticky top-0 z-50 transition-transform duration-300 lg:hidden ${hiddenTop && !sheetOpen ? '-translate-y-full' : 'translate-y-0'}`}
+        className={`sticky top-0 transition-transform duration-300 lg:hidden ${mobileOpen ? 'z-[70]' : 'z-50'} ${
+          hiddenTop && !mobileOpen ? '-translate-y-full' : 'translate-y-0'
+        }`}
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div
-          className={`relative mx-3 mt-2 flex h-14 items-center justify-between rounded-2xl border px-3 backdrop-blur-xl transition-shadow duration-300 ${
-            scrolled ? 'border-slate-200 bg-white/90 shadow-lg shadow-slate-900/10' : 'border-slate-200/60 bg-white/70 shadow-sm'
+          className={`relative mx-3 mt-2 flex h-14 items-center justify-between gap-2 rounded-2xl border px-3 transition-all duration-500 ${
+            mobileOpen
+              ? 'border-transparent bg-transparent shadow-none'
+              : scrolled
+                ? 'border-slate-200 bg-white/90 shadow-lg shadow-slate-900/10 backdrop-blur-xl'
+                : 'border-slate-200/60 bg-white/70 shadow-sm backdrop-blur-xl'
           }`}
         >
-          <Link href="/" className="rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" aria-label="Vender-MLK, pagina principală">
+          <Link href="/" onClick={closeMobile} className="rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" aria-label="Vender-MLK, pagina principală">
             <Logo />
           </Link>
-          <button
-            type="button"
-            onClick={() => setSheetOpen(true)}
-            aria-label="Deschide meniul"
-            aria-haspopup="dialog"
-            className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+
+          <div className="flex items-center gap-2">
+            <Link
+              href={ctaLink.href}
+              tabIndex={mobileOpen ? -1 : 0}
+              className={`vmnav-shine hidden items-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 px-3.5 py-2 text-xs font-semibold text-white shadow-md shadow-blue-600/30 transition duration-300 active:scale-95 min-[380px]:inline-flex ${
+                mobileOpen ? 'pointer-events-none scale-90 opacity-0' : 'opacity-100'
+              }`}
+            >
+              Ofertă
+            </Link>
+
+            <button
+              ref={burgerRef}
+              type="button"
+              onClick={toggleMobile}
+              aria-expanded={mobileOpen}
+              aria-controls="meniu-mobil"
+              aria-label={mobileOpen ? 'Închide meniul' : 'Deschide meniul'}
+              className={`flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                mobileOpen ? 'bg-slate-200 text-slate-900' : 'bg-slate-100 text-slate-700'
+              }`}
+            >
+              <span className="relative block h-4 w-5" aria-hidden="true">
+                <span
+                  className="absolute left-0 top-0 h-0.5 w-5 rounded-full bg-current transition-transform duration-300"
+                  style={{ transform: mobileOpen ? 'translateY(7px) rotate(45deg)' : 'none' }}
+                />
+                <span
+                  className="absolute left-0 top-[7px] h-0.5 w-5 rounded-full bg-current transition-all duration-200"
+                  style={{ opacity: mobileOpen ? 0 : 1, transform: mobileOpen ? 'scaleX(0.2)' : 'none' }}
+                />
+                <span
+                  className="absolute left-0 top-[14px] h-0.5 w-5 rounded-full bg-current transition-transform duration-300"
+                  style={{ transform: mobileOpen ? 'translateY(-7px) rotate(-45deg)' : 'none' }}
+                />
+              </span>
+            </button>
+          </div>
+
+          <span
+            className={`pointer-events-none absolute inset-x-4 bottom-0 h-[2px] overflow-hidden rounded-full transition-opacity ${mobileOpen ? 'opacity-0' : 'opacity-100'}`}
+            aria-hidden="true"
           >
-            <NavIcon name="grid" className="h-5 w-5" />
-          </button>
-          <span className="pointer-events-none absolute inset-x-4 bottom-0 h-[2px] overflow-hidden rounded-full" aria-hidden="true">
             <span className="vmnav-progress block h-full origin-left bg-gradient-to-r from-blue-500 via-sky-400 to-blue-600" />
           </span>
         </div>
       </header>
 
-      {/* ================= TELEFON: bara de jos + panou ================= */}
-      <MobileTabBar user={user} />
-      <MoreSheet open={sheetOpen} onClose={closeSheet} user={user} onSignOut={handleSignOut} signingOut={signingOut} />
+      <MobileMenu
+        open={mobileOpen}
+        onClose={closeMobile}
+        user={user}
+        onSignOut={handleSignOut}
+        signingOut={signingOut}
+        buttonRef={burgerRef}
+      />
     </>
   );
 }
