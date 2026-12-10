@@ -11,6 +11,7 @@ import { authClient } from '@/lib/auth-client';
 import { mesajEroare } from '@/lib/auth-errors';
 import AuthCard from '@/components/auth/AuthCard';
 import GoogleButton from '@/components/auth/GoogleButton';
+import Footer from '@/components/layout/Footer';
 
 type Tip = 'fermier' | 'admin';
 
@@ -211,6 +212,8 @@ export default function InregistrarePage() {
   return (
     <Suspense fallback={null}>
       <InregistrareForm />
+      <Footer />
     </Suspense>
+    
   );
 }

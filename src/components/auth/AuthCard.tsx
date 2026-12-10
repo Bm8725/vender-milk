@@ -17,7 +17,7 @@ export default function AuthCard({
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-10">
       <div className={`w-full ${wide ? 'max-w-lg' : 'max-w-md'} bg-white rounded-2xl shadow-lg border border-slate-100 p-8`}>
         <div className="text-center mb-6">
-          <p className="text-sm font-semibold tracking-wide text-blue-600">Vender-MLK</p>
+          <p className="text-sm font-semibold tracking-wide text-blue-600">vendormilk.online</p>
           <h1 className="text-2xl font-bold text-slate-900 mt-1">{title}</h1>
           {subtitle && <p className="text-sm text-slate-500 mt-1">{subtitle}</p>}
         </div>

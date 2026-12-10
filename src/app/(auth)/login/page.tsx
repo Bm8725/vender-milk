@@ -10,6 +10,7 @@ import { authClient } from '@/lib/auth-client';
 import { mesajEroare } from '@/lib/auth-errors';
 import AuthCard from '@/components/auth/AuthCard';
 import GoogleButton from '@/components/auth/GoogleButton';
+import Footer from '@/components/layout/Footer';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -95,6 +96,9 @@ export default function LoginPage() {
           Creează cont
         </Link>
       </p>
+      <Footer />
     </AuthCard>
+
   );
+
 }
