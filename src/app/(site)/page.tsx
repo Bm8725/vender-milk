@@ -13,7 +13,7 @@ import Reveal from '@/components/site/Reveal';
 import HeroLive from '@/components/site/HeroLive';
 
 export const metadata: Metadata = {
-  title: 'Vendormilk.online | Automate de lapte pentru fermieri',
+  title: 'vendormilk.online | Automate de lapte pentru fermieri. Solutii de automatizare',
   description:
     'Automate de lapte cu răcire controlată, plată cu cardul și monitorizare în timp real. Vinde lapte proaspăt direct din fermă, non-stop. Cere o ofertă.',
   openGraph: {
