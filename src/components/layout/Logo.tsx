@@ -61,7 +61,7 @@ export default function Logo({ variant = 'light' }: { variant?: 'light' | 'dark'
           dark ? 'text-white' : 'text-slate-900'
         }`}
       >
-        vendormilki
+        vendormilk
         <span className={dark ? 'text-blue-400' : 'text-red-600'}>.online</span>
       </span>
     </span>
