@@ -3,7 +3,7 @@
  * Cine ce are voie să vadă. Orice interogare din /cont trece prin `scopeFor`, deci
  * fermierul și angajatul văd DOAR aparatele propriei ferme.
  */
-import type { Scope, UserRole } from './types';
+import type { Scope, UserRole } from '@/modules/dashboard/types';
 
 type AccessUser = { role: UserRole; organizationId: string | null };
 
