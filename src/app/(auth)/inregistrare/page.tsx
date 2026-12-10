@@ -23,7 +23,7 @@ const TIPURI: { key: Tip; titlu: string; descriere: string }[] = [
   {
     key: 'admin',
     titlu: 'Administrator',
-    descriere: 'Echipa Vender-MLK. Contul trebuie aprobat de un administrator existent înainte de folosire.',
+    descriere: 'Echipa vendormilk.online. Contul trebuie aprobat de un administrator existent înainte de folosire.',
   },
 ];
 

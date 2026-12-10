@@ -37,7 +37,7 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthCard title="Autentificare" subtitle="Intră în portalul Vender-MLK">
+    <AuthCard title="Autentificare" subtitle="Intră în portalul vendormilk.online">
       {error && (
         <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 text-red-600 text-sm border border-red-100">
           {error}
