@@ -1,5 +1,4 @@
 /**
- * 
  * src/app/(cont)/cont/page.tsx
  */
 
@@ -8,13 +7,13 @@ import { revalidatePath } from 'next/cache';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import LogoutButton from './LogoutButton';
+import { DeviceSettingsForm, RotateKeyPanel } from '@/components/dashboard/forms';
 
 export default async function ContPage() {
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect('/login');
 
   // 1. Căutăm sau creăm user-ul automat
-  // Dacă a fost invitat ca angajat (ORG_OPERATOR), Prisma îi păstrează rolul și firma!
   const dbUser = await db.user.upsert({
     where: { email: session.user.email },
     update: { fullName: session.user.name || undefined },
@@ -137,7 +136,7 @@ export default async function ContPage() {
       </header>
 
       <main className="max-w-6xl mx-auto p-6 space-y-6">
-        {/* Carduri Sumar (Comenzile le vede doar Owner-ul, Angajatul nu!) */}
+        {/* Carduri Sumar */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
             <p className="text-sm text-slate-500">Automate Active</p>
@@ -161,27 +160,52 @@ export default async function ContPage() {
           </div>
         </div>
 
-        {/* Lista Vendere (O văd atât Owner-ul cât și Angajatul) */}
+        {/* Lista Vendere + Formulare Setări din Dashboard */}
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
           <h2 className="text-lg font-bold text-slate-900 mb-4">Automatele fermei (IoT)</h2>
           {devices.length === 0 ? (
             <p className="text-sm text-slate-500">Niciun vender asociat încă acestei ferme.</p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-6">
               {devices.map((d) => (
-                <div key={d.id} className="p-4 rounded-xl border border-slate-200 flex justify-between">
-                  <div>
-                    <p className="font-semibold text-slate-900">{d.publicName}</p>
-                    <p className="text-xs text-slate-500">S/N: {d.serialNumber}</p>
+                <div key={d.id} className="p-5 rounded-2xl border border-slate-200 space-y-6">
+                  <div className="flex justify-between items-start border-b border-slate-100 pb-4">
+                    <div>
+                      <p className="font-semibold text-lg text-slate-900">{d.publicName}</p>
+                      <p className="text-xs text-slate-500">S/N: {d.serialNumber}</p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">
+                        {d.status}
+                      </span>
+                      <p className="text-sm font-medium mt-1">
+                        {d.currentTempC ?? '--'} °C • {d.currentLevelL ?? '--'} L
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <span className="text-xs font-medium px-2 py-1 rounded-full bg-emerald-50 text-emerald-700">
-                      {d.status}
-                    </span>
-                    <p className="text-sm font-medium mt-1">
-                      {d.currentTempC ?? '--'} °C • {d.currentLevelL ?? '--'} L
-                    </p>
-                  </div>
+
+                  {/* Formularele tale din components/dashboard/forms.tsx */}
+                  {isOwner && (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-800 mb-3">Setări Automat</h3>
+                        <DeviceSettingsForm
+                          deviceId={d.id}
+                          defaults={{
+                            publicName: d.publicName,
+                            city: d.city ?? null,
+                            address: d.address ?? null,
+                            milkPricePerLiter: d.milkPricePerLiter ? Number(d.milkPricePerLiter) : null,
+                            isPublicOnMap: Boolean(d.isPublicOnMap),
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-800 mb-3">Securitate & Cheie API</h3>
+                        <RotateKeyPanel deviceId={d.id} />
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -216,9 +240,7 @@ export default async function ContPage() {
               {dbUser.organization.users.map((member) => (
                 <div key={member.id} className="flex justify-between text-sm py-2 border-t border-slate-100">
                   <span>{member.email}</span>
-                  <span className="text-xs font-medium text-slate-500">
-                    {member.role === 'ORG_OWNER' ? 'Proprietar' : 'Angajat'}
-                  </span>
+                  <span className="text-slate-500">{member.role}</span>
                 </div>
               ))}
             </div>
