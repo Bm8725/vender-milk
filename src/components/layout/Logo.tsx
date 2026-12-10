@@ -128,7 +128,7 @@ export default function Logo({ variant = 'light' }: { variant?: 'light' | 'dark'
         }`}
       >
         vendormilk
-        <span className={dark ? 'text-sky-400' : 'text-cyan-500'}>.online</span>
+        <span className={dark ? 'text-sky-400' : 'text-red-500'}>.online</span>
       </span>
     </span>
   );
