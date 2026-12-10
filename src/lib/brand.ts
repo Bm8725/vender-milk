@@ -10,13 +10,13 @@ export const brand = {
     'Producem și închiriem automate de lapte cu răcire, plată cu cardul și monitorizare în timp real, pentru fermieri care vor să vândă direct.',
 
   // Date firmă (apar în footer)
-  legalName: 'Denumire Firmă SRL', // TODO
+  legalName: 'vendor milk  Ltd.', // TODO
   cui: 'RO00000000', // TODO
   regCom: 'J00/0000/0000', // TODO
 
   contact: {
-    phone: '+40 700 000 000', // TODO
-    phoneHref: 'tel:+40700000000', // TODO
+    phone: '+40 765 332 178', // TODO
+    phoneHref: 'tel:+40765332178', // TODO
     email: 'contact@vendormilk.online', // TODO
     address: 'Romania', // TODO
     schedule: 'Luni – Vineri, 08:00 – 17:00',
