@@ -24,10 +24,7 @@ export default function Footer() {
       <div className="relative mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:px-8">
         <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-slate-800/80 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800/60 p-8 shadow-xl sm:p-10 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-cyan-500/20 bg-cyan-500/10 px-3 py-1 text-xs font-medium text-cyan-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" />
-              Soluții profesionale de vending & răcire
-            </span>
+
             <h2 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">
               Vrei un automat de lapte sau echipamente de răcire?
             </h2>
@@ -152,7 +149,7 @@ export default function Footer() {
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-slate-500 sm:px-6 lg:flex-row lg:items-center lg:px-8">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>
-              © <CurrentYear /> <strong className="font-medium text-slate-400">{brand.name}</strong>. Toate drepturile rezervate.
+              © <CurrentYear /> <strong className="font-medium text-slate-400">{brand.name}</strong>. All rights reserved BM
             </span>
             <span className="hidden text-slate-700 sm:inline">•</span>
             <span>

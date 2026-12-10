@@ -4,7 +4,7 @@
  * ⚠ Valorile marcate TODO sunt exemple: înlocuiește-le cu cele reale.
  */
 export const brand = {
-  name: 'Vender-MLK',
+  name: 'vendormilk.online',
   tagline: 'Automate de lapte proaspăt, de la fermă direct la client',
   description:
     'Producem și închiriem automate de lapte cu răcire, plată cu cardul și monitorizare în timp real, pentru fermieri care vor să vândă direct.',
@@ -17,8 +17,8 @@ export const brand = {
   contact: {
     phone: '+40 700 000 000', // TODO
     phoneHref: 'tel:+40700000000', // TODO
-    email: 'contact@vender-mlk.ro', // TODO
-    address: 'Strada Exemplu 1, Localitate, Județ', // TODO
+    email: 'contact@vendormilk.online', // TODO
+    address: 'Romania', // TODO
     schedule: 'Luni – Vineri, 08:00 – 17:00',
   },
 
