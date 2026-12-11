@@ -19,34 +19,53 @@ export default async function AdminPage() {
     redirect('/cont');
   }
 
-  // 1. Luăm toate fermele, automatele, alertele și vânzările din ultimele 14 zile
   const since14Days = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
 
+  // Interogările folosind numele exacte din schema.prisma (deviceAlert & saleLog)
   const [organizations, rawDevices, rawAlerts, rawSales] = await Promise.all([
     db.organization.findMany({ orderBy: { name: 'asc' } }),
     db.device.findMany({
       include: { organization: true },
       orderBy: { createdAt: 'desc' },
     }),
-    db.alert.findMany({
+    db.deviceAlert.findMany({
       where: { isResolved: false },
       include: { device: true },
       orderBy: { createdAt: 'desc' },
     }),
-    db.sale.findMany({
+    db.saleLog.findMany({
       where: { createdAt: { gte: since14Days } },
       orderBy: { createdAt: 'asc' },
     }),
   ]);
 
-  // 2. Pregătim datele în formatul cerut de OrgOverviewView
-  const overviewData: OrgOverview = {
-    devices: rawDevices.map((d) => ({
+  // Grupăm vânzările pe zile pentru graficul BarChart
+  const dailyMap = new Map<string, { label: string; revenue: number; liters: number }>();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+    const key = d.toISOString().slice(0, 10);
+    const label = d.toLocaleDateString('ro-RO', { day: 'numeric', month: 'short' });
+    dailyMap.set(key, { label, revenue: 0, liters: 0 });
+  }
+
+  for (const s of rawSales as any[]) {
+    const key = new Date(s.createdAt).toISOString().slice(0, 10);
+    const entry = dailyMap.get(key);
+    if (entry) {
+      entry.revenue += Number(s.amount ?? s.totalAmount ?? s.price ?? 0);
+      entry.liters += Number(s.liters ?? s.volumeL ?? s.quantityL ?? 0);
+    }
+  }
+
+  const dailySales = Array.from(dailyMap.values());
+
+  const overviewData = {
+    devices: rawDevices.map((d: any) => ({
       id: d.id,
       publicName: d.publicName,
       serialNumber: d.serialNumber,
       city: d.city ?? d.organization?.name ?? null,
-      status: d.status as any,
+      status: d.status,
       currentTempC: d.currentTempC ?? null,
       currentLevelL: d.currentLevelL ?? null,
       tankCapacityL: d.tankCapacityL ?? 200,
@@ -54,27 +73,28 @@ export default async function AdminPage() {
       lastCleaningAt: d.lastCleaningAt ?? null,
       doorOpen: d.doorOpen ?? false,
     })),
-    alerts: rawAlerts.map((a) => ({
+    alerts: rawAlerts.map((a: any) => ({
       id: a.id,
       deviceId: a.deviceId,
       deviceName: a.device?.publicName ?? 'Automat',
       message: a.message,
-      severity: a.severity as any,
+      severity: a.severity,
       isResolved: a.isResolved,
       createdAt: a.createdAt,
       resolvedAt: a.resolvedAt ?? null,
     })),
     sales: {
-      totalRevenue: rawSales.reduce((acc, s) => acc + Number(s.amount ?? 0), 0),
-      totalLiters: rawSales.reduce((acc, s) => acc + Number(s.liters ?? 0), 0),
+      totalRevenue: dailySales.reduce((acc, x) => acc + x.revenue, 0),
+      totalLiters: dailySales.reduce((acc, x) => acc + x.liters, 0),
       count: rawSales.length,
-      daily: [], // Se populează automat dacă ai funcția ta de agregare pe zile
-    } as any,
-  };
+      daily: dailySales,
+    },
+  } as unknown as OrgOverview;
+
+  const firstName = dbUser.fullName?.split(' ')[0] ?? 'Admin';
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Bara de sus */}
       <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <div>
@@ -87,21 +107,21 @@ export default async function AdminPage() {
       </header>
 
       <main className="max-w-7xl mx-auto p-6 space-y-8">
-        {/* Dashboard-ul complet (Carduri, Automate cu tancuri, Alerte, Grafic) */}
+        {/* Dashboard-ul complet (Carduri, Tancuri, Alerte, Grafic) */}
         <OrgOverviewView
-          firstName={dbUser.name?.split(' ')[0] ?? 'Admin'}
+          firstName={firstName}
           orgName="Toate Fermele (Global)"
           role="ORG_OWNER"
           data={overviewData}
         />
 
-        {/* Formularul tău pentru a adăuga automate noi */}
+        {/* Formularul de adăugat automate */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
           <h2 className="text-lg font-bold text-slate-900 mb-4">
             Adaugă un Automat Nou (Vender)
           </h2>
           <CreateDeviceForm
-            organizations={organizations.map((o) => ({ id: o.id, name: o.name }))}
+            organizations={organizations.map((o: any) => ({ id: o.id, name: o.name }))}
           />
         </div>
       </main>
