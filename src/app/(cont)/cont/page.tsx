@@ -1,264 +1,156 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
+import LogoutButton from './LogoutButton';
 import OrgOverviewView from '@/components/dashboard/views/OrgOverviewView';
 import AutoRefresh from '@/components/dashboard/AutoRefresh';
-import { DIcon, type DIconName } from '@/components/dashboard/icons';
-import LogoutButton from '../cont/LogoutButton';
-
+import { DeviceSettingsForm, RotateKeyPanel } from '@/components/dashboard/forms';
+import { Card, CardHeader, btn, inputCls } from '@/components/dashboard/ui';
+import { DIcon } from '@/components/dashboard/icons';
 import type { OrgOverview } from '@/modules/dashboard/types';
-
-type NavItem = {
-  href: string;
-  label: string;
-  icon: DIconName;
-  active?: boolean;
-  badge?: number;
-  soon?: boolean;
-};
 
 export default async function ContPage() {
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect('/login');
 
-  const dbUser = await db.user.findUnique({
+  const dbUser = await db.user.upsert({
     where: { email: session.user.email },
-    include: { organization: true },
+    update: { fullName: session.user.name || undefined },
+    create: { id: session.user.id, email: session.user.email, fullName: session.user.name || 'Partener', role: 'ORG_OWNER' },
+    include: { organization: { include: { devices: true, users: true } } },
   });
 
-  if (!dbUser) redirect('/login');
+  if (dbUser.role === 'SUPER_ADMIN') redirect('/admin');
 
-  if (dbUser.role === 'SUPER_ADMIN') {
-    redirect('/admin');
+  async function createFarm(fd: FormData) {
+    'use server';
+    const name = (fd.get('name') as string)?.trim();
+    if (!name) return;
+    const org = await db.organization.create({ data: { name, cui: (fd.get('cui') as string)?.trim() || null, billingEmail: dbUser.email } });
+    await db.user.update({ where: { id: dbUser.id }, data: { organizationId: org.id, role: 'ORG_OWNER' } });
+    revalidatePath('/cont');
   }
 
-  const orgId = dbUser.organizationId;
+  async function inviteEmployee(fd: FormData) {
+    'use server';
+    const email = (fd.get('email') as string)?.trim().toLowerCase();
+    if (!email || !dbUser.organizationId) return;
+    await db.user.upsert({
+      where: { email },
+      update: { organizationId: dbUser.organizationId, role: 'ORG_OPERATOR' },
+      create: { email, organizationId: dbUser.organizationId, role: 'ORG_OPERATOR' },
+    });
+    revalidatePath('/cont');
+  }
 
-  const [rawDevices, rawAlerts, rawSales] = orgId
-    ? await Promise.all([
-        db.device.findMany({
-          where: { organizationId: orgId },
-          include: { organization: true },
-          orderBy: { createdAt: 'desc' },
-        }),
-        db.deviceAlert.findMany({
-          where: {
-            isResolved: false,
-            device: { organizationId: orgId },
-          },
-          include: { device: true },
-          orderBy: { createdAt: 'desc' },
-        }),
-        db.saleLog.findMany({
-          where: {
-            device: { organizationId: orgId },
-          },
-          take: 2000,
-        }),
-      ])
-    : [[], [], []];
+  if (!dbUser.organization) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <form action={createFarm} className="w-full max-w-md bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+          <h1 className="text-xl font-bold text-slate-900">Configurează-ți Ferma</h1>
+          <input name="name" required placeholder="Nume Fermă / Firmă *" className={inputCls} />
+          <input name="cui" placeholder="CUI (opțional)" className={inputCls} />
+          <button type="submit" className={`w-full ${btn.primary}`}>Salvează</button>
+        </form>
+      </div>
+    );
+  }
+
+  const org = dbUser.organization;
+  const isOwner = dbUser.role === 'ORG_OWNER';
+  const [rawAlerts, rawSales] = await Promise.all([
+    db.deviceAlert.findMany({ where: { isResolved: false, device: { organizationId: org.id } }, include: { device: true }, orderBy: { createdAt: 'desc' } }),
+    db.saleLog.findMany({ where: { device: { organizationId: org.id } }, take: 2000 }),
+  ]);
 
   const now = Date.now();
-  const since14Days = now - 14 * 24 * 60 * 60 * 1000;
-
   const dailyMap = new Map<string, { date: string; revenue: number; liters: number }>();
   for (let i = 13; i >= 0; i--) {
-    const d = new Date(now - i * 24 * 60 * 60 * 1000);
-    const key = d.toISOString().slice(0, 10);
-    dailyMap.set(key, { date: key, revenue: 0, liters: 0 });
+    const k = new Date(now - i * 864e5).toISOString().slice(0, 10);
+    dailyMap.set(k, { date: k, revenue: 0, liters: 0 });
   }
-
-  let recentSalesCount = 0;
-
+  let count = 0;
   for (const s of rawSales as any[]) {
-    const rawDate = s.soldAt ?? s.recordedAt ?? s.timestamp ?? s.createdAt;
-    if (!rawDate) continue;
-
-    const saleTime = new Date(rawDate).getTime();
-    if (saleTime < since14Days) continue;
-
-    recentSalesCount++;
-    const key = new Date(rawDate).toISOString().slice(0, 10);
-    const entry = dailyMap.get(key);
-    if (entry) {
-      entry.revenue += Number(s.amount ?? s.totalAmount ?? s.price ?? 0);
-      entry.liters += Number(s.liters ?? s.volumeL ?? s.quantityL ?? 0);
-    }
+    const dt = s.soldAt ?? s.recordedAt ?? s.timestamp ?? s.createdAt;
+    if (!dt || new Date(dt).getTime() < now - 14 * 864e5) continue;
+    count++;
+    const e = dailyMap.get(new Date(dt).toISOString().slice(0, 10));
+    if (e) { e.revenue += Number(s.amount ?? s.totalAmount ?? s.price ?? 0); e.liters += Number(s.liters ?? s.volumeL ?? s.quantityL ?? 0); }
   }
-
   const byDay = Array.from(dailyMap.values());
 
-  const overviewData: OrgOverview = {
-    devices: rawDevices.map((d) => ({
-      id: d.id,
-      publicName: d.publicName,
-      serialNumber: d.serialNumber,
-      city: d.city ?? null,
-      status: d.status,
-      currentTempC: d.currentTempC ?? null,
-      currentLevelL: d.currentLevelL ?? null,
-      tankCapacityL: d.tankCapacityL ?? 200,
-      lastHeartbeatAt: d.lastHeartbeatAt ?? null,
-      lastCleaningAt: d.lastCleaningAt ?? null,
-      doorOpen: d.doorOpen ?? false,
+  const overviewData = {
+    devices: org.devices.map((d) => ({
+      id: d.id, publicName: d.publicName, serialNumber: d.serialNumber, city: d.city ?? null, status: d.status,
+      currentTempC: d.currentTempC ?? null, currentLevelL: d.currentLevelL ?? null, tankCapacityL: d.tankCapacityL ?? 200,
+      lastHeartbeatAt: d.lastHeartbeatAt ?? null, lastCleaningAt: d.lastCleaningAt ?? null, doorOpen: d.doorOpen ?? false,
     })),
     alerts: rawAlerts.map((a) => ({
-      id: a.id,
-      deviceId: a.deviceId,
-      deviceName: a.device?.publicName ?? 'Automat',
-      message: a.message,
-      severity: a.severity,
-      isResolved: a.isResolved,
-      createdAt: a.createdAt,
-      resolvedAt: a.resolvedAt ?? null,
+      id: a.id, deviceId: a.deviceId, deviceName: a.device?.publicName ?? 'Automat',
+      message: a.message, severity: a.severity, isResolved: a.isResolved, createdAt: a.createdAt, resolvedAt: a.resolvedAt ?? null,
     })),
-    sales: {
-      totalRevenue: byDay.reduce((acc, x) => acc + x.revenue, 0),
-      totalLiters: byDay.reduce((acc, x) => acc + x.liters, 0),
-      count: recentSalesCount,
-      byDay,
-    },
+    sales: { totalRevenue: byDay.reduce((a, x) => a + x.revenue, 0), totalLiters: byDay.reduce((a, x) => a + x.liters, 0), count, byDay },
   } as unknown as OrgOverview;
 
-  const farmNav: NavItem[] = [
-    { href: '/cont', label: 'Prezentare', icon: 'dashboard', active: true },
-    { href: '/cont/automate', label: 'Automate', icon: 'machine' },
-    { href: '/cont/alerte', label: 'Alerte', icon: 'bell', badge: rawAlerts.length || undefined },
-  ];
-
-  const businessNav: NavItem[] = [
-    { href: '/cont/vanzari', label: 'Vânzări', icon: 'chart' },
-    { href: '#', label: 'Comenzi și facturi', icon: 'receipt', soon: true },
-    { href: '#', label: 'Echipă', icon: 'users', soon: true },
-    { href: '#', label: 'Setări fermă', icon: 'settings', soon: true },
-  ];
-
-  const firstName = dbUser.fullName?.split(' ')[0] ?? 'Partener';
-  const orgName = dbUser.organization?.name ?? 'Fără fermă alocată';
-  const initials = (dbUser.fullName || dbUser.email).slice(0, 2).toUpperCase();
-  const roleLabel = dbUser.role === 'ORG_OPERATOR' ? 'Angajat' : 'Proprietar';
-
   return (
-    <div className="min-h-screen bg-slate-50 flex">
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-slate-200">
-        <div className="p-5 border-b border-slate-100">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white font-bold text-sm">
-              V
-            </span>
-            <span className="text-lg font-bold tracking-tight text-slate-900">
-              Vender-<span className="text-blue-600">MLK</span>
-            </span>
-          </Link>
-          <div className="mt-3 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 truncate">
-            {orgName}
-          </div>
+    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+      <header className="lg:hidden sticky top-0 z-20 bg-white border-b px-4 py-3 flex justify-between items-center">
+        <div>
+          <p className="text-sm font-bold truncate">{org.name}</p>
+          <div className="flex gap-3 text-xs text-blue-600"><a href="#top">Prezentare</a>{isOwner && <><a href="#setari">Setări</a><a href="#echipa">Echipă</a></>}</div>
         </div>
+        <LogoutButton />
+      </header>
 
-        <nav className="flex-1 px-3 py-4 space-y-6 overflow-y-auto">
-          <div>
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Ferma ta
-            </p>
-            <div className="mt-2 space-y-1">
-              {farmNav.map((item) => (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  className={
-                    item.active
-                      ? 'flex items-center justify-between rounded-xl bg-blue-50 px-3 py-2.5 text-sm font-semibold text-blue-700'
-                      : 'flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                  }
-                >
-                  <span className="flex items-center gap-3">
-                    <DIcon name={item.icon} className="h-4 w-4" />
-                    {item.label}
-                  </span>
-                  {item.badge !== undefined && (
-                    <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">
-                      {item.badge}
-                    </span>
-                  )}
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Afacere
-            </p>
-            <div className="mt-2 space-y-1">
-              {businessNav.map((item) =>
-                item.soon ? (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-400 cursor-not-allowed"
-                  >
-                    <span className="flex items-center gap-3">
-                      <DIcon name={item.icon} className="h-4 w-4" />
-                      {item.label}
-                    </span>
-                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                      curând
-                    </span>
-                  </div>
-                ) : (
-                  <Link
-                    key={item.label}
-                    href={item.href}
-                    className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                  >
-                    <DIcon name={item.icon} className="h-4 w-4" />
-                    {item.label}
-                  </Link>
-                )
-              )}
-            </div>
-          </div>
-        </nav>
-
-        <div className="border-t border-slate-100 p-4 space-y-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-white">
-              {initials}
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900">
-                {dbUser.fullName ?? dbUser.email}
-              </p>
-              <p className="truncate text-xs text-slate-500">{roleLabel}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/"
-              className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-center text-xs font-medium text-slate-600 hover:bg-slate-50"
-            >
-              Site public
-            </Link>
-            <LogoutButton />
-          </div>
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r p-4 justify-between">
+        <div>
+          <Link href="/" className="text-lg font-bold">Vender-<span className="text-blue-600">MLK</span></Link>
+          <p className="mt-2 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold truncate">{org.name}</p>
+          <nav className="mt-4 space-y-1 text-sm">
+            <a href="#top" className="flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 font-semibold text-blue-700"><DIcon name="dashboard" className="h-4 w-4" /> Prezentare</a>
+            {isOwner && <a href="#setari" className="flex items-center gap-2 rounded-xl px-3 py-2 text-slate-600 hover:bg-slate-50"><DIcon name="machine" className="h-4 w-4" /> Setări ({org.devices.length})</a>}
+            {isOwner && <a href="#echipa" className="flex items-center gap-2 rounded-xl px-3 py-2 text-slate-600 hover:bg-slate-50"><DIcon name="users" className="h-4 w-4" /> Echipă ({org.users.length})</a>}
+          </nav>
+        </div>
+        <div className="border-t pt-3 space-y-2">
+          <p className="text-xs font-semibold truncate">{dbUser.fullName ?? dbUser.email}</p>
+          <div className="flex gap-2"><Link href="/" className="flex-1 rounded-xl border px-3 py-1.5 text-center text-xs">Site</Link><LogoutButton /></div>
         </div>
       </aside>
 
-      <div className="flex-1 lg:pl-64">
-        <main className="max-w-7xl mx-auto p-6">
-          <div className="mb-4 flex justify-end">
-            <AutoRefresh seconds={15} />
-          </div>
+      <main id="top" className="flex-1 lg:pl-64 p-4 sm:p-6 max-w-7xl mx-auto w-full space-y-6">
+        <div className="flex justify-end"><AutoRefresh seconds={15} /></div>
+        <OrgOverviewView firstName={dbUser.fullName?.split(' ')[0] ?? 'Partener'} orgName={org.name} role={dbUser.role} data={overviewData} now={now} />
 
-          <OrgOverviewView
-            firstName={firstName}
-            orgName={orgName}
-            role={dbUser.role}
-            data={overviewData}
-            now={now}
-          />
-        </main>
-      </div>
+        {isOwner && org.devices.map((d) => (
+          <Card key={d.id} className="scroll-mt-16" >
+            <CardHeader title={`${d.publicName} · ${d.serialNumber}`} />
+            <div id="setari" className="p-4 grid lg:grid-cols-2 gap-6">
+              <DeviceSettingsForm deviceId={d.id} defaults={{ publicName: d.publicName, city: d.city ?? null, address: d.address ?? null, milkPricePerLiter: d.milkPricePerLiter ? Number(d.milkPricePerLiter) : null, isPublicOnMap: Boolean(d.isPublicOnMap) }} />
+              <RotateKeyPanel deviceId={d.id} />
+            </div>
+          </Card>
+        ))}
+
+        {isOwner && (
+          <Card>
+            <CardHeader title={`Echipă (${org.users.length})`} />
+            <div id="echipa" className="p-4 space-y-4">
+              <form action={inviteEmployee} className="flex flex-col sm:flex-row gap-3">
+                <input type="email" name="email" required placeholder="Email angajat" className={inputCls} />
+                <button type="submit" className={btn.primary}>Adaugă operator</button>
+              </form>
+              <ul className="divide-y text-sm">
+                {org.users.map((u) => (
+                  <li key={u.id} className="py-2 flex justify-between"><span>{u.fullName ?? u.email}</span><span className="text-xs bg-slate-100 px-2 py-0.5 rounded-full">{u.role === 'ORG_OWNER' ? 'Proprietar' : 'Operator'}</span></li>
+                ))}
+              </ul>
+            </div>
+          </Card>
+        )}
+      </main>
     </div>
   );
 }
