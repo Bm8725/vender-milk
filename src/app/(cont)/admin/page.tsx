@@ -165,7 +165,8 @@ export default async function ContPage() {
               Ferma ta
             </p>
             <div className="mt-2 space-y-1">
-              {farmNav.map((item) => (
+              {adminNav.map((item) => (
+
                 <Link
                   key={item.label}
                   href={item.href}
