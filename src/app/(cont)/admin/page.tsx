@@ -3,11 +3,9 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import OrgOverviewView from '@/components/dashboard/views/OrgOverviewView';
-import { CreateDeviceForm } from '@/components/dashboard/forms';
 import AutoRefresh from '@/components/dashboard/AutoRefresh';
-import { Card, CardHeader } from '@/components/dashboard/ui';
 import { DIcon, type DIconName } from '@/components/dashboard/icons';
-import LogoutButton from '../cont/LogoutButton';
+import LogoutButton from './LogoutButton';
 import type { OrgOverview } from '@/modules/dashboard/types';
 
 type NavItem = {
@@ -19,33 +17,48 @@ type NavItem = {
   soon?: boolean;
 };
 
-export default async function AdminPage() {
+export default async function ContPage() {
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect('/login');
 
   const dbUser = await db.user.findUnique({
     where: { email: session.user.email },
+    include: { organization: true },
   });
 
-  if (!dbUser || dbUser.role !== 'SUPER_ADMIN') {
-    redirect('/cont');
+  if (!dbUser) redirect('/login');
+
+  // Dacă e SUPER_ADMIN, îl trimitem în panoul lui global
+  if (dbUser.role === 'SUPER_ADMIN') {
+    redirect('/admin');
   }
 
-  const [organizations, rawDevices, rawAlerts, rawSales] = await Promise.all([
-    db.organization.findMany({ orderBy: { name: 'asc' } }),
-    db.device.findMany({
-      include: { organization: true },
-      orderBy: { createdAt: 'desc' },
-    }),
-    db.deviceAlert.findMany({
-      where: { isResolved: false },
-      include: { device: true },
-      orderBy: { createdAt: 'desc' },
-    }),
-    db.saleLog.findMany({
-      take: 2000,
-    }),
-  ]);
+  const orgId = dbUser.organizationId;
+
+  // Luăm DOAR automatele, alertele și vânzările fermei acestui client
+  const [rawDevices, rawAlerts, rawSales] = orgId
+    ? await Promise.all([
+        db.device.findMany({
+          where: { organizationId: orgId },
+          include: { organization: true },
+          orderBy: { createdAt: 'desc' },
+        }),
+        db.deviceAlert.findMany({
+          where: {
+            isResolved: false,
+            device: { organizationId: orgId },
+          },
+          include: { device: true },
+          orderBy: { createdAt: 'desc' },
+        }),
+        db.saleLog.findMany({
+          where: {
+            device: { organizationId: orgId },
+          },
+          take: 2000,
+        }),
+      ])
+    : [[], [], []];
 
   const now = Date.now();
   const since14Days = now - 14 * 24 * 60 * 60 * 1000;
@@ -82,7 +95,7 @@ export default async function AdminPage() {
       id: d.id,
       publicName: d.publicName,
       serialNumber: d.serialNumber,
-      city: d.city ?? d.organization?.name ?? null,
+      city: d.city ?? null,
       status: d.status,
       currentTempC: d.currentTempC ?? null,
       currentLevelL: d.currentLevelL ?? null,
@@ -109,22 +122,23 @@ export default async function AdminPage() {
     },
   } as unknown as OrgOverview;
 
-  const adminNav: NavItem[] = [
-    { href: '/admin', label: 'Prezentare', icon: 'dashboard', active: true },
+  const farmNav: NavItem[] = [
+    { href: '/cont', label: 'Prezentare', icon: 'dashboard', active: true },
     { href: '/cont/automate', label: 'Automate', icon: 'machine' },
     { href: '/cont/alerte', label: 'Alerte', icon: 'bell', badge: rawAlerts.length || undefined },
   ];
 
   const businessNav: NavItem[] = [
     { href: '/cont/vanzari', label: 'Vânzări', icon: 'chart' },
-    { href: '#adauga-automat', label: 'Adaugă automat', icon: 'plus' },
     { href: '#', label: 'Comenzi și facturi', icon: 'receipt', soon: true },
-    { href: '#', label: 'Ferme și utilizatori', icon: 'building', soon: true },
-    { href: '#', label: 'Setări platformă', icon: 'settings', soon: true },
+    { href: '#', label: 'Echipă', icon: 'users', soon: true },
+    { href: '#', label: 'Setări fermă', icon: 'settings', soon: true },
   ];
 
-  const firstName = dbUser.fullName?.split(' ')[0] ?? 'Admin';
+  const firstName = dbUser.fullName?.split(' ')[0] ?? 'Partener';
+  const orgName = dbUser.organization?.name ?? 'Fără fermă alocată';
   const initials = (dbUser.fullName || dbUser.email).slice(0, 2).toUpperCase();
+  const roleLabel = dbUser.role === 'ORG_OPERATOR' ? 'Angajat' : 'Proprietar';
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
@@ -138,18 +152,18 @@ export default async function AdminPage() {
               Vender-<span className="text-blue-600">MLK</span>
             </span>
           </Link>
-          <div className="mt-3 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
-            Panou Super Admin
+          <div className="mt-3 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 truncate">
+            {orgName}
           </div>
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-6 overflow-y-auto">
           <div>
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Administrare
+              Ferma ta
             </p>
             <div className="mt-2 space-y-1">
-              {adminNav.map((item) => (
+              {farmNav.map((item) => (
                 <Link
                   key={item.label}
                   href={item.href}
@@ -193,14 +207,14 @@ export default async function AdminPage() {
                     </span>
                   </div>
                 ) : (
-                  <a
+                  <Link
                     key={item.label}
                     href={item.href}
                     className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                   >
                     <DIcon name={item.icon} className="h-4 w-4" />
                     {item.label}
-                  </a>
+                  </Link>
                 )
               )}
             </div>
@@ -214,9 +228,9 @@ export default async function AdminPage() {
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-slate-900">
-                {dbUser.fullName ?? 'Super Admin'}
+                {dbUser.fullName ?? dbUser.email}
               </p>
-              <p className="truncate text-xs text-slate-500">Super Admin</p>
+              <p className="truncate text-xs text-slate-500">{roleLabel}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -239,25 +253,11 @@ export default async function AdminPage() {
 
           <OrgOverviewView
             firstName={firstName}
-            orgName="Toate Fermele (Global)"
-            role="ORG_OWNER"
+            orgName={orgName}
+            role={dbUser.role}
             data={overviewData}
             now={now}
           />
-
-          <div id="adauga-automat" className="mt-6">
-            <Card>
-              <CardHeader
-                title="Adaugă un Automat Nou (Vender)"
-                hint="Creează un automat și generează cheia API pentru firmware"
-              />
-              <div className="p-5">
-                <CreateDeviceForm
-                  organizations={organizations.map((o) => ({ id: o.id, name: o.name }))}
-                />
-              </div>
-            </Card>
-          </div>
         </main>
       </div>
     </div>
