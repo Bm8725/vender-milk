@@ -122,18 +122,20 @@ export default async function ContPage() {
     },
   } as unknown as OrgOverview;
 
-  const farmNav: NavItem[] = [
-    { href: '/cont', label: 'Prezentare', icon: 'dashboard', active: true },
-    { href: '/cont/automate', label: 'Automate', icon: 'machine' },
-    { href: '/cont/alerte', label: 'Alerte', icon: 'bell', badge: rawAlerts.length || undefined },
+  const adminNav: NavItem[] = [
+    { href: '/admin', label: 'Prezentare', icon: 'dashboard', active: true },
+    { href: '/admin/automate', label: 'Automate', icon: 'machine' },
+    { href: '/admin/alerte', label: 'Alerte', icon: 'bell', badge: rawAlerts.length || undefined },
   ];
 
   const businessNav: NavItem[] = [
-    { href: '/cont/vanzari', label: 'Vânzări', icon: 'chart' },
+    { href: '/admin/vanzari', label: 'Vânzări', icon: 'chart' },
+    { href: '#adauga-automat', label: 'Adaugă automat', icon: 'plus' },
     { href: '#', label: 'Comenzi și facturi', icon: 'receipt', soon: true },
-    { href: '#', label: 'Echipă', icon: 'users', soon: true },
-    { href: '#', label: 'Setări fermă', icon: 'settings', soon: true },
+    { href: '#', label: 'Ferme și utilizatori', icon: 'building', soon: true },
+    { href: '#', label: 'Setări platformă', icon: 'settings', soon: true },
   ];
+
 
   const firstName = dbUser.fullName?.split(' ')[0] ?? 'Partener';
   const orgName = dbUser.organization?.name ?? 'Fără fermă alocată';
