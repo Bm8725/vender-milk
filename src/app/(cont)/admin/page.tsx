@@ -19,9 +19,7 @@ export default async function AdminPage() {
     redirect('/cont');
   }
 
-  const since14Days = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
-
-  // Interogările folosind numele exacte din schema.prisma (deviceAlert & saleLog)
+  // Interogări sigure, fără să depindă de numele câmpului de dată din SaleLog
   const [organizations, rawDevices, rawAlerts, rawSales] = await Promise.all([
     db.organization.findMany({ orderBy: { name: 'asc' } }),
     db.device.findMany({
@@ -34,12 +32,13 @@ export default async function AdminPage() {
       orderBy: { createdAt: 'desc' },
     }),
     db.saleLog.findMany({
-      where: { createdAt: { gte: since14Days } },
-      orderBy: { createdAt: 'asc' },
+      take: 2000,
     }),
   ]);
 
-  // Grupăm vânzările pe zile pentru graficul BarChart
+  const since14Days = Date.now() - 14 * 24 * 60 * 60 * 1000;
+
+  // Pregătim ultimele 14 zile pentru graficul BarChart
   const dailyMap = new Map<string, { label: string; revenue: number; liters: number }>();
   for (let i = 13; i >= 0; i--) {
     const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
@@ -48,8 +47,17 @@ export default async function AdminPage() {
     dailyMap.set(key, { label, revenue: 0, liters: 0 });
   }
 
+  let recentSalesCount = 0;
+
   for (const s of rawSales as any[]) {
-    const key = new Date(s.createdAt).toISOString().slice(0, 10);
+    const rawDate = s.soldAt ?? s.recordedAt ?? s.timestamp ?? s.createdAt;
+    if (!rawDate) continue;
+
+    const saleTime = new Date(rawDate).getTime();
+    if (saleTime < since14Days) continue;
+
+    recentSalesCount++;
+    const key = new Date(rawDate).toISOString().slice(0, 10);
     const entry = dailyMap.get(key);
     if (entry) {
       entry.revenue += Number(s.amount ?? s.totalAmount ?? s.price ?? 0);
@@ -86,7 +94,7 @@ export default async function AdminPage() {
     sales: {
       totalRevenue: dailySales.reduce((acc, x) => acc + x.revenue, 0),
       totalLiters: dailySales.reduce((acc, x) => acc + x.liters, 0),
-      count: rawSales.length,
+      count: recentSalesCount,
       daily: dailySales,
     },
   } as unknown as OrgOverview;
