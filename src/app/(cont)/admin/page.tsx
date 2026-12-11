@@ -34,10 +34,10 @@ export default async function ContPage() {
 
   if (!dbUser) redirect('/login');
 
-  // Dacă e SUPER_ADMIN, îl trimitem în panoul lui global
-  if (dbUser.role === 'SUPER_ADMIN') {
-    redirect('/admin');
+  if (dbUser.role !== 'SUPER_ADMIN') {
+    redirect('/cont');
   }
+
 
   const orgId = dbUser.organizationId;
 
