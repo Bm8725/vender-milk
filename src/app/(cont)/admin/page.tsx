@@ -35,8 +35,8 @@ export default async function ContPage() {
   if (!dbUser) redirect('/login');
 
   // Dacă e SUPER_ADMIN, îl trimitem în panoul lui global
-  if (dbUser.role !== 'SUPER_ADMIN') {
-    redirect('/cont');
+  if (dbUser.role === 'SUPER_ADMIN') {
+    redirect('/admin');
   }
 
   const orgId = dbUser.organizationId;
@@ -146,7 +146,8 @@ export default async function ContPage() {
   const firstName = dbUser.fullName?.split(' ')[0] ?? 'Partener';
   const orgName = dbUser.organization?.name ?? 'Fără fermă alocată';
   const initials = (dbUser.fullName || dbUser.email).slice(0, 2).toUpperCase();
-  const roleLabel = dbUser.role === 'ORG_OPERATOR' ? 'Angajat' : 'Proprietar';
+const roleLabel = 'Super Admin';
+
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
