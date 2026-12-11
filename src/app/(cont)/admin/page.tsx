@@ -5,7 +5,7 @@ import { db } from '@/lib/db';
 import OrgOverviewView from '@/components/dashboard/views/OrgOverviewView';
 import AutoRefresh from '@/components/dashboard/AutoRefresh';
 import { DIcon, type DIconName } from '@/components/dashboard/icons';
-import LogoutButton from './LogoutButton';
+import LogoutButton from '../cont/LogoutButton';
 import type { OrgOverview } from '@/modules/dashboard/types';
 
 type NavItem = {
