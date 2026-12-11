@@ -41,30 +41,22 @@ export default async function ContPage() {
 
   const orgId = dbUser.organizationId;
 
-  // Luăm DOAR automatele, alertele și vânzările fermei acestui client
-  const [rawDevices, rawAlerts, rawSales] = orgId
-    ? await Promise.all([
-        db.device.findMany({
-          where: { organizationId: orgId },
-          include: { organization: true },
-          orderBy: { createdAt: 'desc' },
-        }),
-        db.deviceAlert.findMany({
-          where: {
-            isResolved: false,
-            device: { organizationId: orgId },
-          },
-          include: { device: true },
-          orderBy: { createdAt: 'desc' },
-        }),
-        db.saleLog.findMany({
-          where: {
-            device: { organizationId: orgId },
-          },
-          take: 2000,
-        }),
-      ])
-    : [[], [], []];
+  // Luăm TOATE automatele, alertele și vânzările din sistem (fără filtru de fermă)
+  const [rawDevices, rawAlerts, rawSales] = await Promise.all([
+    db.device.findMany({
+      include: { organization: true },
+      orderBy: { createdAt: 'desc' },
+    }),
+    db.deviceAlert.findMany({
+      where: { isResolved: false },
+      include: { device: true },
+      orderBy: { createdAt: 'desc' },
+    }),
+    db.saleLog.findMany({
+      take: 2000,
+    }),
+  ]);
+
 
   const now = Date.now();
   const since14Days = now - 14 * 24 * 60 * 60 * 1000;
