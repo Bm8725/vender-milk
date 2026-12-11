@@ -10,6 +10,7 @@ import { Card, CardHeader, PageHeader, StatusPill } from '@/components/dashboard
 import { DIcon } from '@/components/dashboard/icons';
 import { fmtNum, timeAgo } from '@/lib/format';
 import LogoutButton from '../../LogoutButton';
+import type { AlertView } from '@/modules/dashboard/types';
 
 export default async function AutomatDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -32,9 +33,19 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
 
   const now = Date.now();
   const pct = device.currentLevelL != null && device.tankCapacityL > 0 ? Math.round((device.currentLevelL / device.tankCapacityL) * 100) : null;
-  const alerts = device.alerts.map((a) => ({
-    id: a.id, deviceId: device.id, deviceName: device.publicName, message: a.message,
-    severity: a.severity, isResolved: a.isResolved, createdAt: a.createdAt, resolvedAt: a.resolvedAt ?? null,
+  const lastHb = device.lastHeartbeatAt ? device.lastHeartbeatAt.toISOString() : null;
+  const lastClean = device.lastCleaningAt ? device.lastCleaningAt.toISOString() : null;
+
+  const alerts: AlertView[] = device.alerts.map((a) => ({
+    id: a.id,
+    deviceId: device.id,
+    deviceName: device.publicName,
+    code: (a as any).code ?? 'ALERT',
+    message: a.message,
+    severity: a.severity,
+    isResolved: a.isResolved,
+    createdAt: a.createdAt.toISOString(),
+    resolvedAt: a.resolvedAt ? a.resolvedAt.toISOString() : null,
   }));
 
   return (
@@ -56,14 +67,14 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
         <PageHeader back={{ href: backHref, label: isAdmin ? 'Înapoi la Super Admin' : 'Înapoi la fermă' }} title={device.publicName} subtitle={`${device.serialNumber} · ${device.organization?.name ?? 'Nealocat'}`} actions={<StatusPill status={device.status} />} />
 
         <Card>
-          <CardHeader title="Telemetrie Live" hint={`Ultimul semnal: ${timeAgo(device.lastHeartbeatAt, now)}`} />
+          <CardHeader title="Telemetrie Live" hint={`Ultimul semnal: ${timeAgo(lastHb, now)}`} />
           <div className="p-5 flex flex-wrap items-center gap-6">
             <TankGauge level={device.currentLevelL} capacity={device.tankCapacityL} className="h-24 w-16 shrink-0" />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 flex-1">
               <div><p className="text-xs text-slate-500 uppercase">Temperatură</p><p className="text-2xl font-bold mt-1">{device.currentTempC != null ? `${fmtNum(device.currentTempC)} °C` : '—'}</p></div>
               <div><p className="text-xs text-slate-500 uppercase">Nivel Lapte</p><p className="text-2xl font-bold mt-1">{pct != null ? `${pct}% (${Math.round(device.currentLevelL!)} L)` : '—'}</p></div>
               <div><p className="text-xs text-slate-500 uppercase">Ușă</p><p className="text-lg font-semibold mt-1">{device.doorOpen ? 'Deschisă' : 'Închisă'}</p></div>
-              <div><p className="text-xs text-slate-500 uppercase">Igienizare</p><p className="text-sm font-semibold mt-1.5">{device.lastCleaningAt ? timeAgo(device.lastCleaningAt, now) : 'Niciodată'}</p></div>
+              <div><p className="text-xs text-slate-500 uppercase">Igienizare</p><p className="text-sm font-semibold mt-1.5">{lastClean ? timeAgo(lastClean, now) : 'Niciodată'}</p></div>
             </div>
           </div>
         </Card>
