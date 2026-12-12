@@ -15,7 +15,7 @@ export type PublicDeviceItem = {
   longitude: number | null;
 };
 
-const STATUS_INFO: Record<string, { label: string; cls: string; color: string }> = {
+const ST: Record<string, { label: string; cls: string; color: string }> = {
   ONLINE: { label: 'Disponibil', cls: 'bg-emerald-50 text-emerald-700', color: '#10b981' },
   MAINTENANCE: { label: 'Igienizare', cls: 'bg-amber-50 text-amber-700', color: '#f59e0b' },
   OUT_OF_STOCK: { label: 'Stoc epuizat', cls: 'bg-orange-50 text-orange-700', color: '#f97316' },
@@ -23,99 +23,160 @@ const STATUS_INFO: Record<string, { label: string; cls: string; color: string }>
   ALERT: { label: 'Indisponibil', cls: 'bg-red-50 text-red-700', color: '#ef4444' },
 };
 
+function distKm(lat1: number, lon1: number, lat2: number, lon2: number) {
+  const r = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * r) / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export default function PublicNetworkMap({ devices }: { devices: PublicDeviceItem[] }) {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
-  const [query, setQuery] = useState('');
+  const markersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
+  const userPinRef = useRef<mapboxgl.Marker | null>(null);
+
+  const [q, setQ] = useState('');
+  const [city, setCity] = useState('ALL');
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
+  const [loadingGps, setLoadingGps] = useState(false);
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 
-  const filtered = devices.filter((d) => {
-    const q = query.trim().toLowerCase();
-    return !q || d.publicName.toLowerCase().includes(q) || (d.city ?? '').toLowerCase().includes(q) || (d.address ?? '').toLowerCase().includes(q);
-  });
+  const cities = Array.from(new Set(devices.map((d) => d.city?.trim()).filter(Boolean) as string[])).sort();
+
+  const list = devices
+    .map((d) => ({
+      ...d,
+      km: gps && d.latitude != null && d.longitude != null ? distKm(gps.lat, gps.lng, Number(d.latitude), Number(d.longitude)) : null,
+    }))
+    .filter((d) => {
+      if (city !== 'ALL' && (d.city?.trim() ?? '') !== city) return false;
+      const s = q.trim().toLowerCase();
+      return !s || d.publicName.toLowerCase().includes(s) || (d.city ?? '').toLowerCase().includes(s) || (d.address ?? '').toLowerCase().includes(s);
+    })
+    .sort((a, b) => (a.km ?? 99999) - (b.km ?? 99999));
 
   useEffect(() => {
-    if (!containerRef.current || !token) return;
+    if (!boxRef.current || !token) return;
     mapboxgl.accessToken = token;
-    const map = new mapboxgl.Map({
-      container: containerRef.current,
-      style: 'mapbox://styles/mapbox/streets-v12',
-      center: [24.9668, 45.9432],
-      zoom: 6.4,
-    });
+    const map = new mapboxgl.Map({ container: boxRef.current, style: 'mapbox://styles/mapbox/streets-v12', center: [24.9668, 45.9432], zoom: 6.4 });
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
     mapRef.current = map;
+    return () => { map.remove(); mapRef.current = null; markersRef.current.clear(); };
+  }, [token]);
 
-    const mappable = devices.filter((d) => d.latitude != null && d.longitude != null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current.clear();
+
+    const pins = list.filter((d) => d.latitude != null && d.longitude != null);
     const bounds = new mapboxgl.LngLatBounds();
 
-    mappable.forEach((d) => {
+    pins.forEach((d) => {
       const lng = Number(d.longitude);
       const lat = Number(d.latitude);
       bounds.extend([lng, lat]);
-      const st = STATUS_INFO[d.status] ?? STATUS_INFO.OFFLINE;
-
+      const st = ST[d.status] ?? ST.OFFLINE;
       const el = document.createElement('div');
       el.style.cssText = `width:22px;height:22px;border-radius:9999px;background:${st.color};border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.3);cursor:pointer`;
       const price = d.milkPricePerLiter != null ? `${d.milkPricePerLiter.toFixed(2)} RON/L` : 'Preț la aparat';
-
-      new mapboxgl.Marker(el)
-        .setLngLat([lng, lat])
-        .setPopup(new mapboxgl.Popup({ offset: 14 }).setHTML(`<b>${d.publicName}</b><br/><small>${d.city ?? ''}</small><br/><b>${price}</b> · ${st.label}`))
-        .addTo(map);
+      const nav = `https://google.com{lat},${lng}`;
+      const popup = new mapboxgl.Popup({ offset: 14 }).setHTML(
+        `<div style="font-family:sans-serif;min-width:170px"><b>${d.publicName}</b><br/><small>${d.city ?? ''}</small><br/><b>${price}</b> · ${st.label}<br/><a href="${nav}" target="_blank" style="color:#2563eb;font-weight:600;font-size:12px">Navighează GPS →</a></div>`
+      );
+      markersRef.current.set(d.id, new mapboxgl.Marker(el).setLngLat([lng, lat]).setPopup(popup).addTo(map));
     });
 
-    if (mappable.length === 1) {
-      map.setCenter([Number(mappable[0].longitude), Number(mappable[0].latitude)]);
-      map.setZoom(14);
-    } else if (mappable.length > 1) {
-      map.fitBounds(bounds, { padding: 60, maxZoom: 13 });
+    if (!gps && pins.length > 0) {
+      if (pins.length === 1) map.flyTo({ center: [Number(pins[0].longitude), Number(pins[0].latitude)], zoom: 14 });
+      else map.fitBounds(bounds, { padding: 60, maxZoom: 13 });
     }
+  }, [list, gps]);
 
-    return () => { map.remove(); mapRef.current = null; };
-  }, [devices, token]);
+  const findNearest = () => {
+    if (!navigator.geolocation) return;
+    setLoadingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude: lat, longitude: lng } = pos.coords;
+        setGps({ lat, lng });
+        setLoadingGps(false);
+        const map = mapRef.current;
+        if (!map) return;
 
-  const flyTo = (d: PublicDeviceItem) => {
-    setActiveId(d.id);
-    if (mapRef.current && d.latitude != null && d.longitude != null) {
-      mapRef.current.flyTo({ center: [Number(d.longitude), Number(d.latitude)], zoom: 15 });
-    }
+        userPinRef.current?.remove();
+        const uEl = document.createElement('div');
+        uEl.style.cssText = 'width:16px;height:16px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,0.25)';
+        userPinRef.current = new mapboxgl.Marker(uEl).setLngLat([lng, lat]).addTo(map);
+
+        const nearest = devices
+          .filter((d) => d.latitude != null && d.longitude != null)
+          .map((d) => ({ ...d, dKm: distKm(lat, lng, Number(d.latitude), Number(d.longitude)) }))
+          .sort((a, b) => a.dKm - b.dKm)[0];
+
+        if (nearest) {
+          setActiveId(nearest.id);
+          const b = new mapboxgl.LngLatBounds().extend([lng, lat]).extend([Number(nearest.longitude), Number(nearest.latitude)]);
+          map.fitBounds(b, { padding: 80, maxZoom: 14 });
+          markersRef.current.get(nearest.id)?.togglePopup();
+        }
+      },
+      () => setLoadingGps(false),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
   };
 
   return (
     <div className="space-y-4">
-      <input
-        type="text"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Caută după oraș, stradă sau nume automat..."
-        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-xs focus:border-blue-500 focus:outline-none"
-      />
-      <div className="grid lg:grid-cols-[360px_1fr] gap-6">
-        <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
-          {filtered.map((d) => {
-            const st = STATUS_INFO[d.status] ?? STATUS_INFO.OFFLINE;
+      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs flex flex-col md:flex-row gap-3">
+        <button type="button" onClick={findNearest} disabled={loadingGps} className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 shrink-0 cursor-pointer">
+          {loadingGps ? 'Se caută GPS...' : '📍 Cel mai apropiat automat'}
+        </button>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Caută oraș, stradă sau automat..." className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-blue-500 focus:outline-none" />
+        <select value={city} onChange={(e) => setCity(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm md:w-48">
+          <option value="ALL">Toate orașele ({devices.length})</option>
+          {cities.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </div>
+
+      <div className="grid lg:grid-cols-[360px_1fr] gap-5">
+        <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
+          {list.map((d, i) => {
+            const st = ST[d.status] ?? ST.OFFLINE;
+            const isNear = i === 0 && d.km != null;
             return (
               <div
                 key={d.id}
-                onClick={() => flyTo(d)}
-                className={`rounded-2xl border p-4 cursor-pointer transition ${activeId === d.id ? 'border-blue-500 bg-blue-50/40' : 'border-slate-200 bg-white hover:border-blue-300'}`}
+                onClick={() => {
+                  setActiveId(d.id);
+                  if (mapRef.current && d.latitude != null && d.longitude != null) {
+                    mapRef.current.flyTo({ center: [Number(d.longitude), Number(d.latitude)], zoom: 15 });
+                    markersRef.current.get(d.id)?.togglePopup();
+                  }
+                }}
+                className={`rounded-2xl border p-4 cursor-pointer transition ${activeId === d.id ? 'border-blue-500 bg-blue-50/40' : isNear ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200 bg-white hover:border-blue-300'}`}
               >
+                {isNear && <span className="inline-block mb-1.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">Cel mai aproape · {d.km!.toFixed(1)} km</span>}
                 <div className="flex justify-between items-start gap-2">
                   <p className="font-bold text-sm text-slate-900">{d.publicName}</p>
-                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${st.cls}`}>{st.label}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.cls}`}>{st.label}</span>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">{d.city ?? 'România'}{d.address ? ` · ${d.address}` : ''}</p>
-                {d.farmName && <p className="text-xs text-blue-600 font-medium mt-1">Fermă: {d.farmName}</p>}
-                <p className="text-xs font-bold text-slate-900 mt-3 pt-2 border-t border-slate-100">
-                  {d.milkPricePerLiter != null ? `${d.milkPricePerLiter.toFixed(2)} RON / L` : 'Preț la automat'}
-                </p>
+                <p className="text-xs text-slate-500 mt-1">{d.city ?? 'România'}{d.address ? ` · ${d.address}` : ''}{!isNear && d.km != null ? ` · ${d.km.toFixed(1)} km` : ''}</p>
+                <div className="mt-2.5 pt-2 border-t border-slate-100 flex justify-between items-center text-xs">
+                  <b className="text-slate-900">{d.milkPricePerLiter != null ? `${d.milkPricePerLiter.toFixed(2)} RON/L` : 'Preț la aparat'}</b>
+                  {d.latitude != null && d.longitude != null && (
+                    <a href={`https://google.com{d.latitude},${d.longitude}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="font-semibold text-blue-600 hover:underline">
+                      GPS →
+                    </a>
+                  )}
+                </div>
               </div>
             );
           })}
         </div>
-        <div ref={containerRef} className="h-[500px] w-full rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-xs" />
+        <div ref={boxRef} className="h-[500px] w-full rounded-3xl border border-slate-200 bg-white overflow-hidden" />
       </div>
     </div>
   );
