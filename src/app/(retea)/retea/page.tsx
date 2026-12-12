@@ -54,15 +54,7 @@ export default async function ReteaPage() {
 
           <PublicNetworkMap devices={devices} />
 
-          <div className="rounded-3xl bg-slate-900 px-6 py-8 sm:px-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 text-white">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-sky-400">Ești fermier?</p>
-              <h2 className="mt-1 text-2xl font-bold">Pune propriul tău automat pe această hartă</h2>
-            </div>
-            <Link href={ctaLink} className="rounded-2xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-500">
-              Cere ofertă →
-            </Link>
-          </div>
+
         </div>
       </section>
     </>
