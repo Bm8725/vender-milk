@@ -62,15 +62,16 @@ export default async function AdminOfertePage() {
               const st = STATUS_BADGE[r.status] ?? STATUS_BADGE.NEW;
               return (
                 <Card key={r.id}>
-                  <CardHeader
+                           <CardHeader
                     title={`${r.referenceCode} · ${r.contactName}${r.companyName ? ` (${r.companyName})` : ''}`}
                     hint={new Date(r.createdAt).toLocaleString('ro-RO')}
-                    actions={
+                    action={
                       <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${st.cls}`}>
                         {st.label}
                       </span>
                     }
                   />
+
                   <div className="p-5 space-y-4">
                     <div className="grid sm:grid-cols-3 gap-3 text-sm">
                       <div>
