@@ -1,208 +1,675 @@
+/**
+ * src/app/(cont)/cont/page.tsx
+ * Panoul fermei (proprietar și angajat), într-un singur fișier. Responsive: telefon, tabletă, desktop.
+ *
+ * Ce vede fiecare:
+ *  - Proprietar: tot (automate, alerte, vânzări, hartă, echipă, setări automate)
+ *  - Operator (angajat): doar partea tehnică (stare, temperatură, nivel, alerte, igienizare), fără bani și fără echipă
+ */
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { requireAppUser } from '@/lib/session';
 import LogoutButton from './LogoutButton';
-import OrgOverviewView from '@/components/dashboard/views/OrgOverviewView';
+import Logo from '@/components/layout/Logo';
 import DevicesMap from '@/components/dashboard/DevicesMap';
 import AutoRefresh from '@/components/dashboard/AutoRefresh';
-import { Card, CardHeader, btn, inputCls } from '@/components/dashboard/ui';
-import { DIcon } from '@/components/dashboard/icons';
-import type { OrgOverview } from '@/modules/dashboard/types';
+import { BarChart, TankGauge } from '@/components/dashboard/charts';
+import { DIcon, type DIconName } from '@/components/dashboard/icons';
 
-export default async function ContPage() {
-  const { data: session } = await auth.getSession();
-  if (!session?.user) redirect('/login');
+/* ================================================================== */
+/* Acțiuni pe server (verifică din nou cine ești la fiecare apel)       */
+/* ================================================================== */
+const TZ = 'Europe/Bucharest';
 
-  const dbUser = await db.user.upsert({
-    where: { email: session.user.email },
-    update: { fullName: session.user.name || undefined },
-    create: {
-      id: session.user.id,
-      email: session.user.email,
-      fullName: session.user.name || 'Partener Nou',
-      role: 'ORG_OWNER',
-    },
-    include: {
-      organization: { include: { devices: true, users: true } },
+async function currentMember() {
+  const user = await requireAppUser();
+  if (!user.organizationId) throw new Error('Contul nu este asociat unei ferme.');
+  return { user, orgId: user.organizationId, isOwner: user.role === 'ORG_OWNER' };
+}
+
+/** Pasul de configurare pentru un fermier nou. */
+async function createFarm(fd: FormData) {
+  'use server';
+  const user = await requireAppUser();
+  if (user.role !== 'ORG_OWNER' || user.organizationId) redirect('/cont');
+
+  const name = String(fd.get('name') ?? '').trim().slice(0, 120);
+  if (name.length < 2) redirect('/cont?info=nume_lipsa');
+  const cui = String(fd.get('cui') ?? '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 20) || null;
+
+  let created = false;
+  try {
+    const org = await db.organization.create({ data: { name, cui, billingEmail: user.email } });
+    await db.user.update({ where: { id: user.id }, data: { organizationId: org.id } });
+    created = true;
+  } catch (e) {
+    if ((e as { code?: string })?.code !== 'P2002') throw e;
+  }
+  revalidatePath('/cont');
+  redirect(created ? '/cont' : '/cont?info=cui_duplicat');
+}
+
+/** Marchează un automat ca igienizat (proprietar și operator). */
+async function markCleaned(deviceId: string) {
+  'use server';
+  const { orgId } = await currentMember();
+  const device = await db.device.findFirst({ where: { id: deviceId, organizationId: orgId }, select: { id: true } });
+  if (!device) throw new Error('Nu ai acces la acest automat.');
+  await db.device.update({ where: { id: deviceId }, data: { lastCleaningAt: new Date() } });
+  await db.device.updateMany({ where: { id: deviceId, status: 'MAINTENANCE' }, data: { status: 'ONLINE' } });
+  revalidatePath('/cont');
+}
+
+/** Închide o alertă (proprietar și operator). */
+async function resolveAlert(alertId: string) {
+  'use server';
+  const { orgId } = await currentMember();
+  const alert = await db.deviceAlert.findFirst({ where: { id: alertId, device: { organizationId: orgId } }, select: { id: true } });
+  if (!alert) throw new Error('Nu ai acces la această alertă.');
+  await db.deviceAlert.update({ where: { id: alertId }, data: { isResolved: true, resolvedAt: new Date() } });
+  revalidatePath('/cont');
+}
+
+/** Numele, orașul, prețul pe litru și vizibilitatea pe hartă (doar proprietar). */
+async function updateDevice(deviceId: string, fd: FormData) {
+  'use server';
+  const { orgId, isOwner } = await currentMember();
+  if (!isOwner) throw new Error('Doar proprietarul poate modifica setările.');
+  const device = await db.device.findFirst({ where: { id: deviceId, organizationId: orgId }, select: { id: true } });
+  if (!device) throw new Error('Nu ai acces la acest automat.');
+
+  const publicName = String(fd.get('publicName') ?? '').trim().slice(0, 80);
+  if (publicName.length < 2) redirect('/cont?info=nume_lipsa#automate');
+  const priceRaw = String(fd.get('price') ?? '').trim().replace(',', '.');
+  let price: number | null = null;
+  if (priceRaw !== '') {
+    price = Number(priceRaw);
+    if (!Number.isFinite(price) || price < 0 || price > 1000) redirect('/cont?info=pret_invalid#automate');
+  }
+  await db.device.update({
+    where: { id: deviceId },
+    data: {
+      publicName,
+      city: String(fd.get('city') ?? '').trim().slice(0, 60) || null,
+      milkPricePerLiter: price,
+      isPublicOnMap: fd.get('isPublic') === 'on',
     },
   });
+  revalidatePath('/cont');
+  redirect('/cont?info=salvat#automate');
+}
 
-  if (dbUser.role === 'SUPER_ADMIN') redirect('/admin');
+/** Adaugă un operator în echipă (doar proprietar). */
+async function inviteOperator(fd: FormData) {
+  'use server';
+  const { orgId, isOwner } = await currentMember();
+  if (!isOwner) throw new Error('Doar proprietarul poate adăuga angajați.');
 
-  async function createFarm(fd: FormData) {
-    'use server';
-    const name = (fd.get('name') as string)?.trim();
-    if (!name) return;
-    const org = await db.organization.create({
-      data: { name, cui: (fd.get('cui') as string)?.trim() || null, billingEmail: dbUser.email },
-    });
-    await db.user.update({ where: { id: dbUser.id }, data: { organizationId: org.id, role: 'ORG_OWNER' } });
-    revalidatePath('/cont');
+  const email = String(fd.get('email') ?? '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) redirect('/cont?info=email_invalid#echipa');
+
+  const existing = await db.user.findUnique({ where: { email }, select: { id: true, role: true, organizationId: true } });
+  if (existing) {
+    if (existing.organizationId === orgId) redirect('/cont?info=deja_in_echipa#echipa');
+    // un cont existent al altcuiva (fermier, admin, angajat în altă fermă) nu se poate muta de aici
+    const free = existing.role === 'ORG_OPERATOR' && !existing.organizationId;
+    if (!free) redirect('/cont?info=email_ocupat#echipa');
+    await db.user.update({ where: { id: existing.id }, data: { organizationId: orgId } });
+  } else {
+    await db.user.create({ data: { email, role: 'ORG_OPERATOR', organizationId: orgId } });
   }
+  revalidatePath('/cont');
+  redirect('/cont?info=invitat#echipa');
+}
 
-  async function inviteEmployee(fd: FormData) {
-    'use server';
-    const email = (fd.get('email') as string)?.trim().toLowerCase();
-    if (!email || !dbUser.organizationId) return;
-    await db.user.upsert({
-      where: { email },
-      update: { organizationId: dbUser.organizationId, role: 'ORG_OPERATOR' },
-      create: { email, organizationId: dbUser.organizationId, role: 'ORG_OPERATOR' },
-    });
-    revalidatePath('/cont');
-  }
+/** Scoate un operator din echipă (doar proprietar). */
+async function removeOperator(userId: string) {
+  'use server';
+  const { orgId, isOwner } = await currentMember();
+  if (!isOwner) throw new Error('Doar proprietarul poate scoate angajați.');
+  const target = await db.user.findFirst({ where: { id: userId, organizationId: orgId, role: 'ORG_OPERATOR' }, select: { id: true } });
+  if (!target) throw new Error('Angajatul nu există.');
+  await db.user.update({ where: { id: userId }, data: { organizationId: null } });
+  revalidatePath('/cont');
+  redirect('/cont?info=scos#echipa');
+}
 
-  if (!dbUser.organization) {
+/* ================================================================== */
+/* Ajutoare de afișare                                                  */
+/* ================================================================== */
+type Status = 'ONLINE' | 'OFFLINE' | 'MAINTENANCE' | 'OUT_OF_STOCK' | 'ALERT';
+type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
+
+const STALE_MS = 10 * 60 * 1000;
+const effective = (s: Status, hb: Date | null): Status =>
+  s === 'MAINTENANCE' ? s : !hb || Date.now() - hb.getTime() > STALE_MS ? 'OFFLINE' : s;
+
+const CLEAN_WARN_H = 24; // după câte ore fără igienizare apare avertismentul
+const TEMP_WARN = 6; // °C
+
+const num = (n: number, d = 1) => new Intl.NumberFormat('ro-RO', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
+const int = (n: number) => new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 0 }).format(n);
+const money = (n: number) => `${new Intl.NumberFormat('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} lei`;
+const dayKey = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: TZ });
+const dateTime = (d: Date) => new Intl.DateTimeFormat('ro-RO', { timeZone: TZ, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d);
+
+function ago(d: Date | null): string {
+  if (!d) return 'niciodată';
+  const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
+  if (s < 45) return 'acum câteva secunde';
+  const m = Math.round(s / 60);
+  if (m < 60) return `acum ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `acum ${h} h`;
+  const days = Math.round(h / 24);
+  return days === 1 ? 'acum 1 zi' : `acum ${days} zile`;
+}
+const hoursSince = (d: Date | null) => (d ? (Date.now() - d.getTime()) / 3_600_000 : null);
+
+const STATUS: Record<Status, { label: string; dot: string; pill: string }> = {
+  ONLINE: { label: 'Online', dot: 'bg-emerald-500', pill: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15' },
+  OFFLINE: { label: 'Offline', dot: 'bg-slate-400', pill: 'bg-slate-100 text-slate-600 ring-slate-500/15' },
+  MAINTENANCE: { label: 'Mentenanță', dot: 'bg-blue-500', pill: 'bg-blue-50 text-blue-700 ring-blue-600/15' },
+  OUT_OF_STOCK: { label: 'Stoc epuizat', dot: 'bg-amber-500', pill: 'bg-amber-50 text-amber-700 ring-amber-600/20' },
+  ALERT: { label: 'Alertă', dot: 'bg-red-500', pill: 'bg-red-50 text-red-700 ring-red-600/15' },
+};
+
+function StatusPill({ status }: { status: Status }) {
+  const m = STATUS[status];
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${m.pill}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${m.dot}`} />
+      {m.label}
+    </span>
+  );
+}
+
+function Kpi({ label, value, hint, icon, tone }: { label: string; value: string; hint?: string; icon: DIconName; tone: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs font-medium text-slate-500 sm:text-sm">{label}</p>
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 sm:rounded-xl ${tone}`}>
+          <DIcon name={icon} className="h-4 w-4 sm:h-[1.15rem] sm:w-[1.15rem]" />
+        </span>
+      </div>
+      <p className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:mt-3 sm:text-2xl">{value}</p>
+      {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+    </div>
+  );
+}
+
+function Panel({ id, title, hint, right, children }: { id?: string; title: string; hint?: string; right?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-32 lg:scroll-mt-6">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+            {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+          </div>
+          {right}
+        </div>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+const inputCls =
+  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
+const btnPrimary =
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
+const btnSecondary =
+  'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
+const btnSmall =
+  'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
+
+const INFO: Record<string, { tone: 'ok' | 'err'; text: string }> = {
+  invitat: { tone: 'ok', text: 'Operatorul a fost adăugat. Când își face cont cu acest email, intră automat în ferma ta.' },
+  scos: { tone: 'ok', text: 'Operatorul a fost scos din echipă.' },
+  salvat: { tone: 'ok', text: 'Setările automatului au fost salvate.' },
+  email_invalid: { tone: 'err', text: 'Adresa de email nu este validă.' },
+  email_ocupat: { tone: 'err', text: 'Acest email aparține deja altui cont și nu poate fi adăugat de aici.' },
+  deja_in_echipa: { tone: 'err', text: 'Persoana este deja în echipa ta.' },
+  nume_lipsa: { tone: 'err', text: 'Numele este obligatoriu.' },
+  pret_invalid: { tone: 'err', text: 'Prețul pe litru nu este valid.' },
+  cui_duplicat: { tone: 'err', text: 'Există deja o firmă cu acest CUI.' },
+};
+
+/* ================================================================== */
+/* Tipuri pentru afișare                                                */
+/* ================================================================== */
+type DeviceRow = {
+  id: string; publicName: string; serialNumber: string; city: string | null; status: Status;
+  temp: number | null; levelL: number | null; capacity: number; door: boolean;
+  heartbeat: Date | null; cleaning: Date | null; firmware: string; price: number | null; isPublic: boolean;
+};
+type AlertRow = { id: string; severity: Severity; message: string; device: string; createdAt: Date };
+type Member = { id: string; email: string; fullName: string | null; role: 'ORG_OWNER' | 'ORG_OPERATOR' };
+type SalesData = { revenue: number; liters: number; count: number; byDay: { date: string; revenue: number }[] };
+type MapDevice = {
+  id: string; publicName: string; serialNumber: string; city: string | null; status: Status;
+  latitude: number | null; longitude: number | null; currentTempC: number | null; currentLevelL: number | null; tankCapacityL: number;
+};
+
+type ViewProps = {
+  orgName: string; firstName: string; fullName: string; email: string; isOwner: boolean;
+  devices: DeviceRow[]; alerts: AlertRow[]; sales: SalesData | null; team: Member[] | null;
+  mapDevices: MapDevice[]; info: string | null;
+};
+
+/* ================================================================== */
+/* Pagina                                                               */
+/* ================================================================== */
+function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, sales, team, mapDevices, info }: ViewProps) {
+  const online = devices.filter((d) => d.status === 'ONLINE').length;
+  const withLevel = devices.filter((d) => d.levelL != null && d.capacity > 0);
+  const avgLevel = withLevel.length ? Math.round(withLevel.reduce((s, d) => s + (d.levelL! / d.capacity) * 100, 0) / withLevel.length) : null;
+  const cleaningDue = devices.filter((d) => { const h = hoursSince(d.cleaning); return h === null || h > CLEAN_WARN_H; }).length;
+  const hasGps = mapDevices.some((d) => d.latitude != null && d.longitude != null);
+  const msg = info ? INFO[info] : null;
+  const today = new Intl.DateTimeFormat('ro-RO', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+
+  const nav: { href: string; label: string; icon: DIconName; badge?: number }[] = [
+    { href: '#prezentare', label: 'Prezentare', icon: 'dashboard' },
+    { href: '#automate', label: 'Automate', icon: 'machine', badge: devices.length },
+    { href: '#alerte', label: 'Alerte', icon: 'bell', badge: alerts.length || undefined },
+    ...(isOwner ? [{ href: '#vanzari', label: 'Vânzări', icon: 'chart' as DIconName }] : []),
+    ...(hasGps ? [{ href: '#harta', label: 'Hartă', icon: 'pin' as DIconName }] : []),
+    ...(isOwner ? [{ href: '#echipa', label: 'Echipă', icon: 'users' as DIconName, badge: team?.length }] : []),
+  ];
+  const sevDot: Record<Severity, string> = { CRITICAL: 'bg-red-500', WARNING: 'bg-amber-500', INFO: 'bg-blue-500' };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 lg:pl-64">
+      {/* ---------- Desktop: meniu lateral ---------- */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
+        <div className="border-b border-slate-100 px-5 py-5">
+          <Link href="/" aria-label="Site public"><Logo /></Link>
+          <p className="mt-3 truncate rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600">{orgName}</p>
+        </div>
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-5" aria-label="Secțiuni">
+          {nav.map((n) => (
+            <a key={n.href} href={n.href} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
+              <DIcon name={n.icon} className="h-[1.15rem] w-[1.15rem] text-slate-400" />
+              <span className="flex-1">{n.label}</span>
+              {n.badge ? <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">{n.badge}</span> : null}
+            </a>
+          ))}
+        </nav>
+        <div className="space-y-3 border-t border-slate-100 p-4">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900">{fullName}</p>
+            <p className="truncate text-xs text-slate-500">{isOwner ? 'Proprietar fermă' : 'Operator teren'}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link href="/" className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-center text-xs font-medium text-slate-600 hover:bg-slate-50">Site public</Link>
+            <LogoutButton />
+          </div>
+        </div>
+      </aside>
+
+      {/* ---------- Telefon / tabletă: bară de sus + scurtături ---------- */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
+        <div className="flex h-14 items-center justify-between gap-3 px-4">
+          <div className="min-w-0"><p className="truncate text-sm font-bold">{orgName}</p><p className="truncate text-[11px] text-slate-500">{isOwner ? 'Proprietar' : 'Operator'} · {email}</p></div>
+          <LogoutButton />
+        </div>
+        <nav className="flex gap-2 overflow-x-auto px-4 pb-3" aria-label="Secțiuni">
+          {nav.map((n) => (
+            <a key={n.href} href={n.href} className="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 active:bg-slate-100">
+              <DIcon name={n.icon} className="h-4 w-4 text-slate-400" />
+              {n.label}
+              {n.badge ? <span className="rounded-full bg-blue-600 px-1.5 text-[10px] font-bold leading-4 text-white">{n.badge}</span> : null}
+            </a>
+          ))}
+        </nav>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl space-y-8 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        {msg && (
+          <p role="status" className={`rounded-xl border px-4 py-3 text-sm ${msg.tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>{msg.text}</p>
+        )}
+
+        {/* ---------- Prezentare ---------- */}
+        <section id="prezentare" className="scroll-mt-32 lg:scroll-mt-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight sm:text-[1.7rem]">Bună, {firstName}</h1>
+              <p className="mt-1 text-sm text-slate-500"><span className="capitalize">{today}</span> · {orgName}</p>
+            </div>
+            <AutoRefresh seconds={15} />
+          </div>
+
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            <Kpi label="Automate online" value={`${online} / ${devices.length}`} icon="machine" tone={online === devices.length ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'} hint={devices.length - online > 0 ? `${devices.length - online} necesită atenție` : 'Toate funcționează'} />
+            <Kpi label="Alerte active" value={String(alerts.length)} icon="bell" tone={alerts.length ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'} hint={alerts.length ? 'Vezi secțiunea Alerte' : 'Nicio problemă'} />
+            {isOwner && sales ? (
+              <>
+                <Kpi label="Venit, 14 zile" value={money(sales.revenue)} icon="chart" tone="bg-emerald-50 text-emerald-600" hint={`${int(sales.count)} vânzări`} />
+                <Kpi label="Litri vânduți" value={`${int(sales.liters)} L`} icon="drop" tone="bg-blue-50 text-blue-600" hint="Ultimele 14 zile" />
+              </>
+            ) : (
+              <>
+                <Kpi label="Nivel mediu" value={avgLevel != null ? `${avgLevel}%` : '—'} icon="drop" tone={avgLevel != null && avgLevel < 25 ? 'bg-amber-50 text-amber-600' : 'bg-blue-50 text-blue-600'} hint="În toate tancurile" />
+                <Kpi label="Igienizări de făcut" value={String(cleaningDue)} icon="shield" tone={cleaningDue ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'} hint={`Mai vechi de ${CLEAN_WARN_H} h`} />
+              </>
+            )}
+          </div>
+        </section>
+
+        {/* ---------- Automate ---------- */}
+        <section id="automate" className="scroll-mt-32 lg:scroll-mt-6">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold">Automatele tale</h2>
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{devices.length}</span>
+          </div>
+
+          {devices.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+              <p className="text-sm font-semibold text-slate-900">Nu ai încă automate în cont</p>
+              <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">Automatele sunt alocate de echipa Vender-MLK și apar aici imediat, cu starea în timp real.</p>
+              <Link href="/cerere-oferta" className={`${btnPrimary} mt-5`}>Cere o ofertă</Link>
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {devices.map((d) => {
+                const pct = d.levelL != null && d.capacity > 0 ? Math.round((d.levelL / d.capacity) * 100) : null;
+                const cleanH = hoursSince(d.cleaning);
+                const cleanLate = cleanH === null || cleanH > CLEAN_WARN_H;
+                const hot = d.temp != null && d.temp > TEMP_WARN;
+                return (
+                  <article key={d.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-[0.95rem] font-semibold text-slate-900">{d.publicName}</h3>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">{d.serialNumber}{d.city ? ` · ${d.city}` : ''}</p>
+                      </div>
+                      <StatusPill status={d.status} />
+                    </div>
+
+                    <div className={`mt-4 flex items-center gap-4 ${d.status === 'OFFLINE' ? 'opacity-60' : ''}`}>
+                      <TankGauge level={d.levelL} capacity={d.capacity} className="h-[4.5rem] w-12 shrink-0" />
+                      <dl className="grid flex-1 grid-cols-2 gap-3">
+                        <div>
+                          <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Temperatură</dt>
+                          <dd className={`mt-0.5 text-xl font-bold tracking-tight ${hot ? 'text-red-600' : 'text-slate-900'}`}>{d.temp != null ? `${num(d.temp)} °C` : '—'}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Nivel</dt>
+                          <dd className="mt-0.5 text-xl font-bold tracking-tight text-slate-900">
+                            {pct != null ? `${pct}%` : '—'}
+                            {d.levelL != null && <span className="ml-1 text-xs font-medium text-slate-500">{Math.round(d.levelL)} L</span>}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-xs">
+                      <span className="text-slate-500">Semnal {ago(d.heartbeat)}</span>
+                      <span className={cleanLate ? 'font-medium text-amber-600' : 'text-slate-500'}>{d.cleaning ? `Igienizat ${ago(d.cleaning)}` : 'Fără igienizare'}</span>
+                      {d.door && <span className="font-medium text-amber-600">Ușă deschisă</span>}
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <form action={markCleaned.bind(null, d.id)}>
+                        <button type="submit" className={btnSmall}>Marchează igienizat</button>
+                      </form>
+                    </div>
+
+                    <details className="group mt-4 border-t border-slate-100 pt-3">
+                      <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-600 hover:text-slate-900 [&::-webkit-details-marker]:hidden">
+                        {isOwner ? 'Detalii și setări' : 'Detalii'}
+                        <DIcon name="back" className="h-3.5 w-3.5 -rotate-90 transition group-open:rotate-90" />
+                      </summary>
+                      <dl className="mt-3 space-y-2 text-xs">
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500">Capacitate tanc</dt><dd className="font-medium text-slate-800">{int(d.capacity)} L</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500">Firmware</dt><dd className="font-medium text-slate-800">{d.firmware}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500">Ultima igienizare</dt><dd className="font-medium text-slate-800">{d.cleaning ? dateTime(d.cleaning) : '—'}</dd></div>
+                        {isOwner && <div className="flex justify-between gap-3"><dt className="text-slate-500">Preț pe litru</dt><dd className="font-medium text-slate-800">{d.price != null ? money(d.price) : '—'}</dd></div>}
+                      </dl>
+
+                      {isOwner && (
+                        <form action={updateDevice.bind(null, d.id)} className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+                          <label className="block text-xs font-medium text-slate-600">Nume afișat<input name="publicName" defaultValue={d.publicName} required maxLength={80} className={`${inputCls} mt-1`} /></label>
+                          <div className="grid grid-cols-2 gap-3">
+                            <label className="block text-xs font-medium text-slate-600">Localitate<input name="city" defaultValue={d.city ?? ''} maxLength={60} className={`${inputCls} mt-1`} /></label>
+                            <label className="block text-xs font-medium text-slate-600">Preț / litru (lei)<input name="price" defaultValue={d.price ?? ''} inputMode="decimal" placeholder="5,50" className={`${inputCls} mt-1`} /></label>
+                          </div>
+                          <label className="flex items-start gap-2.5 text-xs text-slate-600">
+                            <input type="checkbox" name="isPublic" defaultChecked={d.isPublic} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600" />
+                            <span>Apare pe harta publică, cu prețul pe litru</span>
+                          </label>
+                          <button type="submit" className={btnPrimary}>Salvează</button>
+                        </form>
+                      )}
+                    </details>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* ---------- Alerte ---------- */}
+        <Panel id="alerte" title="Alerte active" right={<span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${alerts.length ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>{alerts.length}</span>}>
+          {alerts.length === 0 ? (
+            <p className="px-5 py-10 text-center text-sm text-slate-500">Nicio alertă. Totul funcționează normal.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {alerts.map((a) => (
+                <li key={a.id} className="flex items-start gap-3 px-5 py-3.5">
+                  <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${sevDot[a.severity]}`} aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-slate-900">{a.message}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{a.device} · {ago(a.createdAt)}</p>
+                  </div>
+                  <form action={resolveAlert.bind(null, a.id)}><button type="submit" className={btnSmall}>Rezolvă</button></form>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        {/* ---------- Vânzări (doar proprietar) ---------- */}
+        {isOwner && sales && (
+          <Panel id="vanzari" title="Venit pe zile" hint="Ultimele 14 zile, în lei">
+            <div className="p-5">
+              {sales.count === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-500">Nicio vânzare în ultimele 14 zile.</p>
+              ) : (
+                <BarChart label="Venit pe zile" valueSuffix=" lei" data={sales.byDay.map((d) => ({ key: d.date, value: Math.round(d.revenue) }))} />
+              )}
+            </div>
+          </Panel>
+        )}
+
+        {/* ---------- Hartă ---------- */}
+        {hasGps && (
+          <Panel id="harta" title="Locațiile automatelor tale" hint="Apasă pe un pin pentru temperatură și stoc">
+            <div className="overflow-hidden rounded-b-2xl">
+              <DevicesMap devices={mapDevices} />
+            </div>
+          </Panel>
+        )}
+
+        {/* ---------- Echipă (doar proprietar) ---------- */}
+        {isOwner && team && (
+          <Panel id="echipa" title={`Echipa fermei (${team.length})`} hint="Operatorii văd starea tehnică și pot marca igienizări, fără acces la încasări">
+            <div className="space-y-4 p-5">
+              <form action={inviteOperator} className="flex flex-col gap-3 sm:flex-row">
+                <input type="email" name="email" required placeholder="Email angajat, ex: ion@ferma.ro" className={inputCls} aria-label="Email angajat" />
+                <button type="submit" className={`${btnPrimary} shrink-0`}>Adaugă operator</button>
+              </form>
+              <p className="text-xs text-slate-500">Persoana își face cont cu acest email și intră automat în ferma ta.</p>
+
+              <ul className="divide-y divide-slate-100 text-sm">
+                {team.map((u) => (
+                  <li key={u.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-slate-900">{u.fullName ?? u.email}</p>
+                      <p className="truncate text-xs text-slate-500">{u.email}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">{u.role === 'ORG_OWNER' ? 'Proprietar' : 'Operator'}</span>
+                      {u.role === 'ORG_OPERATOR' && (
+                        <form action={removeOperator.bind(null, u.id)}><button type="submit" className={`${btnSmall} text-red-600`}>Scoate</button></form>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </Panel>
+        )}
+      </main>
+    </div>
+  );
+}
+
+/* ================================================================== */
+/* Citirea datelor                                                      */
+/* ================================================================== */
+async function ContData({ searchParams }: { searchParams: Promise<{ info?: string }> }) {
+  const { info = null } = await searchParams;
+  const user = await requireAppUser();
+  if (user.role === 'SUPER_ADMIN') redirect('/admin');
+
+  // Fără fermă: proprietarul o configurează, operatorul așteaptă să fie adăugat
+  if (!user.organizationId) {
+    const msg = info ? INFO[info] : null;
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <form action={createFarm} className="w-full max-w-md bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">Configurează-ți Ferma / Firma</h1>
-          <p className="text-sm text-slate-500">Completează datele pentru a-ți gestiona automatele de lapte.</p>
-          <input name="name" required placeholder="Nume Fermă / Firmă *" className={inputCls} />
-          <input name="cui" placeholder="CUI (opțional, ex: RO12345678)" className={inputCls} />
-          <button type="submit" className={`w-full ${btn.primary}`}>Salvează și continuă</button>
-        </form>
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+        <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          {user.role === 'ORG_OWNER' ? (
+            <form action={createFarm} className="space-y-4">
+              <div>
+                <h1 className="text-xl font-bold text-slate-900">Configurează-ți ferma</h1>
+                <p className="mt-1 text-sm text-slate-500">Ultimul pas înainte să îți vezi automatele.</p>
+              </div>
+              {msg && <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{msg.text}</p>}
+              <input name="name" required maxLength={120} placeholder="Nume fermă sau firmă *" className={inputCls} aria-label="Nume fermă" />
+              <input name="cui" maxLength={20} placeholder="CUI (opțional), ex: RO12345678" className={inputCls} aria-label="CUI" />
+              <button type="submit" className={`${btnPrimary} w-full`}>Salvează și continuă</button>
+            </form>
+          ) : (
+            <div className="text-center">
+              <h1 className="text-lg font-bold text-slate-900">Contul nu este asociat unei ferme</h1>
+              <p className="mt-2 text-sm text-slate-500">Cere proprietarului fermei să te adauge în echipă, cu aceeași adresă de email.</p>
+            </div>
+          )}
+          <div className="flex justify-center"><LogoutButton /></div>
+        </div>
       </div>
     );
   }
 
-  const org = dbUser.organization;
-  const isOwner = dbUser.role === 'ORG_OWNER';
+  const orgId = user.organizationId;
+  const isOwner = user.role === 'ORG_OWNER';
+  const since = new Date(Date.now() - 14 * 86_400_000);
 
-  const [rawAlerts, rawSales] = await Promise.all([
+  const [org, deviceRows, alertRows, saleRows, members] = await Promise.all([
+    db.organization.findUnique({ where: { id: orgId }, select: { name: true } }),
+    db.device.findMany({ where: { organizationId: orgId }, orderBy: { publicName: 'asc' } }),
     db.deviceAlert.findMany({
-      where: { isResolved: false, device: { organizationId: org.id } },
-      include: { device: true },
-      orderBy: { createdAt: 'desc' },
+      where: { isResolved: false, device: { organizationId: orgId } },
+      include: { device: { select: { publicName: true } } },
+      orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
+      take: 30,
     }),
-    db.saleLog.findMany({ where: { device: { organizationId: org.id } }, take: 2000 }),
+    // banii se citesc DOAR pentru proprietar; operatorul nu primește nicio sumă
+    isOwner
+      ? db.saleLog.findMany({
+          where: { soldAt: { gte: since }, device: { organizationId: orgId } },
+          select: { litersDispensed: true, amountPaid: true, soldAt: true },
+          take: 50000,
+        })
+      : Promise.resolve(null),
+    isOwner
+      ? db.user.findMany({ where: { organizationId: orgId }, select: { id: true, email: true, fullName: true, role: true }, orderBy: { createdAt: 'asc' } })
+      : Promise.resolve(null),
   ]);
 
-  const now = Date.now();
-  const dailyMap = new Map<string, { date: string; revenue: number; liters: number }>();
-  for (let i = 13; i >= 0; i--) {
-    const k = new Date(now - i * 864e5).toISOString().slice(0, 10);
-    dailyMap.set(k, { date: k, revenue: 0, liters: 0 });
-  }
-  let count = 0;
-  for (const s of rawSales as any[]) {
-    const dt = s.soldAt ?? s.recordedAt ?? s.timestamp ?? s.createdAt;
-    if (!dt || new Date(dt).getTime() < now - 14 * 864e5) continue;
-    count++;
-    const e = dailyMap.get(new Date(dt).toISOString().slice(0, 10));
-    if (e) {
-      e.revenue += Number(s.amount ?? s.totalAmount ?? s.price ?? 0);
-      e.liters += Number(s.liters ?? s.volumeL ?? s.quantityL ?? 0);
+  const devices: DeviceRow[] = deviceRows.map((d) => ({
+    id: d.id,
+    publicName: d.publicName,
+    serialNumber: d.serialNumber,
+    city: d.city,
+    status: effective(d.status, d.lastHeartbeatAt),
+    temp: d.currentTempC,
+    levelL: d.currentLevelL,
+    capacity: d.tankCapacityL,
+    door: d.doorOpen,
+    heartbeat: d.lastHeartbeatAt,
+    cleaning: d.lastCleaningAt,
+    firmware: d.firmwareVersion,
+    price: isOwner && d.milkPricePerLiter != null ? Number(d.milkPricePerLiter) : null,
+    isPublic: d.isPublicOnMap,
+  }));
+
+  let sales: SalesData | null = null;
+  if (saleRows) {
+    const byDay = new Map<string, number>();
+    for (let i = 13; i >= 0; i--) byDay.set(dayKey(new Date(Date.now() - i * 86_400_000)), 0);
+    let revenue = 0;
+    let liters = 0;
+    for (const s of saleRows) {
+      const r = Number(s.amountPaid);
+      revenue += r;
+      liters += s.litersDispensed;
+      const k = dayKey(s.soldAt);
+      if (byDay.has(k)) byDay.set(k, (byDay.get(k) ?? 0) + r);
     }
+    sales = { revenue, liters, count: saleRows.length, byDay: Array.from(byDay, ([date, rev]) => ({ date, revenue: rev })) };
   }
-  const byDay = Array.from(dailyMap.values());
 
-  const overviewData = {
-    devices: org.devices.map((d) => ({
-      id: d.id, publicName: d.publicName, serialNumber: d.serialNumber, city: d.city ?? null, status: d.status,
-      currentTempC: d.currentTempC ?? null, currentLevelL: d.currentLevelL ?? null, tankCapacityL: d.tankCapacityL,
-      lastHeartbeatAt: d.lastHeartbeatAt ? d.lastHeartbeatAt.toISOString() : null,
-      lastCleaningAt: d.lastCleaningAt ? d.lastCleaningAt.toISOString() : null,
-      doorOpen: d.doorOpen,
-    })),
-    alerts: rawAlerts.map((a) => ({
-      id: a.id, deviceId: a.deviceId, deviceName: a.device?.publicName ?? 'Automat',
-      code: a.code, message: a.message, severity: a.severity, isResolved: a.isResolved,
-      createdAt: a.createdAt.toISOString(), resolvedAt: a.resolvedAt ? a.resolvedAt.toISOString() : null,
-    })),
-    sales: { totalRevenue: byDay.reduce((a, x) => a + x.revenue, 0), totalLiters: byDay.reduce((a, x) => a + x.liters, 0), count, byDay },
-  } as unknown as OrgOverview;
-
-  const mapDevices = org.devices.map((d) => ({
-    id: d.id, publicName: d.publicName, serialNumber: d.serialNumber, city: d.city ?? null, status: d.status,
-    latitude: d.latitude ?? null, longitude: d.longitude ?? null,
-    currentTempC: d.currentTempC ?? null, currentLevelL: d.currentLevelL ?? null, tankCapacityL: d.tankCapacityL,
+  const mapDevices: MapDevice[] = deviceRows.map((d) => ({
+    id: d.id,
+    publicName: d.publicName,
+    serialNumber: d.serialNumber,
+    city: d.city,
+    status: effective(d.status, d.lastHeartbeatAt),
+    latitude: d.latitude,
+    longitude: d.longitude,
+    currentTempC: d.currentTempC,
+    currentLevelL: d.currentLevelL,
+    tankCapacityL: d.tankCapacityL,
   }));
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-      <header className="lg:hidden sticky top-0 z-20 bg-white border-b px-4 py-3 flex justify-between items-center">
-        <div className="min-w-0">
-          <p className="text-sm font-bold truncate">{org.name}</p>
-          <div className="flex gap-3 text-xs text-blue-600 font-medium">
-            <a href="#top">Prezentare</a>
-            {mapDevices.some((d) => d.latitude != null) && <a href="#harta">Hartă</a>}
-            {isOwner && <a href="#echipa">Echipă</a>}
+    <View
+      orgName={org?.name ?? 'Ferma ta'}
+      firstName={(user.fullName || user.email).split(/[\s@]/)[0]}
+      fullName={user.fullName || user.email}
+      email={user.email}
+      isOwner={isOwner}
+      devices={devices}
+      alerts={alertRows.map((a) => ({ id: a.id, severity: a.severity, message: a.message, device: a.device?.publicName ?? 'Automat', createdAt: a.createdAt }))}
+      sales={sales}
+      team={members ? members.map((m) => ({ id: m.id, email: m.email, fullName: m.fullName, role: m.role === 'ORG_OWNER' ? ('ORG_OWNER' as const) : ('ORG_OPERATOR' as const) })) : null}
+      mapDevices={mapDevices}
+      info={info}
+    />
+  );
+}
+
+export default function ContPage({ searchParams }: { searchParams: Promise<{ info?: string }> }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen animate-pulse bg-slate-50 p-6 lg:pl-72" aria-busy="true">
+          <div className="h-8 w-56 rounded-lg bg-slate-200" />
+          <div className="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 rounded-2xl bg-slate-200/70" />)}
           </div>
         </div>
-        <LogoutButton />
-      </header>
-
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r p-4 justify-between">
-        <div>
-          <Link href="/" className="text-lg font-bold">Vender-<span className="text-blue-600">MLK</span></Link>
-          <p className="mt-2 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold truncate">{org.name}</p>
-          <nav className="mt-4 space-y-1 text-sm">
-            <a href="#top" className="flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 font-semibold text-blue-700"><DIcon name="dashboard" className="h-4 w-4" /> Prezentare ({org.devices.length})</a>
-            {mapDevices.some((d) => d.latitude != null) && (
-              <a href="#harta" className="flex items-center gap-2 rounded-xl px-3 py-2 text-slate-600 hover:bg-slate-50"><DIcon name="machine" className="h-4 w-4" /> Hartă GPS</a>
-            )}
-            {isOwner && (
-              <a href="#echipa" className="flex items-center gap-2 rounded-xl px-3 py-2 text-slate-600 hover:bg-slate-50"><DIcon name="users" className="h-4 w-4" /> Echipă ({org.users.length})</a>
-            )}
-          </nav>
-        </div>
-        <div className="border-t pt-3 space-y-2">
-          <p className="text-xs font-semibold truncate">{dbUser.fullName ?? dbUser.email}</p>
-          <p className="text-[11px] text-slate-500">{isOwner ? 'Proprietar Fermă' : 'Operator Teren'}</p>
-          <div className="flex gap-2"><Link href="/" className="flex-1 rounded-xl border px-3 py-1.5 text-center text-xs">Site</Link><LogoutButton /></div>
-        </div>
-      </aside>
-
-      <main id="top" className="flex-1 lg:pl-64 p-4 sm:p-6 max-w-7xl mx-auto w-full space-y-6">
-        <div className="flex justify-end"><AutoRefresh seconds={15} /></div>
-
-        <OrgOverviewView
-          firstName={dbUser.fullName?.split(' ')[0] ?? 'Partener'}
-          orgName={org.name}
-          role={dbUser.role}
-          data={overviewData}
-          now={now}
-        />
-
-        {mapDevices.some((d) => d.latitude != null && d.longitude != null) && (
-          <div id="harta" className="scroll-mt-16">
-            <Card>
-              <CardHeader title="Locațiile automatelor tale (Live)" hint="Click pe pin pentru temperatură, stoc și setări" />
-              <DevicesMap devices={mapDevices} />
-            </Card>
-          </div>
-        )}
-
-        {isOwner && (
-          <div id="echipa" className="scroll-mt-16">
-            <Card>
-              <CardHeader title={`Echipă Fermă (${org.users.length})`} hint="Operatorii văd starea tehnică și pot marca igienizări, fără acces la încasări" />
-              <div className="p-4 sm:p-5 space-y-4">
-                <form action={inviteEmployee} className="flex flex-col sm:flex-row gap-3">
-                  <input type="email" name="email" required placeholder="Email angajat (ex: ion@ferma.ro)" className={inputCls} />
-                  <button type="submit" className={btn.primary}>Adaugă operator</button>
-                </form>
-                <ul className="divide-y text-sm">
-                  {org.users.map((u) => (
-                    <li key={u.id} className="py-2.5 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-900 truncate">{u.fullName ?? u.email}</p>
-                        <p className="text-xs text-slate-500 truncate">{u.email}</p>
-                      </div>
-                      <span className="shrink-0 text-xs font-medium bg-slate-100 px-2.5 py-0.5 rounded-full text-slate-700">
-                        {u.role === 'ORG_OWNER' ? 'Proprietar' : 'Operator'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </Card>
-          </div>
-        )}
-      </main>
-    </div>
+      }
+    >
+      <ContData searchParams={searchParams} />
+    </Suspense>
   );
 }
