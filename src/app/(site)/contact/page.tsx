@@ -47,20 +47,20 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
     redirect('/contact?trimis=1');
   }
 
-  const inputCls = 'w-full rounded-xl border border-slate-900/15 bg-white px-4 py-3 text-sm text-slate-950 placeholder:text-slate-400 transition focus:border-slate-950 focus:outline-none focus:ring-2 focus:ring-slate-950/10';
-  const labelCls = 'mb-1.5 block text-xs font-semibold tracking-tight text-slate-800';
+  const inputCls =
+    'w-full border-0 border-b border-slate-900/20 bg-transparent px-0 py-2.5 text-[15px] text-slate-950 placeholder:text-slate-400 transition-colors focus:border-slate-950 focus:outline-none focus:ring-0';
+  const labelCls = 'block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500';
 
   return (
     <>
       <SiteAnimations />
       <section className="relative min-h-screen overflow-hidden bg-gradient-to-b from-blue-50/90 via-sky-50/35 to-slate-50/80 pt-12 pb-24 sm:pt-16">
-        {/* Halou albastru difuz sus care coboară lin spre formular */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-[460px] bg-[radial-gradient(ellipse_75%_60%_at_50%_-10%,rgba(37,99,235,0.14),rgba(56,189,248,0.06)_55%,transparent_80%)]"
         />
 
-        <div className="relative mx-auto max-w-6xl space-y-12 px-4 sm:px-6 lg:px-8">
+        <div className="relative mx-auto max-w-6xl space-y-10 px-4 sm:px-6 lg:space-y-14 lg:px-8">
           <div className="border-b border-slate-900/10 pb-8">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-700/80">Suport &amp; Relații Clienți</p>
             <h1 className="mt-2.5 text-3xl font-bold tracking-[-0.02em] text-slate-950 sm:text-5xl">Intră în legătură cu noi</h1>
@@ -69,7 +69,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
             </p>
           </div>
 
-          <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
             <div className="space-y-6 lg:col-span-5">
               <div className="divide-y divide-slate-900/10 rounded-2xl border border-slate-900/10 bg-white/90 p-6 shadow-xs backdrop-blur-sm sm:p-8">
                 <div className="pb-5">
@@ -105,20 +105,31 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
                   </div>
                 </div>
               ) : (
-                <form action={submitContact} className="space-y-5 rounded-2xl border border-slate-900/10 bg-white/95 p-6 shadow-sm backdrop-blur-sm sm:p-8">
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-950">Trimite-ne un mesaj</h2>
-                    <p className="text-xs text-slate-500">Toate câmpurile marcate cu * sunt obligatorii.</p>
+                <form action={submitContact} className="space-y-7 rounded-2xl border border-slate-900/10 bg-white/95 p-6 shadow-sm backdrop-blur-sm sm:p-10">
+                  <div className="border-b border-slate-900/10 pb-4">
+                    <h2 className="text-xl font-bold tracking-tight text-slate-950">Formular de contact</h2>
+                    <p className="mt-1 text-xs text-slate-500">Completează detaliile de mai jos. Câmpurile cu * sunt obligatorii.</p>
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div><label className={labelCls}>Nume și prenume *</label><input name="contactName" required defaultValue={dbUser?.fullName ?? ''} placeholder="Ex: Andrei Popescu" className={inputCls} /></div>
-                    <div><label className={labelCls}>Telefon *</label><input name="contactPhone" type="tel" required defaultValue={dbUser?.phone ?? ''} placeholder="0765 000 000" className={inputCls} /></div>
-                  </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div><label className={labelCls}>Email *</label><input name="contactEmail" type="email" required defaultValue={dbUser?.email ?? ''} placeholder="nume@companie.ro" className={inputCls} /></div>
+
+                  <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
                     <div>
-                      <label className={labelCls}>Subiect</label>
-                      <select name="subject" className={inputCls}>
+                      <label className={labelCls}>Nume și prenume *</label>
+                      <input name="contactName" required defaultValue={dbUser?.fullName ?? ''} placeholder="Andrei Popescu" className={inputCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Telefon *</label>
+                      <input name="contactPhone" type="tel" required defaultValue={dbUser?.phone ?? ''} placeholder="0765 000 000" className={inputCls} />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+                    <div>
+                      <label className={labelCls}>Email *</label>
+                      <input name="contactEmail" type="email" required defaultValue={dbUser?.email ?? ''} placeholder="nume@companie.ro" className={inputCls} />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Subiect solicitare</label>
+                      <select name="subject" className={`${inputCls} cursor-pointer`}>
                         <option value="Informații produse">Informații produse / automate</option>
                         <option value="Suport tehnic & Service">Suport tehnic &amp; Service</option>
                         <option value="Parteneriat / Distribuție">Parteneriat / Distribuție</option>
@@ -126,16 +137,20 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
                       </select>
                     </div>
                   </div>
+
                   <div>
                     <label className={labelCls}>Mesajul tău *</label>
-                    <textarea name="message" rows={5} required placeholder="Scrie aici detalii despre întrebarea sau proiectul tău..." className={inputCls} />
+                    <textarea name="message" rows={4} required placeholder="Descrie pe scurt întrebarea sau proiectul tău..." className={`${inputCls} resize-y`} />
                   </div>
-                  <div className="flex flex-col gap-4 border-t border-slate-900/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
-                    <label className="flex max-w-sm cursor-pointer select-none items-start gap-2.5 text-xs text-slate-600">
+
+                  <div className="flex flex-col gap-5 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                    <label className="flex max-w-sm cursor-pointer select-none items-start gap-2.5 text-xs leading-relaxed text-slate-600">
                       <input type="checkbox" name="gdpr" required className="mt-0.5 h-4 w-4 rounded border-slate-300 text-slate-950 focus:ring-slate-950" />
                       <span>Sunt de acord cu prelucrarea datelor conform <Link href="/confidentialitate" className="font-semibold text-slate-950 underline underline-offset-2">Politicii de confidențialitate</Link>. *</span>
                     </label>
-                    <button type="submit" className="shrink-0 rounded-xl bg-slate-950 px-6 py-3 text-sm font-semibold text-white transition hover:bg-slate-800">Trimite mesajul</button>
+                    <button type="submit" className="w-full shrink-0 rounded-xl bg-slate-950 px-7 py-3.5 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-[0.99] sm:w-auto">
+                      Trimite mesajul →
+                    </button>
                   </div>
                 </form>
               )}
