@@ -1,10 +1,14 @@
 /**
  * src/app/(cont)/cont/page.tsx
- * Panoul fermei (proprietar și angajat), într-un singur fișier. Responsive: telefon, tabletă, desktop.
+ * Panoul fermei (proprietar și angajat), într-un singur fișier.
+ *
+ * Responsive:
+ *  - desktop (≥1024 px): meniu lateral fix
+ *  - tabletă și telefon: bară de sus + meniu lateral care se deschide din stânga (fără JavaScript, doar CSS)
  *
  * Ce vede fiecare:
  *  - Proprietar: tot (automate, alerte, vânzări, hartă, echipă, setări automate)
- *  - Operator (angajat): doar partea tehnică (stare, temperatură, nivel, alerte, igienizare), fără bani și fără echipă
+ *  - Operator (angajat): doar partea tehnică, fără bani și fără echipă
  */
 import { Suspense } from 'react';
 import Link from 'next/link';
@@ -19,11 +23,21 @@ import AutoRefresh from '@/components/dashboard/AutoRefresh';
 import { BarChart, TankGauge } from '@/components/dashboard/charts';
 import { DIcon, type DIconName } from '@/components/dashboard/icons';
 
+const TZ = 'Europe/Bucharest';
+
+/* ================================================================== */
+/* Setări ușor de schimbat                                              */
+/* ================================================================== */
+/** După câte minute fără semnal un automat apare OFFLINE. Mărește dacă automatele raportează rar. */
+const OFFLINE_AFTER_MIN = 15;
+/** După câte ore fără igienizare apare avertismentul. */
+const CLEAN_WARN_H = 24;
+/** Temperatura de la care se colorează cu roșu (°C). */
+const TEMP_WARN = 6;
+
 /* ================================================================== */
 /* Acțiuni pe server (verifică din nou cine ești la fiecare apel)       */
 /* ================================================================== */
-const TZ = 'Europe/Bucharest';
-
 async function currentMember() {
   const user = await requireAppUser();
   if (!user.organizationId) throw new Error('Contul nu este asociat unei ferme.');
@@ -143,21 +157,30 @@ async function removeOperator(userId: string) {
 type Status = 'ONLINE' | 'OFFLINE' | 'MAINTENANCE' | 'OUT_OF_STOCK' | 'ALERT';
 type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
 
-const STALE_MS = 10 * 60 * 1000;
-const effective = (s: Status, hb: Date | null): Status =>
-  s === 'MAINTENANCE' ? s : !hb || Date.now() - hb.getTime() > STALE_MS ? 'OFFLINE' : s;
-
-const CLEAN_WARN_H = 24; // după câte ore fără igienizare apare avertismentul
-const TEMP_WARN = 6; // °C
+/**
+ * Starea afișată a unui automat.
+ *  - „ultimul semnal” = cel mai recent dintre lastHeartbeatAt și ultima telemetrie primită
+ *  - dacă semnalul e mai vechi de OFFLINE_AFTER_MIN → OFFLINE
+ *  - dacă semnalul e recent, dar în baza de date scrie OFFLINE → ONLINE
+ *  - dacă nu există niciun semnal înregistrat, rămâne starea din baza de date (nu inventăm „offline”)
+ */
+function effectiveStatus(stored: Status, seen: Date | null): Status {
+  if (stored === 'MAINTENANCE') return stored;
+  if (!seen) return stored;
+  const fresh = Date.now() - seen.getTime() <= OFFLINE_AFTER_MIN * 60_000;
+  if (!fresh) return 'OFFLINE';
+  return stored === 'OFFLINE' ? 'ONLINE' : stored;
+}
 
 const num = (n: number, d = 1) => new Intl.NumberFormat('ro-RO', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
 const int = (n: number) => new Intl.NumberFormat('ro-RO', { maximumFractionDigits: 0 }).format(n);
 const money = (n: number) => `${new Intl.NumberFormat('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} lei`;
 const dayKey = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: TZ });
 const dateTime = (d: Date) => new Intl.DateTimeFormat('ro-RO', { timeZone: TZ, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d);
+const clock = (d: Date) => new Intl.DateTimeFormat('ro-RO', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(d);
 
-function ago(d: Date | null): string {
-  if (!d) return 'niciodată';
+function ago(d: Date | null, empty = 'niciodată'): string {
+  if (!d) return empty;
   const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
   if (s < 45) return 'acum câteva secunde';
   const m = Math.round(s / 60);
@@ -187,6 +210,26 @@ function StatusPill({ status }: { status: Status }) {
   );
 }
 
+function Spark({ points }: { points: number[] }) {
+  if (points.length < 2) return <p className="text-[11px] text-slate-400">Încă nu există date de temperatură din ultimele 24 h.</p>;
+  const W = 160, H = 34, pad = 3;
+  const lo = Math.min(...points);
+  const hi = Math.max(...points);
+  const span = Math.max(0.5, hi - lo);
+  const x = (i: number) => pad + (i / (points.length - 1)) * (W - pad * 2);
+  const y = (v: number) => pad + (1 - (v - lo) / span) * (H - pad * 2);
+  const line = points.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-9 w-full text-blue-500" preserveAspectRatio="none" role="img" aria-label="Temperatura din ultimele 24 de ore">
+        <path d={`${line} L${x(points.length - 1)} ${H} L${x(0)} ${H} Z`} fill="currentColor" opacity="0.1" />
+        <path d={line} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <p className="mt-1 flex justify-between text-[11px] text-slate-400"><span>24 h · min {num(lo)} °C</span><span>max {num(hi)} °C</span></p>
+    </div>
+  );
+}
+
 function Kpi({ label, value, hint, icon, tone }: { label: string; value: string; hint?: string; icon: DIconName; tone: string }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
@@ -204,7 +247,7 @@ function Kpi({ label, value, hint, icon, tone }: { label: string; value: string;
 
 function Panel({ id, title, hint, right, children }: { id?: string; title: string; hint?: string; right?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-32 lg:scroll-mt-6">
+    <section id={id} className="scroll-mt-20 lg:scroll-mt-6">
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div className="min-w-0">
@@ -223,8 +266,6 @@ const inputCls =
   'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
 const btnPrimary =
   'inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
-const btnSecondary =
-  'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
 const btnSmall =
   'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
 
@@ -240,13 +281,30 @@ const INFO: Record<string, { tone: 'ok' | 'err'; text: string }> = {
   cui_duplicat: { tone: 'err', text: 'Există deja o firmă cu acest CUI.' },
 };
 
+/**
+ * Meniul lateral de pe telefon / tabletă se deschide cu #meniu-mobil în adresă (pseudo-clasa :target),
+ * deci merge fără JavaScript, se închide singur când apeși un link și butonul „înapoi” îl închide.
+ * „#inchis” nu există în pagină, deci închiderea nu face derulare.
+ */
+const DRAWER_CSS = `
+#meniu-mobil { visibility: hidden; }
+#meniu-mobil:target { visibility: visible; }
+#meniu-mobil .vm-scrim { opacity: 0; transition: opacity .3s ease; }
+#meniu-mobil:target .vm-scrim { opacity: 1; }
+#meniu-mobil .vm-panel { transform: translateX(-100%); transition: transform .32s cubic-bezier(.32,.72,0,1); }
+#meniu-mobil:target .vm-panel { transform: none; }
+body:has(#meniu-mobil:target) { overflow: hidden; }
+@media (min-width: 1024px) { #meniu-mobil { display: none; } }
+@media (prefers-reduced-motion: reduce) { #meniu-mobil .vm-scrim, #meniu-mobil .vm-panel { transition: none; } }
+`;
+
 /* ================================================================== */
 /* Tipuri pentru afișare                                                */
 /* ================================================================== */
 type DeviceRow = {
   id: string; publicName: string; serialNumber: string; city: string | null; status: Status;
   temp: number | null; levelL: number | null; capacity: number; door: boolean;
-  heartbeat: Date | null; cleaning: Date | null; firmware: string; price: number | null; isPublic: boolean;
+  seen: Date | null; cleaning: Date | null; firmware: string; price: number | null; isPublic: boolean; spark: number[];
 };
 type AlertRow = { id: string; severity: Severity; message: string; device: string; createdAt: Date };
 type Member = { id: string; email: string; fullName: string | null; role: 'ORG_OWNER' | 'ORG_OPERATOR' };
@@ -255,24 +313,38 @@ type MapDevice = {
   id: string; publicName: string; serialNumber: string; city: string | null; status: Status;
   latitude: number | null; longitude: number | null; currentTempC: number | null; currentLevelL: number | null; tankCapacityL: number;
 };
+type Filter = 'toate' | 'online' | 'probleme' | 'offline';
 
 type ViewProps = {
   orgName: string; firstName: string; fullName: string; email: string; isOwner: boolean;
   devices: DeviceRow[]; alerts: AlertRow[]; sales: SalesData | null; team: Member[] | null;
-  mapDevices: MapDevice[]; info: string | null;
+  mapDevices: MapDevice[]; info: string | null; filter: Filter;
 };
 
 /* ================================================================== */
 /* Pagina                                                               */
 /* ================================================================== */
-function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, sales, team, mapDevices, info }: ViewProps) {
+function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, sales, team, mapDevices, info, filter }: ViewProps) {
   const online = devices.filter((d) => d.status === 'ONLINE').length;
+  const offline = devices.filter((d) => d.status === 'OFFLINE').length;
+  const problems = devices.filter((d) => d.status === 'ALERT' || d.status === 'OUT_OF_STOCK').length;
   const withLevel = devices.filter((d) => d.levelL != null && d.capacity > 0);
   const avgLevel = withLevel.length ? Math.round(withLevel.reduce((s, d) => s + (d.levelL! / d.capacity) * 100, 0) / withLevel.length) : null;
   const cleaningDue = devices.filter((d) => { const h = hoursSince(d.cleaning); return h === null || h > CLEAN_WARN_H; }).length;
   const hasGps = mapDevices.some((d) => d.latitude != null && d.longitude != null);
   const msg = info ? INFO[info] : null;
-  const today = new Intl.DateTimeFormat('ro-RO', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const now = new Date();
+  const today = new Intl.DateTimeFormat('ro-RO', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+
+  const shown = devices.filter((d) =>
+    filter === 'online' ? d.status === 'ONLINE' : filter === 'offline' ? d.status === 'OFFLINE' : filter === 'probleme' ? d.status === 'ALERT' || d.status === 'OUT_OF_STOCK' || d.status === 'MAINTENANCE' : true
+  );
+  const chips: { key: Filter; label: string; count: number }[] = [
+    { key: 'toate', label: 'Toate', count: devices.length },
+    { key: 'online', label: 'Online', count: online },
+    { key: 'probleme', label: 'Cu probleme', count: devices.filter((d) => d.status === 'ALERT' || d.status === 'OUT_OF_STOCK' || d.status === 'MAINTENANCE').length },
+    { key: 'offline', label: 'Offline', count: offline },
+  ];
 
   const nav: { href: string; label: string; icon: DIconName; badge?: number }[] = [
     { href: '#prezentare', label: 'Prezentare', icon: 'dashboard' },
@@ -284,51 +356,67 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
   ];
   const sevDot: Record<Severity, string> = { CRITICAL: 'bg-red-500', WARNING: 'bg-amber-500', INFO: 'bg-blue-500' };
 
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 lg:pl-64">
-      {/* ---------- Desktop: meniu lateral ---------- */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
-        <div className="border-b border-slate-100 px-5 py-5">
-          <Link href="/" aria-label="Site public"><Logo /></Link>
-          <p className="mt-3 truncate rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600">{orgName}</p>
+  /** Conținutul meniului lateral: același pe desktop și în sertarul de pe telefon. */
+  const sidebarBody = (
+    <>
+      <div className="border-b border-slate-100 px-5 py-5">
+        <Link href="/" aria-label="Site public"><Logo /></Link>
+        <p className="mt-3 truncate rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600">{orgName}</p>
+      </div>
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-5" aria-label="Secțiuni">
+        {nav.map((n) => (
+          <a key={n.href} href={n.href} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:bg-slate-100 lg:py-2.5">
+            <DIcon name={n.icon} className="h-[1.15rem] w-[1.15rem] text-slate-400" />
+            <span className="flex-1">{n.label}</span>
+            {n.badge ? <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">{n.badge}</span> : null}
+          </a>
+        ))}
+      </nav>
+      <div className="space-y-3 border-t border-slate-100 p-4">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-slate-900">{fullName}</p>
+          <p className="truncate text-xs text-slate-500">{isOwner ? 'Proprietar fermă' : 'Operator teren'}</p>
         </div>
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-5" aria-label="Secțiuni">
-          {nav.map((n) => (
-            <a key={n.href} href={n.href} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
-              <DIcon name={n.icon} className="h-[1.15rem] w-[1.15rem] text-slate-400" />
-              <span className="flex-1">{n.label}</span>
-              {n.badge ? <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">{n.badge}</span> : null}
-            </a>
-          ))}
-        </nav>
-        <div className="space-y-3 border-t border-slate-100 p-4">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900">{fullName}</p>
-            <p className="truncate text-xs text-slate-500">{isOwner ? 'Proprietar fermă' : 'Operator teren'}</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link href="/" className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-center text-xs font-medium text-slate-600 hover:bg-slate-50">Site public</Link>
-            <LogoutButton />
-          </div>
-        </div>
-      </aside>
-
-      {/* ---------- Telefon / tabletă: bară de sus + scurtături ---------- */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
-        <div className="flex h-14 items-center justify-between gap-3 px-4">
-          <div className="min-w-0"><p className="truncate text-sm font-bold">{orgName}</p><p className="truncate text-[11px] text-slate-500">{isOwner ? 'Proprietar' : 'Operator'} · {email}</p></div>
+        <div className="flex items-center gap-2">
+          <Link href="/" className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-medium text-slate-600 hover:bg-slate-50">Site public</Link>
           <LogoutButton />
         </div>
-        <nav className="flex gap-2 overflow-x-auto px-4 pb-3" aria-label="Secțiuni">
-          {nav.map((n) => (
-            <a key={n.href} href={n.href} className="flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 active:bg-slate-100">
-              <DIcon name={n.icon} className="h-4 w-4 text-slate-400" />
-              {n.label}
-              {n.badge ? <span className="rounded-full bg-blue-600 px-1.5 text-[10px] font-bold leading-4 text-white">{n.badge}</span> : null}
-            </a>
-          ))}
-        </nav>
+      </div>
+    </>
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 lg:pl-64">
+      <style dangerouslySetInnerHTML={{ __html: DRAWER_CSS }} />
+
+      {/* ---------- Desktop: meniu lateral fix ---------- */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">{sidebarBody}</aside>
+
+      {/* ---------- Tabletă / telefon: bară de sus ---------- */}
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-3 backdrop-blur sm:px-5 lg:hidden">
+        <a href="#meniu-mobil" aria-label="Deschide meniul" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition active:scale-90">
+          <DIcon name="menu" />
+        </a>
+        <div className="min-w-0 flex-1 text-center">
+          <p className="truncate text-sm font-bold">{orgName}</p>
+          <p className="truncate text-[11px] text-slate-500">{isOwner ? 'Proprietar' : 'Operator'}</p>
+        </div>
+        <a href="#alerte" aria-label={`Alerte active: ${alerts.length}`} className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 transition active:scale-90">
+          <DIcon name="bell" className="h-5 w-5" />
+          {alerts.length > 0 && <span className="absolute right-1 top-1 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-4 text-white">{alerts.length > 99 ? '99+' : alerts.length}</span>}
+        </a>
       </header>
+
+      {/* ---------- Tabletă / telefon: meniu lateral (sertar din stânga) ---------- */}
+      <div id="meniu-mobil" role="dialog" aria-label="Meniu" className="fixed inset-0 z-50 lg:hidden">
+        <a href="#inchis" aria-label="Închide meniul" className="vm-scrim absolute inset-0 bg-black/45 backdrop-blur-sm" />
+        <aside className="vm-panel absolute inset-y-0 left-0 flex w-[85%] max-w-xs flex-col bg-white shadow-2xl">
+          <a href="#inchis" aria-label="Închide meniul" className="absolute right-3 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+            <DIcon name="x" className="h-4 w-4" />
+          </a>
+          {sidebarBody}
+        </aside>
+      </div>
 
       <main className="mx-auto w-full max-w-6xl space-y-8 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {msg && (
@@ -336,17 +424,20 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
         )}
 
         {/* ---------- Prezentare ---------- */}
-        <section id="prezentare" className="scroll-mt-32 lg:scroll-mt-6">
+        <section id="prezentare" className="scroll-mt-20 lg:scroll-mt-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-[1.7rem]">Bună, {firstName}</h1>
               <p className="mt-1 text-sm text-slate-500"><span className="capitalize">{today}</span> · {orgName}</p>
             </div>
-            <AutoRefresh seconds={15} />
+            <div className="flex flex-col items-start gap-0.5 sm:items-end">
+              <AutoRefresh seconds={15} />
+              <span className="text-[11px] text-slate-400">Actualizat la {clock(now)}</span>
+            </div>
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <Kpi label="Automate online" value={`${online} / ${devices.length}`} icon="machine" tone={online === devices.length ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'} hint={devices.length - online > 0 ? `${devices.length - online} necesită atenție` : 'Toate funcționează'} />
+            <Kpi label="Automate online" value={`${online} / ${devices.length}`} icon="machine" tone={online === devices.length ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'} hint={devices.length - online > 0 ? `${offline} offline · ${problems} cu probleme` : 'Toate funcționează'} />
             <Kpi label="Alerte active" value={String(alerts.length)} icon="bell" tone={alerts.length ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'} hint={alerts.length ? 'Vezi secțiunea Alerte' : 'Nicio problemă'} />
             {isOwner && sales ? (
               <>
@@ -363,10 +454,23 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
         </section>
 
         {/* ---------- Automate ---------- */}
-        <section id="automate" className="scroll-mt-32 lg:scroll-mt-6">
-          <div className="mb-3 flex items-center justify-between gap-3">
+        <section id="automate" className="scroll-mt-20 lg:scroll-mt-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold">Automatele tale</h2>
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{devices.length}</span>
+            {devices.length > 1 && (
+              <nav className="flex gap-1.5 overflow-x-auto" aria-label="Filtrează automatele">
+                {chips.map((c) => (
+                  <Link
+                    key={c.key}
+                    href={c.key === 'toate' ? '/cont#automate' : `/cont?stare=${c.key}#automate`}
+                    aria-current={filter === c.key ? 'true' : undefined}
+                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${filter === c.key ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'}`}
+                  >
+                    {c.label} <span className={filter === c.key ? 'text-blue-100' : 'text-slate-400'}>{c.count}</span>
+                  </Link>
+                ))}
+              </nav>
+            )}
           </div>
 
           {devices.length === 0 ? (
@@ -375,9 +479,11 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
               <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">Automatele sunt alocate de echipa Vender-MLK și apar aici imediat, cu starea în timp real.</p>
               <Link href="/cerere-oferta" className={`${btnPrimary} mt-5`}>Cere o ofertă</Link>
             </div>
+          ) : shown.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-500">Niciun automat în această categorie.</p>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {devices.map((d) => {
+              {shown.map((d) => {
                 const pct = d.levelL != null && d.capacity > 0 ? Math.round((d.levelL / d.capacity) * 100) : null;
                 const cleanH = hoursSince(d.cleaning);
                 const cleanLate = cleanH === null || cleanH > CLEAN_WARN_H;
@@ -409,8 +515,10 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                       </dl>
                     </div>
 
+                    <div className="mt-4"><Spark points={d.spark} /></div>
+
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-xs">
-                      <span className="text-slate-500">Semnal {ago(d.heartbeat)}</span>
+                      <span className="text-slate-500">{d.seen ? `Semnal ${ago(d.seen)}` : 'Fără semnal înregistrat'}</span>
                       <span className={cleanLate ? 'font-medium text-amber-600' : 'text-slate-500'}>{d.cleaning ? `Igienizat ${ago(d.cleaning)}` : 'Fără igienizare'}</span>
                       {d.door && <span className="font-medium text-amber-600">Ușă deschisă</span>}
                     </div>
@@ -430,6 +538,7 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                         <div className="flex justify-between gap-3"><dt className="text-slate-500">Capacitate tanc</dt><dd className="font-medium text-slate-800">{int(d.capacity)} L</dd></div>
                         <div className="flex justify-between gap-3"><dt className="text-slate-500">Firmware</dt><dd className="font-medium text-slate-800">{d.firmware}</dd></div>
                         <div className="flex justify-between gap-3"><dt className="text-slate-500">Ultima igienizare</dt><dd className="font-medium text-slate-800">{d.cleaning ? dateTime(d.cleaning) : '—'}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500">Ultimul semnal</dt><dd className="font-medium text-slate-800">{d.seen ? dateTime(d.seen) : '—'}</dd></div>
                         {isOwner && <div className="flex justify-between gap-3"><dt className="text-slate-500">Preț pe litru</dt><dd className="font-medium text-slate-800">{d.price != null ? money(d.price) : '—'}</dd></div>}
                       </dl>
 
@@ -534,8 +643,12 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
 /* ================================================================== */
 /* Citirea datelor                                                      */
 /* ================================================================== */
-async function ContData({ searchParams }: { searchParams: Promise<{ info?: string }> }) {
-  const { info = null } = await searchParams;
+type SP = { info?: string; stare?: string };
+
+async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
+  const sp = await searchParams;
+  const info = sp.info ?? null;
+  const filter: Filter = sp.stare === 'online' || sp.stare === 'offline' || sp.stare === 'probleme' ? sp.stare : 'toate';
   const user = await requireAppUser();
   if (user.role === 'SUPER_ADMIN') redirect('/admin');
 
@@ -570,9 +683,10 @@ async function ContData({ searchParams }: { searchParams: Promise<{ info?: strin
 
   const orgId = user.organizationId;
   const isOwner = user.role === 'ORG_OWNER';
-  const since = new Date(Date.now() - 14 * 86_400_000);
+  const since14 = new Date(Date.now() - 14 * 86_400_000);
+  const since24h = new Date(Date.now() - 24 * 3_600_000);
 
-  const [org, deviceRows, alertRows, saleRows, members] = await Promise.all([
+  const [org, deviceRows, alertRows, telemetryRows, saleRows, members] = await Promise.all([
     db.organization.findUnique({ where: { id: orgId }, select: { name: true } }),
     db.device.findMany({ where: { organizationId: orgId }, orderBy: { publicName: 'asc' } }),
     db.deviceAlert.findMany({
@@ -581,10 +695,17 @@ async function ContData({ searchParams }: { searchParams: Promise<{ info?: strin
       orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
       take: 30,
     }),
+    // ultimele 24 h de temperatură: pentru graficul mic și pentru „ultimul semnal”
+    db.telemetryLog.findMany({
+      where: { recordedAt: { gte: since24h }, device: { organizationId: orgId } },
+      select: { deviceId: true, tempC: true, recordedAt: true },
+      orderBy: { recordedAt: 'desc' },
+      take: 6000,
+    }),
     // banii se citesc DOAR pentru proprietar; operatorul nu primește nicio sumă
     isOwner
       ? db.saleLog.findMany({
-          where: { soldAt: { gte: since }, device: { organizationId: orgId } },
+          where: { soldAt: { gte: since14 }, device: { organizationId: orgId } },
           select: { litersDispensed: true, amountPaid: true, soldAt: true },
           take: 50000,
         })
@@ -594,22 +715,47 @@ async function ContData({ searchParams }: { searchParams: Promise<{ info?: strin
       : Promise.resolve(null),
   ]);
 
-  const devices: DeviceRow[] = deviceRows.map((d) => ({
-    id: d.id,
-    publicName: d.publicName,
-    serialNumber: d.serialNumber,
-    city: d.city,
-    status: effective(d.status, d.lastHeartbeatAt),
-    temp: d.currentTempC,
-    levelL: d.currentLevelL,
-    capacity: d.tankCapacityL,
-    door: d.doorOpen,
-    heartbeat: d.lastHeartbeatAt,
-    cleaning: d.lastCleaningAt,
-    firmware: d.firmwareVersion,
-    price: isOwner && d.milkPricePerLiter != null ? Number(d.milkPricePerLiter) : null,
-    isPublic: d.isPublicOnMap,
-  }));
+  // telemetrie pe automat: cel mai recent semnal + puncte pentru grafic (maxim 48)
+  const lastTelemetry = new Map<string, Date>();
+  const tempsByDevice = new Map<string, number[]>();
+  for (const t of telemetryRows) {
+    if (!lastTelemetry.has(t.deviceId)) lastTelemetry.set(t.deviceId, t.recordedAt);
+    const arr = tempsByDevice.get(t.deviceId) ?? [];
+    arr.push(t.tempC);
+    tempsByDevice.set(t.deviceId, arr);
+  }
+  const sparkFor = (id: string) => {
+    const all = (tempsByDevice.get(id) ?? []).slice().reverse(); // vechi → nou
+    if (all.length <= 48) return all;
+    const step = all.length / 48;
+    return Array.from({ length: 48 }, (_, i) => all[Math.floor(i * step)]);
+  };
+  const seenOf = (d: { id: string; lastHeartbeatAt: Date | null }) => {
+    const a = d.lastHeartbeatAt;
+    const b = lastTelemetry.get(d.id) ?? null;
+    return a && b ? (a > b ? a : b) : a ?? b;
+  };
+
+  const devices: DeviceRow[] = deviceRows.map((d) => {
+    const seen = seenOf(d);
+    return {
+      id: d.id,
+      publicName: d.publicName,
+      serialNumber: d.serialNumber,
+      city: d.city,
+      status: effectiveStatus(d.status, seen),
+      temp: d.currentTempC,
+      levelL: d.currentLevelL,
+      capacity: d.tankCapacityL,
+      door: d.doorOpen,
+      seen,
+      cleaning: d.lastCleaningAt,
+      firmware: d.firmwareVersion,
+      price: isOwner && d.milkPricePerLiter != null ? Number(d.milkPricePerLiter) : null,
+      isPublic: d.isPublicOnMap,
+      spark: sparkFor(d.id),
+    };
+  });
 
   let sales: SalesData | null = null;
   if (saleRows) {
@@ -632,7 +778,7 @@ async function ContData({ searchParams }: { searchParams: Promise<{ info?: strin
     publicName: d.publicName,
     serialNumber: d.serialNumber,
     city: d.city,
-    status: effective(d.status, d.lastHeartbeatAt),
+    status: effectiveStatus(d.status, seenOf(d)),
     latitude: d.latitude,
     longitude: d.longitude,
     currentTempC: d.currentTempC,
@@ -653,11 +799,12 @@ async function ContData({ searchParams }: { searchParams: Promise<{ info?: strin
       team={members ? members.map((m) => ({ id: m.id, email: m.email, fullName: m.fullName, role: m.role === 'ORG_OWNER' ? ('ORG_OWNER' as const) : ('ORG_OPERATOR' as const) })) : null}
       mapDevices={mapDevices}
       info={info}
+      filter={filter}
     />
   );
 }
 
-export default function ContPage({ searchParams }: { searchParams: Promise<{ info?: string }> }) {
+export default function ContPage({ searchParams }: { searchParams: Promise<SP> }) {
   return (
     <Suspense
       fallback={
