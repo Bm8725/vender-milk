@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { brand, ctaLink, legalLinks, mobileNav, type NavItem } from '@/lib/brand';
+import { ctaLink, legalLinks, mobileNav, type NavItem } from '@/lib/brand';
 import { initials, pathActive, type NavUser } from './nav-shared';
 
 const ORIGIN = 'calc(100% - 2.75rem) calc(env(safe-area-inset-top, 0px) + 2.25rem)';
@@ -144,18 +144,7 @@ export default function MobileMenu({
           )}
         </div>
 
-        <div className={`${reveal(mobileNav.length + 2).className} mt-6 border-t border-slate-900/10 pt-5 space-y-3 text-sm`} style={reveal(mobileNav.length + 2).style}>
-          <a href={brand.contact.phoneHref} className="block transition hover:opacity-75">
-            <span className="block text-[11px] font-medium uppercase tracking-wider text-slate-500">Telefon</span>
-            <span className="font-semibold text-slate-950">{brand.contact.phone}</span>
-          </a>
-          <a href={`mailto:${brand.contact.email}`} className="block transition hover:opacity-75">
-            <span className="block text-[11px] font-medium uppercase tracking-wider text-slate-500">Email</span>
-            <span className="font-semibold text-slate-950">{brand.contact.email}</span>
-          </a>
-        </div>
-
-        <ul className={`${reveal(mobileNav.length + 3).className} mt-auto flex flex-wrap justify-center gap-x-4 gap-y-1 pt-8 text-[11px] text-slate-400`} style={reveal(mobileNav.length + 3).style}>
+        <ul className={`${reveal(mobileNav.length + 2).className} mt-auto flex flex-wrap justify-center gap-x-4 gap-y-1 pt-8 text-[11px] text-slate-400`} style={reveal(mobileNav.length + 2).style}>
           {legalLinks.map((l) => (
             <li key={l.href}><Link href={l.href} onClick={onClose} className="transition hover:text-slate-950">{l.label}</Link></li>
           ))}
