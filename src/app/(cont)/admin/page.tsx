@@ -128,7 +128,7 @@ export default async function ContPage() {
 
   const businessNav: NavItem[] = [
     { href: '/admin/vanzari', label: 'Vânzări', icon: 'chart' },
-    { href: '#adauga-automat', label: 'Adaugă automat', icon: 'plus' },
+    { href: 'admin/automate/adauga', label: 'Adaugă automat', icon: 'plus' },
     { href: '#', label: 'Comenzi și facturi', icon: 'receipt', soon: true },
     { href: '#', label: 'Ferme și utilizatori', icon: 'building', soon: true },
     { href: '#', label: 'Setări platformă', icon: 'settings', soon: true },
@@ -150,7 +150,7 @@ const roleLabel = 'Super Admin';
               V
             </span>
             <span className="text-lg font-bold tracking-tight text-slate-900">
-              Vender-<span className="text-blue-600">MLK</span>
+              Vendormilk-<span className="text-blue-600">online</span>
             </span>
           </Link>
           <div className="mt-3 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 truncate">
