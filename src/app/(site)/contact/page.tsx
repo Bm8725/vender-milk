@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { brand } from '@/lib/brand';
+import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import SiteAnimations from '@/components/site/animations';
 
@@ -15,6 +15,10 @@ export const metadata: Metadata = {
 
 export default async function ContactPage({ searchParams }: { searchParams: Promise<{ trimis?: string }> }) {
   const params = await searchParams;
+  const { data: session } = await auth.getSession();
+  const dbUser = session?.user
+    ? await db.user.findUnique({ where: { email: session.user.email } })
+    : null;
 
   async function submitContact(formData: FormData) {
     'use server';
@@ -32,6 +36,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
       data: {
         referenceCode,
         status: 'NEW',
+        organizationId: dbUser?.organizationId ?? null,
         contactName,
         contactEmail,
         contactPhone,
@@ -54,7 +59,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Suport &amp; Relații Clienți</p>
             <h1 className="mt-2.5 text-3xl font-bold tracking-[-0.02em] text-slate-950 sm:text-5xl">Intră în legătură cu noi</h1>
             <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-600">
-              Ai întrebări despre automatele de lapte, mentenanță sau parteneriate comerciale? Echipa noastră îți răspunde rapid.
+              Ai întrebări despre automatele de lapte, mentenanță sau parteneriate comerciale? Completează formularul, iar echipa noastră îți răspunde rapid.
             </p>
           </div>
 
@@ -62,13 +67,8 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
             <div className="space-y-6 lg:col-span-5">
               <div className="divide-y divide-slate-900/10 rounded-2xl border border-slate-900/10 bg-white p-6 shadow-xs sm:p-8">
                 <div className="pb-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Telefon direct</p>
-                  <a href={brand.contact.phoneHref} className="mt-1.5 block text-xl font-bold tracking-tight text-slate-950 transition hover:opacity-70">{brand.contact.phone}</a>
-                  <p className="mt-1 text-xs text-slate-500">Luni – Vineri, 08:30 – 17:30</p>
-                </div>
-                <div className="py-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Email comercial &amp; suport</p>
-                  <a href={`mailto:${brand.contact.email}`} className="mt-1.5 block break-all text-lg font-bold tracking-tight text-slate-950 transition hover:opacity-70">{brand.contact.email}</a>
+                  <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Program suport</p>
+                  <p className="mt-1.5 text-base font-bold text-slate-950">Luni – Vineri, 08:30 – 17:30</p>
                   <p className="mt-1 text-xs text-slate-500">Răspuns garantat în maxim 24h lucrătoare</p>
                 </div>
                 <div className="pt-5">
@@ -105,11 +105,11 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
                     <p className="text-xs text-slate-500">Toate câmpurile marcate cu * sunt obligatorii.</p>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div><label className={labelCls}>Nume și prenume *</label><input name="contactName" required placeholder="Ex: Andrei Popescu" className={inputCls} /></div>
-                    <div><label className={labelCls}>Telefon *</label><input name="contactPhone" type="tel" required placeholder="0765 000 000" className={inputCls} /></div>
+                    <div><label className={labelCls}>Nume și prenume *</label><input name="contactName" required defaultValue={dbUser?.fullName ?? ''} placeholder="Ex: Andrei Popescu" className={inputCls} /></div>
+                    <div><label className={labelCls}>Telefon *</label><input name="contactPhone" type="tel" required defaultValue={dbUser?.phone ?? ''} placeholder="0765 000 000" className={inputCls} /></div>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div><label className={labelCls}>Email *</label><input name="contactEmail" type="email" required placeholder="nume@companie.ro" className={inputCls} /></div>
+                    <div><label className={labelCls}>Email *</label><input name="contactEmail" type="email" required defaultValue={dbUser?.email ?? ''} placeholder="nume@companie.ro" className={inputCls} /></div>
                     <div>
                       <label className={labelCls}>Subiect</label>
                       <select name="subject" className={inputCls}>
