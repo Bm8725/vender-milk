@@ -36,8 +36,9 @@ export default async function CerereOfertaPage({
     const acquisitionType = (formData.get('acquisitionType') as string)?.trim() || 'Cumpărare';
     const city = (formData.get('city') as string)?.trim() || '';
     const extraNotes = (formData.get('notes') as string)?.trim() || '';
+    const gdprAccepted = formData.get('gdpr') === 'on';
 
-    if (!contactName || !contactEmail || !contactPhone) return;
+    if (!contactName || !contactEmail || !contactPhone || !gdprAccepted) return;
 
     const selectedItems: { productId: string; quantity: number }[] = [];
     for (const p of products) {
@@ -46,7 +47,9 @@ export default async function CerereOfertaPage({
     }
 
     const referenceCode = `RFQ-${new Date().getFullYear()}-${crypto.randomInt(1000, 9999)}`;
-    const notes = [`Modalitate: ${acquisitionType}`, city && `Localitate: ${city}`, extraNotes].filter(Boolean).join(' | ');
+    const notes = [`Modalitate: ${acquisitionType}`, city && `Localitate: ${city}`, extraNotes, 'Acord GDPR: Da']
+      .filter(Boolean)
+      .join(' | ');
 
     await db.rfq.create({
       data: {
@@ -131,6 +134,22 @@ export default async function CerereOfertaPage({
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Detalii suplimentare (capacitate tanc, POS, interior/exterior)</label>
                 <textarea name="notes" rows={3} placeholder="Ex: Dorim 2 automate de exterior de 200L cu plată contactless..." className={inputCls} />
               </div>
+
+              <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="gdpr"
+                  required
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0"
+                />
+                <span>
+                  Sunt de acord cu prelucrarea datelor cu caracter personal în scopul întocmirii și transmiterii ofertei comerciale, conform{' '}
+                  <Link href="/confidentialitate" target="_blank" className="font-semibold text-blue-600 hover:underline">
+                    Politicii de Confidențialitate (GDPR)
+                  </Link>
+                  . *
+                </span>
+              </label>
 
               <button type="submit" className="w-full rounded-2xl bg-blue-600 py-3.5 text-sm font-semibold text-white hover:bg-blue-700 transition cursor-pointer">
                 Trimite cererea de ofertă →
