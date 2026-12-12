@@ -162,33 +162,36 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
               <Logo />
             </Link>
 
-            <ul className="relative flex items-center gap-1" onMouseLeave={() => setHover(null)}>
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 h-9 -translate-y-1/2 rounded-xl bg-blue-50 ring-1 ring-blue-100 transition-[left,width,opacity] duration-300 ease-[cubic-bezier(0.34,1.3,0.64,1)]"
-                style={{ left: ind?.left ?? 0, width: ind?.width ?? 0, opacity: ind ? 1 : 0 }}
-              />
-              {navLinks.map((l) => {
-                const active = pathActive(pathname, l.href);
-                return (
-                  <li key={l.href}>
-                    <Link
-                      href={l.href}
-                      ref={(el) => { linkRefs.current[l.href] = el; }}
-                      onMouseEnter={() => setHover(l.href)}
-                      onFocus={() => setHover(l.href)}
-                      onBlur={() => setHover(null)}
-                      aria-current={active ? 'page' : undefined}
-                      className={`relative z-10 block rounded-xl px-3.5 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                        active ? 'text-blue-700' : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {l.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+     <ul className="relative flex items-center gap-1" onMouseLeave={() => setHover(null)}>
+  <span
+    aria-hidden="true"
+    className="pointer-events-none absolute top-1/2 h-9 -translate-y-1/2 rounded-xl bg-slate-900/[0.06] ring-1 ring-slate-900/10 transition-[left,width,opacity] duration-300 ease-[cubic-bezier(0.34,1.3,0.64,1)]"
+    style={{ left: ind?.left ?? 0, width: ind?.width ?? 0, opacity: ind ? 1 : 0 }}
+  />
+  {navLinks.map((l) => {
+    const active = pathActive(pathname, l.href);
+    return (
+      <li key={l.href}>
+        <Link
+          href={l.href}
+          ref={(el) => { linkRefs.current[l.href] = el; }}
+          onMouseEnter={() => setHover(l.href)}
+          onFocus={() => setHover(l.href)}
+          onBlur={() => setHover(null)}
+          aria-current={active ? 'page' : undefined}
+          className={`relative z-10 block rounded-xl px-3.5 py-2 text-sm tracking-[-0.01em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+            active
+              ? 'font-semibold text-slate-950'
+              : 'font-medium text-slate-900 hover:text-black'
+          }`}
+        >
+          {l.label}
+        </Link>
+      </li>
+    );
+  })}
+</ul>
+
 
             <div className="flex items-center gap-2">
               {user ? (
