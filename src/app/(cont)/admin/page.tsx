@@ -128,7 +128,7 @@ export default async function ContPage() {
 
   const businessNav: NavItem[] = [
     { href: '/admin/vanzari', label: 'Vânzări', icon: 'chart' },
-    { href: 'admin/automate/adauga', label: 'Adaugă automat', icon: 'plus' },
+    { href: '/admin/automate/adauga', label: 'Adaugă automat', icon: 'plus' },
     { href: '#', label: 'Comenzi și facturi', icon: 'receipt', soon: true },
     { href: '#', label: 'Ferme și utilizatori', icon: 'building', soon: true },
     { href: '#', label: 'Setări platformă', icon: 'settings', soon: true },
