@@ -53,10 +53,16 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <SiteAnimations />
-      <section className="min-h-screen bg-slate-50/70 pt-12 pb-24 sm:pt-16">
-        <div className="mx-auto max-w-6xl space-y-12 px-4 sm:px-6 lg:px-8">
+      <section className="relative min-h-screen overflow-hidden bg-gradient-to-b from-blue-50/90 via-sky-50/35 to-slate-50/80 pt-12 pb-24 sm:pt-16">
+        {/* Halou albastru difuz sus care coboară lin spre formular */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[460px] bg-[radial-gradient(ellipse_75%_60%_at_50%_-10%,rgba(37,99,235,0.14),rgba(56,189,248,0.06)_55%,transparent_80%)]"
+        />
+
+        <div className="relative mx-auto max-w-6xl space-y-12 px-4 sm:px-6 lg:px-8">
           <div className="border-b border-slate-900/10 pb-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Suport &amp; Relații Clienți</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-700/80">Suport &amp; Relații Clienți</p>
             <h1 className="mt-2.5 text-3xl font-bold tracking-[-0.02em] text-slate-950 sm:text-5xl">Intră în legătură cu noi</h1>
             <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-600">
               Ai întrebări despre automatele de lapte, mentenanță sau parteneriate comerciale? Completează formularul, iar echipa noastră îți răspunde rapid.
@@ -65,7 +71,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
 
           <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
             <div className="space-y-6 lg:col-span-5">
-              <div className="divide-y divide-slate-900/10 rounded-2xl border border-slate-900/10 bg-white p-6 shadow-xs sm:p-8">
+              <div className="divide-y divide-slate-900/10 rounded-2xl border border-slate-900/10 bg-white/90 p-6 shadow-xs backdrop-blur-sm sm:p-8">
                 <div className="pb-5">
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Program suport</p>
                   <p className="mt-1.5 text-base font-bold text-slate-950">Luni – Vineri, 08:30 – 17:30</p>
@@ -78,7 +84,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-slate-950 p-6 text-white sm:p-7">
+              <div className="rounded-2xl bg-slate-950 p-6 text-white shadow-sm sm:p-7">
                 <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Configurare rapidă</p>
                 <h2 className="mt-2 text-lg font-bold">Știi deja ce echipamente dorești?</h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-300">Folosește formularul în 3 pași pentru a selecta modelele și cantitățile din catalog.</p>
@@ -99,7 +105,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
                   </div>
                 </div>
               ) : (
-                <form action={submitContact} className="space-y-5 rounded-2xl border border-slate-900/10 bg-white p-6 shadow-xs sm:p-8">
+                <form action={submitContact} className="space-y-5 rounded-2xl border border-slate-900/10 bg-white/95 p-6 shadow-sm backdrop-blur-sm sm:p-8">
                   <div>
                     <h2 className="text-lg font-bold text-slate-950">Trimite-ne un mesaj</h2>
                     <p className="text-xs text-slate-500">Toate câmpurile marcate cu * sunt obligatorii.</p>
