@@ -11,8 +11,8 @@ export const brand = {
 
   // Date firmă (apar în footer)
   legalName: 'vendor milk  Ltd.', // TODO
-  cui: 'RO00000000', // TODO
-  regCom: 'J00/0000/0000', // TODO
+  cui: '', // TODO
+  regCom: '', // TODO
 
   contact: {
     phone: '+40 765 332 178', // TODO
