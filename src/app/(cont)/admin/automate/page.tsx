@@ -7,6 +7,7 @@ import DevicesMap from '@/components/dashboard/DevicesMap';
 import AutoRefresh from '@/components/dashboard/AutoRefresh';
 import { Card, CardHeader, EmptyState, PageHeader, btn } from '@/components/dashboard/ui';
 import { DIcon } from '@/components/dashboard/icons';
+import type { DeviceView } from '@/modules/dashboard/types';
 
 export default async function AdminAutomatePage() {
   const { data: session } = await auth.getSession();
@@ -21,12 +22,18 @@ export default async function AdminAutomatePage() {
   });
 
   const now = Date.now();
-  const devices = rawDevices.map((d) => ({
+  const devices: (DeviceView & { latitude: number | null; longitude: number | null })[] = rawDevices.map((d) => ({
     id: d.id,
     publicName: d.publicName,
     serialNumber: d.serialNumber,
+    firmwareVersion: d.firmwareVersion,
     city: d.city ?? d.organization?.name ?? null,
+    address: d.address ?? null,
     status: d.status,
+    milkPricePerLiter: d.milkPricePerLiter ? Number(d.milkPricePerLiter) : null,
+    isPublicOnMap: d.isPublicOnMap,
+    organizationId: d.organizationId ?? null,
+    organizationName: d.organization?.name ?? null,
     latitude: d.latitude ?? null,
     longitude: d.longitude ?? null,
     currentTempC: d.currentTempC ?? null,
