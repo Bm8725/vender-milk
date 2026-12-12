@@ -1,19 +1,20 @@
-/**
- * src/app/(cont)/cont/page.tsx
- */
-
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import LogoutButton from './LogoutButton';
-import { DeviceSettingsForm, RotateKeyPanel } from '@/components/dashboard/forms';
+import OrgOverviewView from '@/components/dashboard/views/OrgOverviewView';
+import DevicesMap from '@/components/dashboard/DevicesMap';
+import AutoRefresh from '@/components/dashboard/AutoRefresh';
+import { Card, CardHeader, btn, inputCls } from '@/components/dashboard/ui';
+import { DIcon } from '@/components/dashboard/icons';
+import type { OrgOverview } from '@/modules/dashboard/types';
 
 export default async function ContPage() {
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect('/login');
 
-  // 1. Căutăm sau creăm user-ul automat
   const dbUser = await db.user.upsert({
     where: { email: session.user.email },
     update: { fullName: session.user.name || undefined },
@@ -24,227 +25,181 @@ export default async function ContPage() {
       role: 'ORG_OWNER',
     },
     include: {
-      organization: {
-        include: { devices: true, orders: true, users: true },
-      },
+      organization: { include: { devices: true, users: true } },
     },
   });
 
-  // 2. Dacă ești tu (SUPER_ADMIN), te trimite automat în panoul tău
-  if (dbUser.role === 'SUPER_ADMIN') {
-    redirect('/admin');
-  }
+  if (dbUser.role === 'SUPER_ADMIN') redirect('/admin');
 
-  // Acțiune automată: Creare Fermă (pentru fermier nou)
-  async function createFarm(formData: FormData) {
+  async function createFarm(fd: FormData) {
     'use server';
-    const name = formData.get('name') as string;
-    const cui = formData.get('cui') as string;
+    const name = (fd.get('name') as string)?.trim();
     if (!name) return;
-
     const org = await db.organization.create({
-      data: {
-        name,
-        cui: cui || null,
-        billingEmail: dbUser.email,
-      },
+      data: { name, cui: (fd.get('cui') as string)?.trim() || null, billingEmail: dbUser.email },
     });
-
-    await db.user.update({
-      where: { id: dbUser.id },
-      data: { organizationId: org.id, role: 'ORG_OWNER' },
-    });
-
+    await db.user.update({ where: { id: dbUser.id }, data: { organizationId: org.id, role: 'ORG_OWNER' } });
     revalidatePath('/cont');
   }
 
-  // Acțiune automată: Invitare Angajat (doar pentru ORG_OWNER)
-  async function inviteEmployee(formData: FormData) {
+  async function inviteEmployee(fd: FormData) {
     'use server';
-    const email = (formData.get('email') as string)?.trim().toLowerCase();
+    const email = (fd.get('email') as string)?.trim().toLowerCase();
     if (!email || !dbUser.organizationId) return;
-
     await db.user.upsert({
       where: { email },
-      update: {
-        organizationId: dbUser.organizationId,
-        role: 'ORG_OPERATOR',
-      },
-      create: {
-        email,
-        organizationId: dbUser.organizationId,
-        role: 'ORG_OPERATOR',
-      },
+      update: { organizationId: dbUser.organizationId, role: 'ORG_OPERATOR' },
+      create: { email, organizationId: dbUser.organizationId, role: 'ORG_OPERATOR' },
     });
-
     revalidatePath('/cont');
   }
 
-  // 3. Dacă fermierul nu și-a pus încă numele fermei, îi arătăm formularul automat
   if (!dbUser.organization) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+        <form action={createFarm} className="w-full max-w-md bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">Configurează-ți Ferma / Firma</h1>
-          <p className="text-sm text-slate-500 mt-1 mb-5">
-            Completează datele pentru a-ți gestiona automatele de lapte.
-          </p>
-
-          <form action={createFarm} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Nume Fermă / Firmă *</label>
-              <input
-                name="name"
-                required
-                placeholder="Ex: Ferma Lactate Bio SRL"
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">CUI (opțional)</label>
-              <input
-                name="cui"
-                placeholder="Ex: RO12345678"
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl text-sm"
-            >
-              Salvează și continuă
-            </button>
-          </form>
-        </div>
+          <p className="text-sm text-slate-500">Completează datele pentru a-ți gestiona automatele de lapte.</p>
+          <input name="name" required placeholder="Nume Fermă / Firmă *" className={inputCls} />
+          <input name="cui" placeholder="CUI (opțional, ex: RO12345678)" className={inputCls} />
+          <button type="submit" className={`w-full ${btn.primary}`}>Salvează și continuă</button>
+        </form>
       </div>
     );
   }
 
-  const devices = dbUser.organization.devices;
+  const org = dbUser.organization;
   const isOwner = dbUser.role === 'ORG_OWNER';
 
+  const [rawAlerts, rawSales] = await Promise.all([
+    db.deviceAlert.findMany({
+      where: { isResolved: false, device: { organizationId: org.id } },
+      include: { device: true },
+      orderBy: { createdAt: 'desc' },
+    }),
+    db.saleLog.findMany({ where: { device: { organizationId: org.id } }, take: 2000 }),
+  ]);
+
+  const now = Date.now();
+  const dailyMap = new Map<string, { date: string; revenue: number; liters: number }>();
+  for (let i = 13; i >= 0; i--) {
+    const k = new Date(now - i * 864e5).toISOString().slice(0, 10);
+    dailyMap.set(k, { date: k, revenue: 0, liters: 0 });
+  }
+  let count = 0;
+  for (const s of rawSales as any[]) {
+    const dt = s.soldAt ?? s.recordedAt ?? s.timestamp ?? s.createdAt;
+    if (!dt || new Date(dt).getTime() < now - 14 * 864e5) continue;
+    count++;
+    const e = dailyMap.get(new Date(dt).toISOString().slice(0, 10));
+    if (e) {
+      e.revenue += Number(s.amount ?? s.totalAmount ?? s.price ?? 0);
+      e.liters += Number(s.liters ?? s.volumeL ?? s.quantityL ?? 0);
+    }
+  }
+  const byDay = Array.from(dailyMap.values());
+
+  const overviewData = {
+    devices: org.devices.map((d) => ({
+      id: d.id, publicName: d.publicName, serialNumber: d.serialNumber, city: d.city ?? null, status: d.status,
+      currentTempC: d.currentTempC ?? null, currentLevelL: d.currentLevelL ?? null, tankCapacityL: d.tankCapacityL,
+      lastHeartbeatAt: d.lastHeartbeatAt ? d.lastHeartbeatAt.toISOString() : null,
+      lastCleaningAt: d.lastCleaningAt ? d.lastCleaningAt.toISOString() : null,
+      doorOpen: d.doorOpen,
+    })),
+    alerts: rawAlerts.map((a) => ({
+      id: a.id, deviceId: a.deviceId, deviceName: a.device?.publicName ?? 'Automat',
+      code: a.code, message: a.message, severity: a.severity, isResolved: a.isResolved,
+      createdAt: a.createdAt.toISOString(), resolvedAt: a.resolvedAt ? a.resolvedAt.toISOString() : null,
+    })),
+    sales: { totalRevenue: byDay.reduce((a, x) => a + x.revenue, 0), totalLiters: byDay.reduce((a, x) => a + x.liters, 0), count, byDay },
+  } as unknown as OrgOverview;
+
+  const mapDevices = org.devices.map((d) => ({
+    id: d.id, publicName: d.publicName, serialNumber: d.serialNumber, city: d.city ?? null, status: d.status,
+    latitude: d.latitude ?? null, longitude: d.longitude ?? null,
+    currentTempC: d.currentTempC ?? null, currentLevelL: d.currentLevelL ?? null, tankCapacityL: d.tankCapacityL,
+  }));
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">{dbUser.organization.name}</h1>
-          <p className="text-xs text-slate-500">
-            {isOwner ? 'Proprietar Fermă' : 'Operator Teren'} • {dbUser.email}
-          </p>
+    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+      {/* Header Mobil */}
+      <header className="lg:hidden sticky top-0 z-20 bg-white border-b px-4 py-3 flex justify-between items-center">
+        <div className="min-w-0">
+          <p className="text-sm font-bold truncate">{org.name}</p>
+          <div className="flex gap-3 text-xs text-blue-600 font-medium">
+            <a href="#top">Prezentare</a>
+            {mapDevices.some((d) => d.latitude != null) && <a href="#harta">Hartă</a>}
+            {isOwner && <a href="#echipa">Echipă</a>}
+          </div>
         </div>
         <LogoutButton />
       </header>
 
-      <main className="max-w-6xl mx-auto p-6 space-y-6">
-        {/* Carduri Sumar */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-            <p className="text-sm text-slate-500">Automate Active</p>
-            <p className="text-3xl font-bold text-slate-900 mt-1">{devices.length}</p>
-          </div>
-
-          {isOwner && (
-            <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-              <p className="text-sm text-slate-500">Comenzi & Facturi</p>
-              <p className="text-3xl font-bold text-slate-900 mt-1">
-                {dbUser.organization.orders.length}
-              </p>
-            </div>
-          )}
-
-          <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
-            <p className="text-sm text-slate-500">Nivel Acces</p>
-            <p className="text-lg font-semibold text-blue-600 mt-2">
-              {isOwner ? 'Administrator Fermă' : 'Operator (Doar Tehnic)'}
-            </p>
-          </div>
+      {/* Sidebar Desktop */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r p-4 justify-between">
+        <div>
+          <Link href="/" className="text-lg font-bold">Vender-<span className="text-blue-600">MLK</span></Link>
+          <p className="mt-2 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold truncate">{org.name}</p>
+          <nav className="mt-4 space-y-1 text-sm">
+            <a href="#top" className="flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 font-semibold text-blue-700"><DIcon name="dashboard" className="h-4 w-4" /> Prezentare ({org.devices.length})</a>
+            {mapDevices.some((d) => d.latitude != null) && (
+              <a href="#harta" className="flex items-center gap-2 rounded-xl px-3 py-2 text-slate-600 hover:bg-slate-50"><DIcon name="machine" className="h-4 w-4" /> Hartă GPS</a>
+            )}
+            {isOwner && (
+              <a href="#echipa" className="flex items-center gap-2 rounded-xl px-3 py-2 text-slate-600 hover:bg-slate-50"><DIcon name="users" className="h-4 w-4" /> Echipă ({org.users.length})</a>
+            )}
+          </nav>
         </div>
-
-        {/* Lista Vendere + Formulare Setări din Dashboard */}
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-          <h2 className="text-lg font-bold text-slate-900 mb-4">Automatele fermei (IoT)</h2>
-          {devices.length === 0 ? (
-            <p className="text-sm text-slate-500">Niciun vender asociat încă acestei ferme.</p>
-          ) : (
-            <div className="grid grid-cols-1 gap-6">
-              {devices.map((d) => (
-                <div key={d.id} className="p-5 rounded-2xl border border-slate-200 space-y-6">
-                  <div className="flex justify-between items-start border-b border-slate-100 pb-4">
-                    <div>
-                      <p className="font-semibold text-lg text-slate-900">{d.publicName}</p>
-                      <p className="text-xs text-slate-500">S/N: {d.serialNumber}</p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">
-                        {d.status}
-                      </span>
-                      <p className="text-sm font-medium mt-1">
-                        {d.currentTempC ?? '--'} °C • {d.currentLevelL ?? '--'} L
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Formularele tale din components/dashboard/forms.tsx */}
-                  {isOwner && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-800 mb-3">Setări Automat</h3>
-                        <DeviceSettingsForm
-                          deviceId={d.id}
-                          defaults={{
-                            publicName: d.publicName,
-                            city: d.city ?? null,
-                            address: d.address ?? null,
-                            milkPricePerLiter: d.milkPricePerLiter ? Number(d.milkPricePerLiter) : null,
-                            isPublicOnMap: Boolean(d.isPublicOnMap),
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-800 mb-3">Securitate & Cheie API</h3>
-                        <RotateKeyPanel deviceId={d.id} />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+        <div className="border-t pt-3 space-y-2">
+          <p className="text-xs font-semibold truncate">{dbUser.fullName ?? dbUser.email}</p>
+          <p className="text-[11px] text-slate-500">{isOwner ? 'Proprietar Fermă' : 'Operator Teren'}</p>
+          <div className="flex gap-2"><Link href="/" className="flex-1 rounded-xl border px-3 py-1.5 text-center text-xs">Site</Link><LogoutButton /></div>
         </div>
+      </aside>
 
-        {/* Secțiune Echipă — O vede DOAR Proprietarul (Owner), nu și Angajatul */}
+      {/* Conținut Principal */}
+      <main id="top" className="flex-1 lg:pl-64 p-4 sm:p-6 max-w-7xl mx-auto w-full space-y-6">
+        <div className="flex justify-end"><AutoRefresh seconds={15} /></div>
+
+        <OrgOverviewView
+          firstName={dbUser.fullName?.split(' ')[0] ?? 'Partener'}
+          orgName={org.name}
+          role={dbUser.role}
+          data={overviewData}
+          now={now}
+        />
+
+        {mapDevices.some((d) => d.latitude != null && d.longitude != null) && (
+          <Card id="harta" className="scroll-mt-16">
+            <CardHeader title="Locațiile automatelor tale (Live)" hint="Click pe pin pentru temperatură, stoc și setări" />
+            <DevicesMap devices={mapDevices} />
+          </Card>
+        )}
+
         {isOwner && (
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-            <h2 className="text-lg font-bold text-slate-900 mb-2">Echipa fermei (Angajați)</h2>
-            <p className="text-xs text-slate-500 mb-4">
-              Adaugă email-ul angajatului. Când își va face cont cu acel email, va intra automat în ferma ta.
-            </p>
-
-            <form action={inviteEmployee} className="flex gap-2 max-w-md mb-4">
-              <input
-                type="email"
-                name="email"
-                required
-                placeholder="email.angajat@gmail.com"
-                className="flex-1 px-3.5 py-2 border border-slate-300 rounded-xl text-sm"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-xl hover:bg-slate-800"
-              >
-                Adaugă
-              </button>
-            </form>
-
-            <div className="space-y-2">
-              {dbUser.organization.users.map((member) => (
-                <div key={member.id} className="flex justify-between text-sm py-2 border-t border-slate-100">
-                  <span>{member.email}</span>
-                  <span className="text-slate-500">{member.role}</span>
-                </div>
-              ))}
+          <Card id="echipa" className="scroll-mt-16">
+            <CardHeader title={`Echipă Fermă (${org.users.length})`} hint="Operatorii văd starea tehnică și pot marca igienizări, fără acces la încasări" />
+            <div className="p-4 sm:p-5 space-y-4">
+              <form action={inviteEmployee} className="flex flex-col sm:flex-row gap-3">
+                <input type="email" name="email" required placeholder="Email angajat (ex: ion@ferma.ro)" className={inputCls} />
+                <button type="submit" className={btn.primary}>Adaugă operator</button>
+              </form>
+              <ul className="divide-y text-sm">
+                {org.users.map((u) => (
+                  <li key={u.id} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900 truncate">{u.fullName ?? u.email}</p>
+                      <p className="text-xs text-slate-500 truncate">{u.email}</p>
+                    </div>
+                    <span className="shrink-0 text-xs font-medium bg-slate-100 px-2.5 py-0.5 rounded-full text-slate-700">
+                      {u.role === 'ORG_OWNER' ? 'Proprietar' : 'Operator'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
-          </div>
+          </Card>
         )}
       </main>
     </div>

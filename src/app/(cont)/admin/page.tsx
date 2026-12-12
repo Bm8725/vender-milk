@@ -150,7 +150,7 @@ const roleLabel = 'Super Admin';
               V
             </span>
             <span className="text-lg font-bold tracking-tight text-slate-900">
-              Vendormilk-<span className="text-blue-600">online</span>
+              Vendormilk.<span className="text-red-600">online</span>
             </span>
           </Link>
           <div className="mt-3 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 truncate">
