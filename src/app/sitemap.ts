@@ -26,7 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.95,
     },
     {
-      url: `${BASE_URL}/retea-automate`,
+      url: `${BASE_URL}/retea`,
       lastModified: new Date(),
       changeFrequency: 'hourly',
       priority: 0.9,
@@ -39,7 +39,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.85,
     },
     {
-      url: `${BASE_URL}/tancuri-de-racire`,
+      url: `${BASE_URL}/produse`,
       lastModified: new Date(),
       changeFrequency: 'weekly',
       priority: 0.8,
@@ -51,7 +51,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     },
     {
-      url: `${BASE_URL}/piese-de-schimb`,
+      url: `${BASE_URL}/contact`,
       lastModified: new Date(),
       changeFrequency: 'weekly',
       priority: 0.8,
