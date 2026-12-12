@@ -123,7 +123,6 @@ export default async function ContPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-      {/* Header Mobil */}
       <header className="lg:hidden sticky top-0 z-20 bg-white border-b px-4 py-3 flex justify-between items-center">
         <div className="min-w-0">
           <p className="text-sm font-bold truncate">{org.name}</p>
@@ -136,7 +135,6 @@ export default async function ContPage() {
         <LogoutButton />
       </header>
 
-      {/* Sidebar Desktop */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r p-4 justify-between">
         <div>
           <Link href="/" className="text-lg font-bold">Vender-<span className="text-blue-600">MLK</span></Link>
@@ -158,7 +156,6 @@ export default async function ContPage() {
         </div>
       </aside>
 
-      {/* Conținut Principal */}
       <main id="top" className="flex-1 lg:pl-64 p-4 sm:p-6 max-w-7xl mx-auto w-full space-y-6">
         <div className="flex justify-end"><AutoRefresh seconds={15} /></div>
 
@@ -171,35 +168,39 @@ export default async function ContPage() {
         />
 
         {mapDevices.some((d) => d.latitude != null && d.longitude != null) && (
-          <Card id="harta" className="scroll-mt-16">
-            <CardHeader title="Locațiile automatelor tale (Live)" hint="Click pe pin pentru temperatură, stoc și setări" />
-            <DevicesMap devices={mapDevices} />
-          </Card>
+          <div id="harta" className="scroll-mt-16">
+            <Card>
+              <CardHeader title="Locațiile automatelor tale (Live)" hint="Click pe pin pentru temperatură, stoc și setări" />
+              <DevicesMap devices={mapDevices} />
+            </Card>
+          </div>
         )}
 
         {isOwner && (
-          <Card id="echipa" className="scroll-mt-16">
-            <CardHeader title={`Echipă Fermă (${org.users.length})`} hint="Operatorii văd starea tehnică și pot marca igienizări, fără acces la încasări" />
-            <div className="p-4 sm:p-5 space-y-4">
-              <form action={inviteEmployee} className="flex flex-col sm:flex-row gap-3">
-                <input type="email" name="email" required placeholder="Email angajat (ex: ion@ferma.ro)" className={inputCls} />
-                <button type="submit" className={btn.primary}>Adaugă operator</button>
-              </form>
-              <ul className="divide-y text-sm">
-                {org.users.map((u) => (
-                  <li key={u.id} className="py-2.5 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900 truncate">{u.fullName ?? u.email}</p>
-                      <p className="text-xs text-slate-500 truncate">{u.email}</p>
-                    </div>
-                    <span className="shrink-0 text-xs font-medium bg-slate-100 px-2.5 py-0.5 rounded-full text-slate-700">
-                      {u.role === 'ORG_OWNER' ? 'Proprietar' : 'Operator'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </Card>
+          <div id="echipa" className="scroll-mt-16">
+            <Card>
+              <CardHeader title={`Echipă Fermă (${org.users.length})`} hint="Operatorii văd starea tehnică și pot marca igienizări, fără acces la încasări" />
+              <div className="p-4 sm:p-5 space-y-4">
+                <form action={inviteEmployee} className="flex flex-col sm:flex-row gap-3">
+                  <input type="email" name="email" required placeholder="Email angajat (ex: ion@ferma.ro)" className={inputCls} />
+                  <button type="submit" className={btn.primary}>Adaugă operator</button>
+                </form>
+                <ul className="divide-y text-sm">
+                  {org.users.map((u) => (
+                    <li key={u.id} className="py-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-900 truncate">{u.fullName ?? u.email}</p>
+                        <p className="text-xs text-slate-500 truncate">{u.email}</p>
+                      </div>
+                      <span className="shrink-0 text-xs font-medium bg-slate-100 px-2.5 py-0.5 rounded-full text-slate-700">
+                        {u.role === 'ORG_OWNER' ? 'Proprietar' : 'Operator'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Card>
+          </div>
         )}
       </main>
     </div>
