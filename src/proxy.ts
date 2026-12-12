@@ -1,9 +1,9 @@
 /**
  * src/proxy.ts
  * Trimite la /login pe oricine nu are sesiune și încearcă să intre în /cont sau /admin.
- * Rolul (SUPER_ADMIN etc.) NU se verifică aici, ci pe server, în pagini (vezi lib/session.ts).
+ * middleware
  *
- * Next.js 16: fișierul se numește proxy.ts, iar exportul devine `export const proxy = ...`.
+ * Next.js 16: 
  */
 import { auth } from '@/lib/auth';
 
