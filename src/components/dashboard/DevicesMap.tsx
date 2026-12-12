@@ -66,8 +66,8 @@ export default function DevicesMap({ devices }: { devices: MapDevice[] }) {
         const icon = L.divIcon({
           className: '',
           html: `<div style="width:18px;height:18px;border-radius:9999px;background:${color};border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div>`,
-          iconSize:,
-          iconAnchor:,
+          iconSize: new Array(18, 18),
+          iconAnchor: new Array(9, 9),
         });
 
         const temp = d.currentTempC != null ? `${d.currentTempC.toFixed(1)} °C` : '—';
@@ -88,7 +88,7 @@ export default function DevicesMap({ devices }: { devices: MapDevice[] }) {
       if (bounds.length === 1) {
         map.setView(bounds[0], 14);
       } else if (bounds.length > 1) {
-        map.fitBounds(bounds, { padding: [40, 40] });
+        map.fitBounds(bounds, { padding: new Array(40, 40) });
       }
     };
 
