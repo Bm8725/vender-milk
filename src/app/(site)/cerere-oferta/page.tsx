@@ -78,7 +78,7 @@ export default async function CerereOfertaPage({
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Consultanță &amp; Ofertare B2B</p>
             <h1 className="mt-2 text-3xl font-bold tracking-[-0.02em] text-slate-950 sm:text-5xl">Solicită o ofertă personalizată</h1>
             <p className="mt-3 max-w-2xl text-base text-slate-600">
-              Spune-ne ce echipamente ai nevoie (cumpărare sau închiriere), iar echipa Vender-MLK îți pregătește o propunere completă.
+              Spune-ne ce echipamente ai nevoie (cumpărare sau închiriere), iar echipa vendormilk.online îți pregătește o propunere completă.
             </p>
           </div>
 
