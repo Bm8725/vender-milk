@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./globals.css";
 import { brand } from "@/lib/brand";
+import 'mapbox-gl/dist/mapbox-gl.css';
+
 
 const display = Bricolage_Grotesque({
   subsets: ["latin", "latin-ext"],
