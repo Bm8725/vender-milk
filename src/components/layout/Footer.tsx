@@ -166,7 +166,7 @@ export default function Footer() {
       {/* Bottom */}
       <div className="border-t border-neutral-800/70 bg-neutral-950">
         <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 text-xs text-neutral-500 sm:px-6 lg:px-8">
-          {/* Payments + Cloud services */}
+          {/* Payments + Cloud */}
           <div className="flex flex-col items-start justify-between gap-5 border-b border-neutral-800/50 pb-5 md:flex-row md:items-center">
             {/* Payment methods */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-3 select-none">
@@ -195,21 +195,52 @@ export default function Footer() {
               </span>
             </div>
 
-            {/* Cloud services – stil similar cu viva */}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 select-none">
+            {/* Cloud services with logos */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 select-none">
               <span className="text-[11px] uppercase tracking-wider text-neutral-600">
                 Cloud
               </span>
 
-              <span className="text-sm font-semibold tracking-tight text-neutral-200">
-                Vercel
-              </span>
+              {/* Vercel */}
+              <div className="flex items-center gap-1.5 text-neutral-200">
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 76 65"
+                  fill="currentColor"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <path d="M37.5274 0L75.0548 65H0L37.5274 0Z" />
+                </svg>
+                <span className="text-sm font-semibold tracking-tight">Vercel</span>
+              </div>
 
               <span className="text-neutral-700">·</span>
 
-              <span className="text-sm font-semibold tracking-tight text-neutral-200">
-                Neon
-              </span>
+              {/* Neon */}
+              <div className="flex items-center gap-1.5 text-neutral-200">
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M12 2L3 7v10l9 5 9-5V7l-9-5z"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M12 12l9-5M12 12v10M12 12L3 7"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="text-sm font-semibold tracking-tight">Neon</span>
+              </div>
             </div>
           </div>
 
