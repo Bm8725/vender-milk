@@ -42,13 +42,18 @@ export default function Footer() {
             {brand.description}
           </p>
 
-          {/* Secțiunea de Telefon & Contact refăcută */}
-          <address className="mt-6 not-italic">
-            <div className="rounded-xl border border-neutral-800 bg-neutral-950/90 p-4">
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-cyan-500/20 bg-cyan-500/10 text-cyan-400">
+          {/* Secțiunea de Contact cu iconiță interactivă care se descoperă */}
+          <address className="mt-6 space-y-3 not-italic">
+            <div className="flex items-center gap-3">
+              <a
+                href={brand.contact.phoneHref}
+                aria-label={`Sună la ${brand.contact.phone}`}
+                className="group relative inline-flex h-11 items-center rounded-full border border-neutral-800 bg-neutral-950 p-1.5 text-neutral-300 transition-all duration-300 hover:border-cyan-500/50 hover:bg-neutral-900 hover:shadow-lg hover:shadow-cyan-500/10 focus:border-cyan-500/50 focus:outline-none"
+              >
+                {/* Iconița de telefon */}
+                <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-cyan-400 transition-colors duration-300 group-hover:bg-cyan-500 group-hover:text-black">
                   <svg
-                    className="h-5 w-5"
+                    className="h-4 w-4"
                     fill="none"
                     viewBox="0 0 24 24"
                     strokeWidth={2}
@@ -61,25 +66,27 @@ export default function Footer() {
                       d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z"
                     />
                   </svg>
-                </div>
-                <div>
-                  <span className="block text-[11px] font-medium uppercase tracking-wider text-neutral-500">
-                    Telefon Suport & Vânzări
+                  {/* Punct status online */}
+                  <span className="absolute -right-0.5 -top-0.5 flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
                   </span>
-                  <a
-                    href={brand.contact.phoneHref}
-                    className="mt-0.5 inline-block text-base font-bold tracking-tight text-white transition hover:text-cyan-400"
-                  >
-                    {brand.contact.phone}
-                  </a>
-                </div>
-              </div>
+                </span>
 
-              <div className="mt-3.5 space-y-1 border-t border-neutral-800/80 pt-3 text-sm text-neutral-400">
-                <p>{brand.contact.address}</p>
-                <p className="text-xs text-neutral-500">{brand.contact.schedule}</p>
-              </div>
+                {/* Numărul care se descoperă la hover/focus */}
+                <span className="grid grid-cols-[0fr] overflow-hidden transition-all duration-300 ease-out group-hover:grid-cols-[1fr] group-focus:grid-cols-[1fr]">
+                  <span className="min-w-0 whitespace-nowrap pl-2.5 pr-3 text-sm font-semibold tracking-tight text-white">
+                    {brand.contact.phone}
+                  </span>
+                </span>
+              </a>
+
+              <span className="text-xs text-neutral-500">
+                {brand.contact.schedule}
+              </span>
             </div>
+
+            <p className="text-xs text-neutral-400">{brand.contact.address}</p>
           </address>
         </div>
 
