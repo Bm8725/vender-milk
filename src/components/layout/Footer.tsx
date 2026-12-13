@@ -76,86 +76,59 @@ export default function Footer() {
         </div>
       </div>
 
-      {/* Bara de jos: Plăți Corporate + ANPC SAL & SOL + Copyright */}
+      {/* Bara de jos: Plăți Corporate + Linkuri legale & ANPC */}
       <div className="border-t border-slate-800/80 bg-slate-950/60">
-        <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 text-xs text-slate-500 sm:px-6 lg:px-8">
-          {/* Rândul 1: Logo-uri Plăți & ANPC SAL / SOL (stil corporate alb-albastru fără contur) */}
-          <div className="flex flex-col items-start justify-between gap-4 border-b border-slate-800/60 pb-5 lg:flex-row lg:items-center">
-            {/* Metode de plată */}
-            <div className="flex flex-wrap items-center gap-5 select-none">
-              <span className="text-sm font-extrabold tracking-tight text-sky-400/90">
-                viva<span className="font-normal text-slate-400">.com</span>
-              </span>
-              <span className="text-sm font-black italic tracking-wider text-slate-300">
-                VISA
-              </span>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold tracking-tight text-slate-300">
-                <span className="inline-flex -space-x-1.5 opacity-80">
-                  <span className="h-3 w-3 rounded-full bg-sky-400" />
-                  <span className="h-3 w-3 rounded-full bg-slate-400" />
-                </span>
-                mastercard
-              </span>
-              <span className="text-xs font-bold tracking-tight text-slate-300">
-                 Pay
-              </span>
-              <span className="text-xs font-bold tracking-tight text-slate-300">
-                <span className="text-sky-400">G</span> Pay
-              </span>
-            </div>
-
-            {/* ANPC - SAL & SOL */}
-            <div className="flex flex-wrap items-center gap-6">
-              <a
-                href="https://anpc.ro"
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-                className="group flex items-center gap-2.5 text-slate-400 transition hover:text-sky-400"
-                title="ANPC - Soluționarea Alternativă a Litigiilor"
-              >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-sky-500/10 text-[10px] font-black text-sky-400">
-                  SAL
-                </span>
-                <span className="leading-tight">
-                  <strong className="block text-[11px] font-semibold text-slate-300 group-hover:text-sky-400">
-                    ANPC – SAL
-                  </strong>
-                  <span className="text-[10px] text-slate-500">Soluționarea Alternativă a Litigiilor</span>
-                </span>
-              </a>
-
-              <a
-                href="https://europa.eu"
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-                className="group flex items-center gap-2.5 text-slate-400 transition hover:text-sky-400"
-                title="Soluționarea Online a Litigiilor"
-              >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-sky-500/10 text-[10px] font-black text-sky-400">
-                  SOL
-                </span>
-                <span className="leading-tight">
-                  <strong className="block text-[11px] font-semibold text-slate-300 group-hover:text-sky-400">
-                    Soluționarea Online a Litigiilor
-                  </strong>
-                  <span className="text-[10px] text-slate-500">Platforma Europeană ODR</span>
-                </span>
-              </a>
-            </div>
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-slate-500 sm:px-6 lg:flex-row lg:items-center lg:px-8">
+          <div>
+            © <CurrentYear /> <strong className="font-medium text-slate-400">{brand.name}</strong>. All rights reserved BM • Vendor Milk Ltd.
           </div>
 
-          {/* Rândul 2: Copyright & Linkuri legale */}
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <div>
-              © <CurrentYear /> <strong className="font-medium text-slate-400">{brand.name}</strong>. All rights reserved BM • Vendor Milk Ltd.
-            </div>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              {legalLinks.map((link) => (
-                <Link key={link.label} href={link.href} className="transition hover:text-slate-300">
-                  {link.label}
-                </Link>
-              ))}
-            </div>
+          {/* Metode de plată corporate (monocrom alb/albastru fără contur) */}
+          <div className="flex flex-wrap items-center gap-5 select-none">
+            <span className="text-sm font-extrabold tracking-tight text-sky-400/90">
+              viva<span className="font-normal text-slate-400">.com</span>
+            </span>
+            <span className="text-sm font-black italic tracking-wider text-slate-300">
+              VISA
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold tracking-tight text-slate-300">
+              <span className="inline-flex -space-x-1.5 opacity-80">
+                <span className="h-3 w-3 rounded-full bg-sky-400" />
+                <span className="h-3 w-3 rounded-full bg-slate-400" />
+              </span>
+              mastercard
+            </span>
+            <span className="text-xs font-bold tracking-tight text-slate-300">
+               Pay
+            </span>
+            <span className="text-xs font-bold tracking-tight text-slate-300">
+              <span className="text-sky-400">G</span> Pay
+            </span>
+          </div>
+
+          {/* Linkuri legale + ANPC discret */}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {legalLinks.map((link) => (
+              <Link key={link.label} href={link.href} className="transition hover:text-slate-300">
+                {link.label}
+              </Link>
+            ))}
+            <a
+              href="https://anpc.ro"
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="transition hover:text-sky-400"
+            >
+              ANPC – SAL
+            </a>
+            <a
+              href="https://europa.eu"
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="transition hover:text-sky-400"
+            >
+              Soluționarea Litigiilor
+            </a>
           </div>
         </div>
       </div>
