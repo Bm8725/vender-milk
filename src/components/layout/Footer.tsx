@@ -18,30 +18,37 @@ export default function Footer() {
 
   return (
     <footer className="relative overflow-hidden bg-black text-neutral-300">
-      {/* Accent line */}
-      <div className="h-px w-full bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent" />
+      {/* Soft top accent */}
+      <div className="h-px w-full bg-gradient-to-r from-transparent via-cyan-500/40 to-transparent" />
 
       {/* CTA */}
       <div className="relative mx-auto max-w-7xl px-4 pt-10 sm:px-6 sm:pt-12 lg:px-8">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-neutral-800/80 bg-neutral-950 p-6 sm:p-8 lg:flex-row lg:items-center lg:p-10">
-          <div className="max-w-xl">
-            <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
-              Vrei un automat de lapte sau echipamente de răcire?
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-neutral-400">
-              Consultanță tehnică dedicată, configurații personalizate și suport complet pentru afacerea sau ferma ta.
-            </p>
+        <div className="relative overflow-hidden rounded-2xl border border-neutral-800/80 bg-neutral-950 p-6 sm:p-8 lg:p-10">
+          {/* subtle ambient glow */}
+          <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-cyan-500/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-16 -left-16 h-48 w-48 rounded-full bg-sky-600/5 blur-3xl" />
+
+          <div className="relative flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center">
+            <div className="max-w-xl">
+              <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+                Vrei un automat de lapte sau echipamente de răcire?
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-neutral-400">
+                Consultanță tehnică dedicată, configurații personalizate și suport complet pentru afacerea sau ferma ta.
+              </p>
+            </div>
+
+            <Link
+              href={ctaLink.href}
+              className="group relative inline-flex w-full shrink-0 items-center justify-center overflow-hidden rounded-lg bg-cyan-500 px-6 py-3.5 text-sm font-semibold text-black transition-all duration-300 hover:bg-cyan-400 hover:shadow-[0_0_24px_-4px_rgba(34,211,238,0.45)] sm:w-auto"
+            >
+              <span className="relative z-10">{ctaLink.label}</span>
+            </Link>
           </div>
-          <Link
-            href={ctaLink.href}
-            className="inline-flex w-full shrink-0 items-center justify-center rounded-lg bg-cyan-500 px-6 py-3 text-sm font-semibold text-black transition hover:bg-cyan-400 sm:w-auto"
-          >
-            {ctaLink.label}
-          </Link>
         </div>
       </div>
 
-      {/* Main content */}
+      {/* Main */}
       <div className="relative mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-12 sm:px-6 sm:py-14 lg:grid-cols-12 lg:gap-12 lg:px-8">
         {/* Brand */}
         <div className="lg:col-span-5">
@@ -56,16 +63,20 @@ export default function Footer() {
           </address>
         </div>
 
-        {/* Navigation – Accordion pe mobil / Grid pe desktop */}
+        {/* Navigation */}
         <div className="lg:col-span-7">
-          {/* Mobile accordion */}
-          <div className="space-y-2 lg:hidden">
+          {/* Mobile Accordion */}
+          <div className="space-y-2.5 lg:hidden">
             {footerColumns.map((col) => {
               const isOpen = openColumn === col.title;
               return (
                 <div
                   key={col.title}
-                  className="overflow-hidden rounded-xl border border-neutral-800/80 bg-neutral-950/50 transition-colors"
+                  className={`overflow-hidden rounded-xl border transition-all duration-300 ${
+                    isOpen
+                      ? 'border-cyan-500/30 bg-neutral-900/80'
+                      : 'border-neutral-800/80 bg-neutral-950/40'
+                  }`}
                 >
                   <button
                     type="button"
@@ -77,8 +88,10 @@ export default function Footer() {
                       {col.title}
                     </span>
                     <span
-                      className={`flex h-6 w-6 items-center justify-center rounded-full bg-neutral-900 text-neutral-400 transition-all duration-300 ${
-                        isOpen ? 'rotate-180 bg-cyan-500/20 text-cyan-400' : ''
+                      className={`flex h-7 w-7 items-center justify-center rounded-full transition-all duration-300 ${
+                        isOpen
+                          ? 'rotate-180 bg-cyan-500/15 text-cyan-400'
+                          : 'bg-neutral-900 text-neutral-500'
                       }`}
                     >
                       <svg
@@ -88,25 +101,32 @@ export default function Footer() {
                         strokeWidth={2.5}
                         stroke="currentColor"
                       >
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M19.5 8.25l-7.5 7.5-7.5-7.5"
+                        />
                       </svg>
                     </span>
                   </button>
 
                   <div
                     className={`grid transition-all duration-300 ease-out ${
-                      isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                      isOpen
+                        ? 'grid-rows-[1fr] opacity-100'
+                        : 'grid-rows-[0fr] opacity-0'
                     }`}
                   >
                     <div className="overflow-hidden">
-                      <ul className="space-y-2.5 px-4 pb-4 pt-1">
+                      <ul className="space-y-2.5 px-4 pb-4 pt-0.5">
                         {col.links.map((l) => (
                           <li key={l.label}>
                             <Link
                               href={l.href}
-                              className="block text-sm text-neutral-400 transition hover:text-white"
+                              className="group relative inline-block text-sm text-neutral-400 transition-colors hover:text-white"
                             >
                               {l.label}
+                              <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-cyan-400 transition-all duration-300 group-hover:w-full" />
                             </Link>
                           </li>
                         ))}
@@ -118,10 +138,10 @@ export default function Footer() {
             })}
           </div>
 
-          {/* Desktop grid */}
+          {/* Desktop */}
           <div className="hidden grid-cols-2 gap-8 sm:grid-cols-3 lg:grid">
             {footerColumns.map((col) => (
-              <nav key={col.title} aria-label={col.title} className="space-y-3">
+              <nav key={col.title} aria-label={col.title} className="space-y-3.5">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
                   {col.title}
                 </h3>
@@ -130,9 +150,10 @@ export default function Footer() {
                     <li key={l.label}>
                       <Link
                         href={l.href}
-                        className="text-sm text-neutral-400 transition hover:text-white"
+                        className="group relative inline-block text-sm text-neutral-400 transition-colors hover:text-white"
                       >
                         {l.label}
+                        <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-cyan-400 transition-all duration-300 group-hover:w-full" />
                       </Link>
                     </li>
                   ))}
@@ -143,15 +164,18 @@ export default function Footer() {
         </div>
       </div>
 
-      {/* Bottom bar */}
-      <div className="border-t border-neutral-800/80 bg-neutral-950">
+      {/* Bottom */}
+      <div className="border-t border-neutral-800/70 bg-neutral-950">
         <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 text-xs text-neutral-500 sm:px-6 lg:px-8">
-          <div className="flex flex-col items-start justify-between gap-4 border-b border-neutral-800/60 pb-5 md:flex-row md:items-center">
+          <div className="flex flex-col items-start justify-between gap-4 border-b border-neutral-800/50 pb-5 md:flex-row md:items-center">
+            {/* Payments */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 select-none">
               <span className="text-sm font-extrabold tracking-tight text-sky-400">
                 viva<span className="font-normal text-neutral-400">.com</span>
               </span>
-              <span className="text-sm font-black italic tracking-wider text-neutral-200">VISA</span>
+              <span className="text-sm font-black italic tracking-wider text-neutral-200">
+                VISA
+              </span>
               <span className="inline-flex items-center gap-1 text-xs font-semibold tracking-tight text-neutral-200">
                 <span className="inline-flex -space-x-1.5 opacity-90">
                   <span className="h-3 w-3 rounded-full bg-sky-400" />
@@ -159,12 +183,15 @@ export default function Footer() {
                 </span>
                 mastercard
               </span>
-              <span className="text-xs font-bold tracking-tight text-neutral-200"> Pay</span>
+              <span className="text-xs font-bold tracking-tight text-neutral-200">
+                 Pay
+              </span>
               <span className="text-xs font-bold tracking-tight text-neutral-200">
                 <span className="text-sky-400">G</span> Pay
               </span>
             </div>
 
+            {/* Legal */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               {legalLinks.map((link) => (
                 <Link
@@ -194,6 +221,7 @@ export default function Footer() {
             </div>
           </div>
 
+          {/* Copyright */}
           <div className="flex flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left">
             <p>
               © <CurrentYear />{' '}
