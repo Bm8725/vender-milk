@@ -51,6 +51,12 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "/",
   },
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/favicon.png",
+    apple: "/favicon.png",
+  },
+
   openGraph: {
     type: "website",
     locale: "ro_RO",
