@@ -236,6 +236,7 @@ model Device {
   latitude         Float?
   longitude        Float?
   milkPricePerLiter Decimal?    @db.Decimal(6, 2)
+  vivaTerminalId   String?      @unique
 
   // Stare Live (actualizată de ruta de ingest)
   status           DeviceStatus @default(OFFLINE)
@@ -252,10 +253,35 @@ model Device {
   telemetryLogs    TelemetryLog[]
   salesLogs        SaleLog[]
   alerts           DeviceAlert[]
+  posPayments      PosPayment[]
 
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 }
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  DISPENSED
+  FAILED
+}
+
+model PosPayment {
+  id            String        @id @default(uuid())
+  sessionId     String        @unique
+  vivaOrderCode String?
+  amountRon     Decimal       @db.Decimal(10, 2)
+  liters        Float
+  status        PaymentStatus @default(PENDING)
+
+  deviceId      String
+  device        Device        @relation(fields: [deviceId], references: [id])
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([deviceId, status])
+}
+
 
 model TelemetryLog {
   id           BigInt   @id @default(autoincrement())
@@ -306,3 +332,4 @@ model DeviceAlert {
 
   @@index([deviceId, isResolved])
 }
+
