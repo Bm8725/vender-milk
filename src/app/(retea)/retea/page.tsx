@@ -1,7 +1,8 @@
+/**
+ * src/app/retea/page.tsx (sau calea ta)
+ */
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { db } from '@/lib/db';
-import { ctaLink } from '@/lib/brand';
 import PublicNetworkMap from '@/components/site/PublicNetworkMap';
 import SiteAnimations from '@/components/site/animations';
 
@@ -36,25 +37,49 @@ export default async function ReteaPage() {
   return (
     <>
       <SiteAnimations />
-      <section className="relative overflow-hidden bg-gradient-to-b from-blue-50 via-white to-slate-50/40 pt-12 pb-20 sm:pt-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div className="max-w-2xl">
-              <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">Rețea națională · {online} active acum</p>
-              <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-                Lapte proaspăt <span className="vm-gradient-text">lângă tine</span>, non-stop
+
+      <section className="relative overflow-hidden bg-gradient-to-b from-slate-50 via-white to-white pt-10 pb-16 sm:pt-14 sm:pb-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          {/* Header */}
+          <div className="mb-8 flex flex-col gap-6 sm:mb-10 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-xl">
+              <p className="text-sm font-medium tracking-wide text-sky-600">
+                Rețea națională · {online} active acum
+              </p>
+              <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
+                Lapte proaspăt <span className="vm-gradient-text">lângă tine</span>
               </h1>
-              <p className="mt-3 text-base text-slate-600">Apasă butonul GPS pentru a găsi cel mai apropiat automat de lapte crud.</p>
+              <p className="mt-3 text-base text-slate-500">
+                Găsește cel mai apropiat automat de lapte proaspăt.
+              </p>
             </div>
+
+            {/* Stats */}
             <div className="flex gap-3">
-              <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3"><p className="text-xs text-slate-500">Locații</p><p className="text-xl font-extrabold">{devices.length}</p></div>
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3"><p className="text-xs text-emerald-700">Online</p><p className="text-xl font-extrabold text-emerald-700">{online}</p></div>
+              <div className="min-w-[88px] rounded-xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                  Locații
+                </p>
+                <p className="mt-0.5 text-2xl font-bold tabular-nums text-slate-900">
+                  {devices.length}
+                </p>
+              </div>
+
+              <div className="min-w-[88px] rounded-xl border border-emerald-200/60 bg-emerald-50/50 px-4 py-3">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-emerald-600/80">
+                  Online
+                </p>
+                <p className="mt-0.5 text-2xl font-bold tabular-nums text-emerald-700">
+                  {online}
+                </p>
+              </div>
             </div>
           </div>
 
-          <PublicNetworkMap devices={devices} />
-
-
+          {/* Map */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200/80 shadow-sm">
+            <PublicNetworkMap devices={devices} />
+          </div>
         </div>
       </section>
     </>
