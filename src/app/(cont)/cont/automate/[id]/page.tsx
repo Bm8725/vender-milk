@@ -46,6 +46,32 @@ const PAYMENT_LABEL: Record<string, string> = {
   VOUCHER: 'Voucher',
 };
 
+/* ---------- Oprire pe 3 niveluri: platformă > fermă > automat ---------- */
+
+type StopReason = 'platform' | 'farm' | 'device' | null;
+
+const STOP_TEXT: Record<Exclude<StopReason, null>, string> = {
+  platform: 'Platforma este oprită de administrator',
+  farm: 'Ferma este suspendată de administrator',
+  device: 'Automat oprit de administrator',
+};
+
+async function getPlatformSettings() {
+  const s = await db.platformSetting.findUnique({ where: { id: 'global' } });
+  return { allDevicesStopped: s?.allDevicesStopped ?? false };
+}
+
+function stopReason(
+  device: { masterEnabled: boolean },
+  org: { isSuspended: boolean } | null | undefined,
+  platformStopped: boolean,
+): StopReason {
+  if (platformStopped) return 'platform';
+  if (org?.isSuspended) return 'farm';
+  if (!device.masterEnabled) return 'device';
+  return null;
+}
+
 const ron = new Intl.NumberFormat('ro-RO', { style: 'currency', currency: 'RON' });
 const fmtDateTime = (d: Date) =>
   d.toLocaleString('ro-RO', {
@@ -79,7 +105,13 @@ async function requireAccess(deviceId: string, need: 'operate' | 'manage' | 'adm
 
   const device = await db.device.findUnique({
     where: { id: deviceId },
-    select: { id: true, organizationId: true, status: true, masterEnabled: true },
+    select: {
+      id: true,
+      organizationId: true,
+      status: true,
+      masterEnabled: true,
+      organization: { select: { isSuspended: true } },
+    },
   });
   if (!device || !canAccess(user, device)) notFound();
 
@@ -88,7 +120,10 @@ async function requireAccess(deviceId: string, need: 'operate' | 'manage' | 'adm
   if (need === 'manage' && !isOwner) throw new Error('Acces interzis');
   if (need === 'admin' && !isAdmin) throw new Error('Acces interzis');
 
-  return { user, device, isAdmin, isOwner };
+  const platform = await getPlatformSettings();
+  const stopped = stopReason(device, device.organization, platform.allDevicesStopped);
+
+  return { user, device, isAdmin, isOwner, stopped };
 }
 
 function refresh(id: string) {
@@ -204,6 +239,9 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
   });
   if (!device || !canAccess(dbUser, device)) notFound();
 
+  const platform = await getPlatformSettings();
+  const stopped = stopReason(device, device.organization, platform.allDevicesStopped);
+
   const now = Date.now();
   const since24h = new Date(now - DAY);
   const since30d = new Date(now - 30 * DAY);
@@ -238,9 +276,9 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
   // Operator+: schimbare status
   async function setDeviceStatus(formData: FormData) {
     'use server';
-    const { device: current, isAdmin: admin } = await requireAccess(id, 'operate');
-    // Cât timp automatul e oprit de Super Admin, doar el poate schimba statusul
-    if (!current.masterEnabled && !admin) return;
+    const { stopped, isAdmin: admin } = await requireAccess(id, 'operate');
+    // Cât timp automatul e oprit (automat, fermă sau platformă), doar Super Admin poate schimba statusul
+    if (stopped && !admin) return;
     const status = formData.get('status') as ManualStatus;
     if (!MANUAL_STATUSES.includes(status)) return;
     await db.device.update({ where: { id }, data: { status } });
@@ -250,12 +288,12 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
   // Operator+: igienizare DSV. Scoate din mentenanță doar dacă era în mentenanță.
   async function markCleanedNow() {
     'use server';
-    const { device: current } = await requireAccess(id, 'operate');
+    const { device: current, stopped } = await requireAccess(id, 'operate');
     await db.device.update({
       where: { id },
       data: {
         lastCleaningAt: new Date(),
-        ...(current.status === 'MAINTENANCE' && current.masterEnabled ? { status: 'ONLINE' as const } : {}),
+        ...(current.status === 'MAINTENANCE' && !stopped ? { status: 'ONLINE' as const } : {}),
       },
     });
     refresh(id);
@@ -351,7 +389,7 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
       : []),
   ];
 
-  const locked = !device.masterEnabled && !isAdmin;
+  const locked = !!stopped && !isAdmin;
 
   const statusBtn = (value: ManualStatus, label: string) => (
     <button
@@ -382,9 +420,9 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
               <span className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600">
                 {ROLE_LABEL[dbUser.role] ?? dbUser.role}
               </span>
-              {!device.masterEnabled && (
+              {stopped && (
                 <span className="rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">
-                  Oprit de administrator
+                  {stopped === 'platform' ? 'Platformă oprită' : stopped === 'farm' ? 'Fermă suspendată' : 'Oprit de administrator'}
                 </span>
               )}
               <StatusPill status={device.status} />
@@ -392,14 +430,18 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
           }
         />
 
-        {!device.masterEnabled && (
+        {stopped && (
           <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            <p className="font-semibold">Automat oprit de administrator</p>
+            <p className="font-semibold">{STOP_TEXT[stopped]}</p>
             <p className="mt-0.5">
               {isAdmin
-                ? 'Îl poți porni din bara Control master de mai jos.'
-                : 'Statusul nu poate fi schimbat până când administratorul îl pornește din nou.'}
-              {device.masterChangedAt ? ` Oprit la ${fmtDateTime(device.masterChangedAt)}.` : ''}
+                ? stopped === 'device'
+                  ? 'Îl poți porni din bara Control master de mai jos.'
+                  : stopped === 'farm'
+                    ? 'Reactivează ferma din Ferme și utilizatori.'
+                    : 'Pornește platforma din Setări platformă.'
+                : 'Statusul nu poate fi schimbat până când administratorul repornește automatul.'}
+              {stopped === 'device' && device.masterChangedAt ? ` Oprit la ${fmtDateTime(device.masterChangedAt)}.` : ''}
             </p>
           </div>
         )}
