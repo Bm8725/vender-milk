@@ -58,6 +58,9 @@ model Organization {
   billingEmail  String?
   onboardingStep Int      @default(0) // Pasul de configurare la care a rămas fermierul
 
+isSuspended  Boolean   @default(false)
+suspendedAt  DateTime?
+
   users         User[]
   devices       Device[]
   rfqs          Rfq[]
@@ -239,6 +242,7 @@ model Device {
   vivaTerminalId   String?      @unique
 
   // Stare Live (actualizată de ruta de ingest)
+  
   status           DeviceStatus @default(OFFLINE)
   masterEnabled   Boolean   @default(true)  // false = oprit de Super Admin
   masterChangedAt DateTime?
@@ -335,3 +339,9 @@ model DeviceAlert {
   @@index([deviceId, isResolved])
 }
 
+model PlatformSetting {
+  id                String   @id @default("global")
+  allDevicesStopped Boolean  @default(false)
+  updatedById       String?
+  updatedAt         DateTime @updatedAt
+}
