@@ -1,3 +1,13 @@
+/***
+ * Detaliu automat (aceeași locație ca fișierul tău actual, ex: src/app/(cont)/cont/automate/[id]/page.tsx)
+ *
+ * Vizibilitate pe roluri:
+ * - ORG_OPERATOR : telemetrie, status, igienizare, alerte, detalii de bază. Fără date financiare.
+ * - ORG_OWNER    : tot ce are operatorul + vânzări, preț/afișare publică, parametri tehnici, cheie API.
+ * - SUPER_ADMIN  : tot ce are proprietarul + alocare fermă și detalii interne (terminal Viva, ID).
+ */
+
+import type { ReactNode } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { auth } from '@/lib/auth';
@@ -8,7 +18,165 @@ import { DeviceSettingsForm, RotateKeyPanel } from '@/components/dashboard/forms
 import AutoRefresh from '@/components/dashboard/AutoRefresh';
 import { Card, CardHeader, PageHeader, StatusPill, btn, inputCls } from '@/components/dashboard/ui';
 import { fmtNum, timeAgo } from '@/lib/format';
-import type { AlertView, DeviceStatus } from '@/modules/dashboard/types';
+import type { AlertView } from '@/modules/dashboard/types';
+
+/* ---------- Constante ---------- */
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+// Fără heartbeat de mai mult de atât = considerăm automatul fără semnal
+const STALE_HEARTBEAT_MS = 15 * 60 * 1000;
+// Praguri orientative pentru culoarea temperaturii (doar vizual), ajustează după normele tale
+const TEMP_WARN_C = 4;
+const TEMP_BAD_C = 6;
+
+// Statusuri pe care un utilizator le poate seta manual (ALERT/OFFLINE le setează doar sistemul)
+const MANUAL_STATUSES = ['ONLINE', 'MAINTENANCE', 'OUT_OF_STOCK'] as const;
+type ManualStatus = (typeof MANUAL_STATUSES)[number];
+
+const ROLE_LABEL: Record<string, string> = {
+  SUPER_ADMIN: 'Super Admin',
+  ORG_OWNER: 'Proprietar',
+  ORG_OPERATOR: 'Operator',
+};
+
+const PAYMENT_LABEL: Record<string, string> = {
+  CASH: 'Numerar',
+  CARD_POS: 'Card',
+  VOUCHER: 'Voucher',
+};
+
+const ron = new Intl.NumberFormat('ro-RO', { style: 'currency', currency: 'RON' });
+const fmtDateTime = (d: Date) =>
+  d.toLocaleString('ro-RO', {
+    timeZone: 'Europe/Bucharest',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+/* ---------- Acces (refolosit și în acțiunile de server) ---------- */
+
+type AppUser = { role: string; organizationId: string | null };
+
+function canAccess(user: AppUser, device: { organizationId: string | null }) {
+  if (user.role === 'SUPER_ADMIN') return true;
+  // Atenție: utilizatorul trebuie să aibă fermă. Altfel null === null ar da acces la automate nealocate.
+  return user.organizationId !== null && device.organizationId === user.organizationId;
+}
+
+/**
+ * Acțiunile de server sunt endpoint-uri publice, deci re-verificăm sesiunea și drepturile în fiecare.
+ * need = 'operate' (operator+) sau 'manage' (proprietar/admin).
+ */
+async function requireAccess(deviceId: string, need: 'operate' | 'manage') {
+  const { data: session } = await auth.getSession();
+  if (!session?.user) redirect('/login');
+
+  const user = await db.user.findUnique({ where: { email: session.user.email } });
+  if (!user) redirect('/login');
+
+  const device = await db.device.findUnique({
+    where: { id: deviceId },
+    select: { id: true, organizationId: true, status: true },
+  });
+  if (!device || !canAccess(user, device)) notFound();
+
+  const isAdmin = user.role === 'SUPER_ADMIN';
+  const isOwner = isAdmin || user.role === 'ORG_OWNER';
+  if (need === 'manage' && !isOwner) throw new Error('Acces interzis');
+
+  return { user, device, isAdmin, isOwner };
+}
+
+function refresh(id: string) {
+  revalidatePath(`/cont/automate/${id}`);
+  revalidatePath(`/admin/automate/${id}`);
+}
+
+/** Număr în interval; undefined = valoare invalidă (câmpul nu se modifică). null = câmp golit. */
+function parseCoord(raw: FormDataEntryValue | null, limit: number): number | null | undefined {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (s === '') return null;
+  const n = Number(s);
+  return Number.isFinite(n) && Math.abs(n) <= limit ? n : undefined;
+}
+
+/* ---------- Componente locale de prezentare ---------- */
+
+function Kpi({
+  label,
+  value,
+  hint,
+  tone = 'default',
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  tone?: 'default' | 'good' | 'warn' | 'bad';
+}) {
+  const toneCls = {
+    default: 'text-slate-900',
+    good: 'text-emerald-600',
+    warn: 'text-amber-600',
+    bad: 'text-red-600',
+  }[tone];
+  return (
+    <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4">
+      <p className="truncate text-xs font-medium text-slate-500">{label}</p>
+      <p className={`mt-1.5 truncate text-2xl font-semibold tracking-tight ${toneCls}`}>{value}</p>
+      {hint && <p className="mt-1 truncate text-xs text-slate-500">{hint}</p>}
+    </div>
+  );
+}
+
+function Dl({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="divide-y divide-slate-100">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex items-baseline justify-between gap-4 px-5 py-2.5 text-sm">
+          <dt className="shrink-0 text-slate-500">{k}</dt>
+          <dd className="min-w-0 truncate text-right font-medium text-slate-900">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <label className="mb-1 block text-xs font-medium text-slate-700">{label}</label>
+      {children}
+    </div>
+  );
+}
+
+function Sparkline({ points, label }: { points: number[]; label: string }) {
+  if (points.length < 2) {
+    return <p className="text-sm text-slate-400">Date insuficiente pentru grafic.</p>;
+  }
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = max - min || 1;
+  const w = 300;
+  const h = 64;
+  const d = points
+    .map((v, i) => {
+      const x = (i / (points.length - 1)) * w;
+      const y = h - 4 - ((v - min) / span) * (h - 8);
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={label} className="h-16 w-full text-blue-600">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/* ---------- Pagina ---------- */
 
 export default async function AutomatDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,59 +190,113 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
   const isOwner = isAdmin || dbUser.role === 'ORG_OWNER';
   const backHref = isAdmin ? '/admin' : '/cont';
 
-  const [device, organizations] = await Promise.all([
-    db.device.findUnique({
-      where: { id },
-      include: { organization: true, alerts: { orderBy: { createdAt: 'desc' }, take: 15 } },
-    }),
+  // 1) Mai întâi automatul + verificarea accesului, apoi restul datelor
+  const device = await db.device.findUnique({
+    where: { id },
+    include: {
+      organization: true,
+      alerts: { orderBy: { createdAt: 'desc' }, take: 15 },
+      _count: { select: { alerts: { where: { isResolved: false } } } },
+    },
+  });
+  if (!device || !canAccess(dbUser, device)) notFound();
+
+  const now = Date.now();
+  const since24h = new Date(now - DAY);
+  const since30d = new Date(now - 30 * DAY);
+
+  const [organizations, telemetry, sold24h, sold30d, recentSales] = await Promise.all([
     isAdmin ? db.organization.findMany({ orderBy: { name: 'asc' } }) : Promise.resolve([]),
+    db.telemetryLog.findMany({
+      where: { deviceId: id, recordedAt: { gte: since24h } },
+      orderBy: { recordedAt: 'asc' },
+      select: { tempC: true },
+      take: 600,
+    }),
+    db.saleLog.aggregate({
+      where: { deviceId: id, soldAt: { gte: since24h } },
+      _sum: { litersDispensed: true, amountPaid: true },
+      _count: true,
+    }),
+    isOwner
+      ? db.saleLog.aggregate({
+          where: { deviceId: id, soldAt: { gte: since30d } },
+          _sum: { litersDispensed: true, amountPaid: true },
+          _count: true,
+        })
+      : Promise.resolve(null),
+    isOwner
+      ? db.saleLog.findMany({ where: { deviceId: id }, orderBy: { soldAt: 'desc' }, take: 8 })
+      : Promise.resolve([]),
   ]);
 
-  if (!device || (!isAdmin && device.organizationId !== dbUser.organizationId)) notFound();
+  /* ---------- Acțiuni de server ---------- */
 
-  // 1. Acțiune rapidă: Schimbare Status (Online / Mentenanță / Stoc Epuizat)
+  // Operator+: schimbare status
   async function setDeviceStatus(formData: FormData) {
     'use server';
-    const status = formData.get('status') as DeviceStatus;
-    if (!status) return;
+    await requireAccess(id, 'operate');
+    const status = formData.get('status') as ManualStatus;
+    if (!MANUAL_STATUSES.includes(status)) return;
     await db.device.update({ where: { id }, data: { status } });
-    revalidatePath(`/cont/automate/${id}`);
+    refresh(id);
   }
 
-  // 2. Acțiune rapidă: Marcare Igienizare DSV acum
+  // Operator+: igienizare DSV. Scoate din mentenanță doar dacă era în mentenanță.
   async function markCleanedNow() {
     'use server';
+    const { device: current } = await requireAccess(id, 'operate');
     await db.device.update({
       where: { id },
-      data: { lastCleaningAt: new Date(), status: 'ONLINE' },
+      data: {
+        lastCleaningAt: new Date(),
+        ...(current.status === 'MAINTENANCE' ? { status: 'ONLINE' as const } : {}),
+      },
     });
-    revalidatePath(`/cont/automate/${id}`);
+    refresh(id);
   }
 
-  // 3. Acțiune: Configurare Tehnică, Coordonate GPS & Alocare Fermă
+  // Proprietar/Admin: capacitate, GPS, (admin) alocare fermă
   async function updateTechnicalConfig(formData: FormData) {
     'use server';
-    const tankCapacityL = Number(formData.get('tankCapacityL')) || 200;
-    const latRaw = formData.get('latitude') as string;
-    const lngRaw = formData.get('longitude') as string;
-    const orgId = formData.get('organizationId') as string;
+    const { isAdmin: admin } = await requireAccess(id, 'manage');
+
+    const cap = Number(formData.get('tankCapacityL'));
+    const tankCapacityL = Number.isFinite(cap) && cap > 0 && cap <= 10000 ? cap : undefined;
+    const latitude = parseCoord(formData.get('latitude'), 90);
+    const longitude = parseCoord(formData.get('longitude'), 180);
+    const orgId = formData.get('organizationId');
 
     await db.device.update({
       where: { id },
       data: {
         tankCapacityL,
-        latitude: latRaw ? Number(latRaw) : null,
-        longitude: lngRaw ? Number(lngRaw) : null,
-        ...(isAdmin ? { organizationId: orgId || null } : {}),
+        latitude,
+        longitude,
+        ...(admin ? { organizationId: typeof orgId === 'string' && orgId ? orgId : null } : {}),
       },
     });
-    revalidatePath(`/cont/automate/${id}`);
+    refresh(id);
   }
 
-  const now = Date.now();
-  const pct = device.currentLevelL != null && device.tankCapacityL > 0 ? Math.round((device.currentLevelL / device.tankCapacityL) * 100) : null;
+  /* ---------- Date derivate pentru afișare ---------- */
+
+  const pct =
+    device.currentLevelL != null && device.tankCapacityL > 0
+      ? Math.round((device.currentLevelL / device.tankCapacityL) * 100)
+      : null;
   const lastHb = device.lastHeartbeatAt ? device.lastHeartbeatAt.toISOString() : null;
   const lastClean = device.lastCleaningAt ? device.lastCleaningAt.toISOString() : null;
+  const noSignal = !device.lastHeartbeatAt || now - device.lastHeartbeatAt.getTime() > STALE_HEARTBEAT_MS;
+
+  const temp = device.currentTempC;
+  const tempTone = temp == null ? 'default' : temp > TEMP_BAD_C ? 'bad' : temp > TEMP_WARN_C ? 'warn' : 'good';
+
+  // Maxim ~120 de puncte pentru grafic
+  const step = Math.max(1, Math.ceil(telemetry.length / 120));
+  const tempPoints = telemetry.filter((_, i) => i % step === 0).map((t) => Math.round(t.tempC * 10) / 10);
+  const tempMin = tempPoints.length ? Math.min(...tempPoints) : null;
+  const tempMax = tempPoints.length ? Math.max(...tempPoints) : null;
 
   const alerts: AlertView[] = device.alerts.map((a) => ({
     id: a.id,
@@ -87,123 +309,310 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
     createdAt: a.createdAt.toISOString(),
     resolvedAt: a.resolvedAt ? a.resolvedAt.toISOString() : null,
   }));
+  const openAlerts = device._count.alerts;
+  const hasCritical = alerts.some((a) => !a.isResolved && a.severity === 'CRITICAL');
+
+  const liters24h = sold24h._sum.litersDispensed ?? 0;
+  const revenue24h = Number(sold24h._sum.amountPaid ?? 0);
+
+  const location = [device.city, device.address].filter(Boolean).join(', ') || '—';
+
+  const detailRows: [string, ReactNode][] = [
+    ['Număr de serie', <span key="sn" className="font-mono text-[13px]">{device.serialNumber}</span>],
+    ['Firmware', device.firmwareVersion],
+    ['Fermă', device.organization?.name ?? 'Nealocat'],
+    ['Locație', location],
+    ['Capacitate tanc', `${fmtNum(device.tankCapacityL)} L`],
+    ['Preț pe litru', device.milkPricePerLiter ? `${fmtNum(Number(device.milkPricePerLiter))} RON` : '—'],
+    ['Vizibil pe hartă', device.isPublicOnMap ? 'Da' : 'Nu'],
+    ...(isAdmin
+      ? ([
+          ['Terminal Viva', device.vivaTerminalId ?? '—'],
+          ['Înregistrat la', device.createdAt.toLocaleDateString('ro-RO', { timeZone: 'Europe/Bucharest' })],
+          ['ID intern', <span key="id" className="font-mono text-xs">{device.id.slice(0, 8)}</span>],
+        ] as [string, ReactNode][])
+      : []),
+  ];
+
+  const statusBtn = (value: ManualStatus, label: string) => (
+    <button
+      name="status"
+      value={value}
+      type="submit"
+      aria-pressed={device.status === value}
+      className={`${device.status === value ? btn.primary : btn.secondary} w-full justify-center`}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <main className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
-        <div className="flex justify-end"><AutoRefresh seconds={15} /></div>
+      <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
+        <div className="flex justify-end">
+          <AutoRefresh seconds={15} />
+        </div>
 
         <PageHeader
-          back={{ href: backHref, label: isAdmin ? 'Înapoi la Super Admin' : 'Înapoi la fermă' }}
+          back={{ href: backHref, label: isAdmin ? 'Înapoi la administrare' : 'Înapoi la fermă' }}
           title={device.publicName}
           subtitle={`${device.serialNumber} · Firmware ${device.firmwareVersion} · ${device.organization?.name ?? 'Nealocat'}`}
-          actions={<StatusPill status={device.status} />}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600">
+                {ROLE_LABEL[dbUser.role] ?? dbUser.role}
+              </span>
+              <StatusPill status={device.status} />
+            </div>
+          }
         />
 
-        {/* Telemetrie Live */}
-        <Card>
-          <CardHeader title="Telemetrie Live" hint={`Ultimul semnal: ${timeAgo(lastHb, now)}`} />
-          <div className="p-5 flex flex-wrap items-center gap-6">
-            <TankGauge level={device.currentLevelL} capacity={device.tankCapacityL} className="h-24 w-16 shrink-0" />
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 flex-1">
-              <div><p className="text-xs text-slate-500 uppercase">Temperatură</p><p className="text-2xl font-bold mt-1">{device.currentTempC != null ? `${fmtNum(device.currentTempC)} °C` : '—'}</p></div>
-              <div><p className="text-xs text-slate-500 uppercase">Nivel Lapte</p><p className="text-2xl font-bold mt-1">{pct != null ? `${pct}% (${Math.round(device.currentLevelL!)} / ${device.tankCapacityL} L)` : '—'}</p></div>
-              <div><p className="text-xs text-slate-500 uppercase">Ușă</p><p className="text-lg font-semibold mt-1">{device.doorOpen ? 'Deschisă' : 'Închisă'}</p></div>
-              <div><p className="text-xs text-slate-500 uppercase">Igienizare DSV</p><p className="text-sm font-semibold mt-1.5">{lastClean ? timeAgo(lastClean, now) : 'Neînregistrată'}</p></div>
-            </div>
-          </div>
-        </Card>
+        {openAlerts > 0 && (
+          <a
+            href="#alerte"
+            className={
+              'flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm font-medium ' +
+              (hasCritical
+                ? 'border-red-200 bg-red-50 text-red-800'
+                : 'border-amber-200 bg-amber-50 text-amber-800')
+            }
+          >
+            <span>
+              {openAlerts} {openAlerts === 1 ? 'alertă nerezolvată' : 'alerte nerezolvate'} pe acest automat
+            </span>
+            <span className="shrink-0 underline underline-offset-2">Vezi alertele</span>
+          </a>
+        )}
 
-        {/* Operațiuni & Service (Disponibil și pentru Operator) */}
-        <Card>
-          <CardHeader title="Operațiuni, Service & Igienizare" hint="Modificările se sincronizează cu automatul la următorul semnal" />
-          <div className="p-5 flex flex-wrap items-center justify-between gap-4">
-            <form action={setDeviceStatus} className="flex flex-wrap gap-2">
-              <button name="status" value="ONLINE" type="submit" className={device.status === 'ONLINE' ? btn.primary : btn.secondary}>
-                Online (Activ)
-              </button>
-              <button name="status" value="MAINTENANCE" type="submit" className={device.status === 'MAINTENANCE' ? btn.primary : btn.secondary}>
-                Mentenanță / Service
-              </button>
-              <button name="status" value="OUT_OF_STOCK" type="submit" className={device.status === 'OUT_OF_STOCK' ? btn.primary : btn.secondary}>
-                Stoc Epuizat
-              </button>
-            </form>
+        {/* Indicatori principali */}
+        <section aria-label="Indicatori principali" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Kpi label="Temperatură" value={temp != null ? `${fmtNum(temp)} °C` : '—'} tone={tempTone} hint="în tanc" />
+          <Kpi
+            label="Nivel lapte"
+            value={pct != null ? `${pct}%` : '—'}
+            hint={device.currentLevelL != null ? `${Math.round(device.currentLevelL)} / ${fmtNum(device.tankCapacityL)} L` : undefined}
+            tone={pct != null && pct < 15 ? 'warn' : 'default'}
+          />
+          <Kpi
+            label="Conexiune"
+            value={noSignal ? 'Fără semnal' : 'Conectat'}
+            tone={noSignal ? 'bad' : 'good'}
+            hint={`Ultimul semnal: ${timeAgo(lastHb, now)}`}
+          />
+          <Kpi
+            label="Vândut în 24h"
+            value={`${fmtNum(liters24h)} L`}
+            hint={isOwner ? `${ron.format(revenue24h)} · ${sold24h._count} vânzări` : `${sold24h._count} vânzări`}
+          />
+        </section>
 
-            <form action={markCleanedNow}>
-              <button type="submit" className={btn.secondary}>
-                Marchează igienizat acum
-              </button>
-            </form>
-          </div>
-        </Card>
-
-        {/* Setări Comerciale & Tehnice (Doar Proprietar / Admin) */}
-        {isOwner && (
-          <div className="grid lg:grid-cols-2 gap-6">
+        <div className="grid gap-6 lg:grid-cols-3">
+          {/* ===== Coloana principală ===== */}
+          <div className="min-w-0 space-y-6 lg:col-span-2">
             <Card>
-              <CardHeader title="Preț & Afișare Publică" />
-              <div className="p-5">
-                <DeviceSettingsForm
-                  deviceId={device.id}
-                  defaults={{
-                    publicName: device.publicName,
-                    city: device.city ?? null,
-                    address: device.address ?? null,
-                    milkPricePerLiter: device.milkPricePerLiter ? Number(device.milkPricePerLiter) : null,
-                    isPublicOnMap: Boolean(device.isPublicOnMap),
-                  }}
-                />
+              <CardHeader title="Telemetrie live" hint={`Ultimul semnal: ${timeAgo(lastHb, now)}`} />
+              <div className="space-y-5 p-5">
+                <div className="flex items-center gap-5">
+                  <TankGauge level={device.currentLevelL} capacity={device.tankCapacityL} className="h-24 w-16 shrink-0" />
+                  <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-4">
+                    <div>
+                      <dt className="text-xs text-slate-500">Ușă</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-900">{device.doorOpen ? 'Deschisă' : 'Închisă'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">Igienizare DSV</dt>
+                      <dd className="mt-1 text-sm font-semibold text-slate-900">
+                        {lastClean ? timeAgo(lastClean, now) : 'Neînregistrată'}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="border-t border-slate-100 pt-4">
+                  <div className="mb-2 flex items-baseline justify-between gap-3">
+                    <p className="text-xs font-medium text-slate-700">Temperatură, ultimele 24 de ore</p>
+                    {tempMin != null && tempMax != null && (
+                      <p className="text-xs text-slate-500">
+                        min {fmtNum(tempMin)} °C · max {fmtNum(tempMax)} °C
+                      </p>
+                    )}
+                  </div>
+                  <Sparkline points={tempPoints} label="Evoluția temperaturii în ultimele 24 de ore" />
+                </div>
               </div>
             </Card>
 
-            <div className="space-y-6">
-              <Card>
-                <CardHeader title="Parametri Tehnici & Hartă GPS" />
-                <form action={updateTechnicalConfig} className="p-5 space-y-4">
-                  {isAdmin && (
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Fermă Alocată</label>
-                      <select name="organizationId" defaultValue={device.organizationId ?? ''} className={inputCls}>
-                        <option value="">— Nealocat —</option>
-                        {organizations.map((o) => (
-                          <option key={o.id} value={o.id}>{o.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Capacitate Tanc (Litri)</label>
-                    <input name="tankCapacityL" type="number" step="10" defaultValue={device.tankCapacityL} className={inputCls} />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Latitudine GPS</label>
-                      <input name="latitude" type="number" step="any" defaultValue={device.latitude ?? ''} placeholder="44.925" className={inputCls} />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Longitudine GPS</label>
-                      <input name="longitude" type="number" step="any" defaultValue={device.longitude ?? ''} placeholder="25.456" className={inputCls} />
-                    </div>
-                  </div>
-                  <button type="submit" className={btn.primary}>Salvează parametri</button>
+            <Card>
+              <CardHeader title="Operațiuni și igienizare" hint="Modificările ajung la automat la următorul semnal" />
+              <div className="space-y-4 p-5">
+                <form action={setDeviceStatus} className="grid gap-2 sm:grid-cols-3">
+                  {statusBtn('ONLINE', 'Online (activ)')}
+                  {statusBtn('MAINTENANCE', 'Mentenanță / service')}
+                  {statusBtn('OUT_OF_STOCK', 'Stoc epuizat')}
                 </form>
-              </Card>
+                <form action={markCleanedNow} className="border-t border-slate-100 pt-4">
+                  <button type="submit" className={`${btn.secondary} w-full justify-center sm:w-auto`}>
+                    Marchează igienizat acum
+                  </button>
+                </form>
+              </div>
+            </Card>
 
+            {isOwner && sold30d && (
               <Card>
-                <CardHeader title="Securitate & Cheie API" />
-                <div className="p-5">
-                  <RotateKeyPanel deviceId={device.id} />
+                <CardHeader title="Vânzări" hint="Ultimele 30 de zile" />
+                <div className="grid grid-cols-3 divide-x divide-slate-100 border-b border-slate-100">
+                  <div className="p-4 sm:px-5">
+                    <p className="text-xs text-slate-500">Încasări</p>
+                    <p className="mt-1 text-lg font-semibold text-slate-900 sm:text-xl">
+                      {ron.format(Number(sold30d._sum.amountPaid ?? 0))}
+                    </p>
+                  </div>
+                  <div className="p-4 sm:px-5">
+                    <p className="text-xs text-slate-500">Litri</p>
+                    <p className="mt-1 text-lg font-semibold text-slate-900 sm:text-xl">
+                      {fmtNum(sold30d._sum.litersDispensed ?? 0)} L
+                    </p>
+                  </div>
+                  <div className="p-4 sm:px-5">
+                    <p className="text-xs text-slate-500">Tranzacții</p>
+                    <p className="mt-1 text-lg font-semibold text-slate-900 sm:text-xl">{sold30d._count}</p>
+                  </div>
                 </div>
+
+                {recentSales.length === 0 ? (
+                  <p className="p-5 text-sm text-slate-500">Nicio vânzare înregistrată încă.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[420px] text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-100 text-left text-xs font-medium text-slate-500">
+                          <th className="px-5 py-2.5 font-medium">Data</th>
+                          <th className="px-3 py-2.5 text-right font-medium">Litri</th>
+                          <th className="px-3 py-2.5 font-medium">Plată</th>
+                          <th className="px-5 py-2.5 text-right font-medium">Sumă</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {recentSales.map((s) => (
+                          <tr key={String(s.id)}>
+                            <td className="whitespace-nowrap px-5 py-2.5 text-slate-600">{fmtDateTime(s.soldAt)}</td>
+                            <td className="px-3 py-2.5 text-right text-slate-900">{fmtNum(s.litersDispensed)}</td>
+                            <td className="px-3 py-2.5 text-slate-600">{PAYMENT_LABEL[s.paymentMethod] ?? s.paymentMethod}</td>
+                            <td className="whitespace-nowrap px-5 py-2.5 text-right font-medium text-slate-900">
+                              {ron.format(Number(s.amountPaid))}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+            )}
+
+            <div id="alerte" className="scroll-mt-20">
+              <Card>
+                <CardHeader title={`Istoric alerte (${alerts.length})`} />
+                <AlertList alerts={alerts} now={now} />
               </Card>
             </div>
           </div>
-        )}
 
-        <Card>
-          <CardHeader title={`Istoric alerte (${alerts.length})`} />
-          <AlertList alerts={alerts} now={now} />
-        </Card>
+          {/* ===== Coloana laterală ===== */}
+          <div className="min-w-0 space-y-6">
+            <Card>
+              <CardHeader title="Detalii automat" />
+              <Dl rows={detailRows} />
+            </Card>
+
+            {isOwner && (
+              <>
+                <Card>
+                  <CardHeader title="Preț și afișare publică" />
+                  <div className="p-5">
+                    <DeviceSettingsForm
+                      deviceId={device.id}
+                      defaults={{
+                        publicName: device.publicName,
+                        city: device.city ?? null,
+                        address: device.address ?? null,
+                        milkPricePerLiter: device.milkPricePerLiter ? Number(device.milkPricePerLiter) : null,
+                        isPublicOnMap: Boolean(device.isPublicOnMap),
+                      }}
+                    />
+                  </div>
+                </Card>
+
+                <Card>
+                  <CardHeader title="Parametri tehnici și GPS" />
+                  <form action={updateTechnicalConfig} className="space-y-4 p-5">
+                    {isAdmin && (
+                      <Field label="Fermă alocată">
+                        <select name="organizationId" defaultValue={device.organizationId ?? ''} className={inputCls}>
+                          <option value="">— Nealocat —</option>
+                          {organizations.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.name}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    )}
+                    <Field label="Capacitate tanc (litri)">
+                      <input
+                        name="tankCapacityL"
+                        type="number"
+                        step="10"
+                        min="10"
+                        max="10000"
+                        required
+                        defaultValue={device.tankCapacityL}
+                        className={inputCls}
+                      />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Latitudine">
+                        <input
+                          name="latitude"
+                          type="number"
+                          step="any"
+                          min="-90"
+                          max="90"
+                          defaultValue={device.latitude ?? ''}
+                          placeholder="44.925"
+                          className={inputCls}
+                        />
+                      </Field>
+                      <Field label="Longitudine">
+                        <input
+                          name="longitude"
+                          type="number"
+                          step="any"
+                          min="-180"
+                          max="180"
+                          defaultValue={device.longitude ?? ''}
+                          placeholder="25.456"
+                          className={inputCls}
+                        />
+                      </Field>
+                    </div>
+                    <button type="submit" className={`${btn.primary} w-full justify-center sm:w-auto`}>
+                      Salvează parametrii
+                    </button>
+                  </form>
+                </Card>
+
+                <Card>
+                  <CardHeader title="Securitate și cheie API" />
+                  <div className="p-5">
+                    <RotateKeyPanel deviceId={device.id} />
+                  </div>
+                </Card>
+              </>
+            )}
+          </div>
+        </div>
       </main>
     </div>
   );
