@@ -240,6 +240,8 @@ model Device {
 
   // Stare Live (actualizată de ruta de ingest)
   status           DeviceStatus @default(OFFLINE)
+  masterEnabled   Boolean   @default(true)  // false = oprit de Super Admin
+  masterChangedAt DateTime?
   currentTempC     Float?       // Temperatura curentă în tanc
   currentLevelL    Float?       // Litri rămași
   tankCapacityL    Float        @default(200)

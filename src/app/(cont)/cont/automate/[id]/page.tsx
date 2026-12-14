@@ -397,11 +397,62 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
             <p className="font-semibold">Automat oprit de administrator</p>
             <p className="mt-0.5">
               {isAdmin
-                ? 'Îl poți porni din secțiunea Control master.'
+                ? 'Îl poți porni din bara Control master de mai jos.'
                 : 'Statusul nu poate fi schimbat până când administratorul îl pornește din nou.'}
               {device.masterChangedAt ? ` Oprit la ${fmtDateTime(device.masterChangedAt)}.` : ''}
             </p>
           </div>
+        )}
+
+        {isAdmin && (
+          <section
+            aria-label="Control master"
+            className={
+              'rounded-2xl border bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-4 ' +
+              (device.masterEnabled ? 'border-slate-200' : 'border-red-200')
+            }
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900">Control master</p>
+              <p className="mt-0.5 text-sm text-slate-500">
+                {device.masterEnabled
+                  ? 'Automatul funcționează normal. Oprirea îl blochează pentru toți, inclusiv pentru client.'
+                  : `Automatul este oprit${device.masterChangedAt ? ` din ${fmtDateTime(device.masterChangedAt)}` : ''}.`}
+              </p>
+            </div>
+
+            <div className="mt-3 sm:mt-0 sm:shrink-0">
+              {device.masterEnabled ? (
+                <details className="relative">
+                  <summary className="inline-flex w-full cursor-pointer list-none items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 sm:w-auto [&::-webkit-details-marker]:hidden">
+                    Oprește automatul
+                  </summary>
+                  <form
+                    action={setMasterEnabled}
+                    className="mt-3 space-y-3 rounded-xl border border-red-200 bg-white p-4 sm:absolute sm:right-0 sm:z-10 sm:w-80 sm:shadow-lg"
+                  >
+                    <p className="text-sm text-slate-700">
+                      Automatul primește comanda de oprire la următorul semnal. Clientul nu îl poate porni din nou, doar tu.
+                    </p>
+                    <input type="hidden" name="enabled" value="false" />
+                    <button
+                      type="submit"
+                      className="w-full rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+                    >
+                      Confirmă oprirea
+                    </button>
+                  </form>
+                </details>
+              ) : (
+                <form action={setMasterEnabled}>
+                  <input type="hidden" name="enabled" value="true" />
+                  <button type="submit" className={`${btn.primary} w-full justify-center sm:w-auto`}>
+                    Pornește automatul
+                  </button>
+                </form>
+              )}
+            </div>
+          </section>
         )}
 
         {openAlerts > 0 && (
@@ -494,44 +545,6 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
                 </form>
               </div>
             </Card>
-
-            {isAdmin && (
-              <Card>
-                <CardHeader title="Control master" hint="Vizibil doar pentru Super Admin" />
-                <div className="p-5">
-                  {device.masterEnabled ? (
-                    <details>
-                      <summary className="inline-flex w-full cursor-pointer list-none items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 sm:w-auto [&::-webkit-details-marker]:hidden">
-                        Oprește automatul
-                      </summary>
-                      <form action={setMasterEnabled} className="mt-3 space-y-3 rounded-xl border border-red-200 bg-red-50/50 p-4">
-                        <p className="text-sm text-slate-700">
-                          Automatul primește comanda de oprire la următorul semnal. Clientul nu îl poate porni din nou, doar tu.
-                        </p>
-                        <input type="hidden" name="enabled" value="false" />
-                        <button
-                          type="submit"
-                          className="w-full rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 sm:w-auto"
-                        >
-                          Confirmă oprirea
-                        </button>
-                      </form>
-                    </details>
-                  ) : (
-                    <form action={setMasterEnabled} className="space-y-3">
-                      <p className="text-sm text-slate-600">
-                        Automatul este oprit
-                        {device.masterChangedAt ? ` din ${fmtDateTime(device.masterChangedAt)}` : ''}.
-                      </p>
-                      <input type="hidden" name="enabled" value="true" />
-                      <button type="submit" className={`${btn.primary} w-full justify-center sm:w-auto`}>
-                        Pornește automatul
-                      </button>
-                    </form>
-                  )}
-                </div>
-              </Card>
-            )}
 
             {isOwner && sold30d && (
               <Card>
