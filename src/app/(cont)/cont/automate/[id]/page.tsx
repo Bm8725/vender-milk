@@ -68,9 +68,9 @@ function canAccess(user: AppUser, device: { organizationId: string | null }) {
 
 /**
  * Acțiunile de server sunt endpoint-uri publice, deci re-verificăm sesiunea și drepturile în fiecare.
- * need = 'operate' (operator+) sau 'manage' (proprietar/admin).
+ * need = 'operate' (operator+), 'manage' (proprietar/admin) sau 'admin' (doar Super Admin).
  */
-async function requireAccess(deviceId: string, need: 'operate' | 'manage') {
+async function requireAccess(deviceId: string, need: 'operate' | 'manage' | 'admin') {
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect('/login');
 
@@ -79,13 +79,14 @@ async function requireAccess(deviceId: string, need: 'operate' | 'manage') {
 
   const device = await db.device.findUnique({
     where: { id: deviceId },
-    select: { id: true, organizationId: true, status: true },
+    select: { id: true, organizationId: true, status: true, masterEnabled: true },
   });
   if (!device || !canAccess(user, device)) notFound();
 
   const isAdmin = user.role === 'SUPER_ADMIN';
   const isOwner = isAdmin || user.role === 'ORG_OWNER';
   if (need === 'manage' && !isOwner) throw new Error('Acces interzis');
+  if (need === 'admin' && !isAdmin) throw new Error('Acces interzis');
 
   return { user, device, isAdmin, isOwner };
 }
@@ -188,6 +189,8 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
 
   const isAdmin = dbUser.role === 'SUPER_ADMIN';
   const isOwner = isAdmin || dbUser.role === 'ORG_OWNER';
+  // Cheia API a automatului: doar Super Admin (el configurează firmware-ul automatului)
+  const canRotateKey = isAdmin;
   const backHref = isAdmin ? '/admin' : '/cont';
 
   // 1) Mai întâi automatul + verificarea accesului, apoi restul datelor
@@ -235,7 +238,9 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
   // Operator+: schimbare status
   async function setDeviceStatus(formData: FormData) {
     'use server';
-    await requireAccess(id, 'operate');
+    const { device: current, isAdmin: admin } = await requireAccess(id, 'operate');
+    // Cât timp automatul e oprit de Super Admin, doar el poate schimba statusul
+    if (!current.masterEnabled && !admin) return;
     const status = formData.get('status') as ManualStatus;
     if (!MANUAL_STATUSES.includes(status)) return;
     await db.device.update({ where: { id }, data: { status } });
@@ -250,8 +255,20 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
       where: { id },
       data: {
         lastCleaningAt: new Date(),
-        ...(current.status === 'MAINTENANCE' ? { status: 'ONLINE' as const } : {}),
+        ...(current.status === 'MAINTENANCE' && current.masterEnabled ? { status: 'ONLINE' as const } : {}),
       },
+    });
+    refresh(id);
+  }
+
+  // Doar Super Admin: oprire / pornire generală (master) a automatului
+  async function setMasterEnabled(formData: FormData) {
+    'use server';
+    await requireAccess(id, 'admin');
+    const enabled = formData.get('enabled') === 'true';
+    await db.device.update({
+      where: { id },
+      data: { masterEnabled: enabled, masterChangedAt: new Date() },
     });
     refresh(id);
   }
@@ -334,13 +351,16 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
       : []),
   ];
 
+  const locked = !device.masterEnabled && !isAdmin;
+
   const statusBtn = (value: ManualStatus, label: string) => (
     <button
       name="status"
       value={value}
       type="submit"
       aria-pressed={device.status === value}
-      className={`${device.status === value ? btn.primary : btn.secondary} w-full justify-center`}
+      disabled={locked}
+      className={`${device.status === value ? btn.primary : btn.secondary} w-full justify-center disabled:cursor-not-allowed disabled:opacity-50`}
     >
       {label}
     </button>
@@ -362,10 +382,27 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
               <span className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600">
                 {ROLE_LABEL[dbUser.role] ?? dbUser.role}
               </span>
+              {!device.masterEnabled && (
+                <span className="rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">
+                  Oprit de administrator
+                </span>
+              )}
               <StatusPill status={device.status} />
             </div>
           }
         />
+
+        {!device.masterEnabled && (
+          <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <p className="font-semibold">Automat oprit de administrator</p>
+            <p className="mt-0.5">
+              {isAdmin
+                ? 'Îl poți porni din secțiunea Control master.'
+                : 'Statusul nu poate fi schimbat până când administratorul îl pornește din nou.'}
+              {device.masterChangedAt ? ` Oprit la ${fmtDateTime(device.masterChangedAt)}.` : ''}
+            </p>
+          </div>
+        )}
 
         {openAlerts > 0 && (
           <a
@@ -457,6 +494,44 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
                 </form>
               </div>
             </Card>
+
+            {isAdmin && (
+              <Card>
+                <CardHeader title="Control master" hint="Vizibil doar pentru Super Admin" />
+                <div className="p-5">
+                  {device.masterEnabled ? (
+                    <details>
+                      <summary className="inline-flex w-full cursor-pointer list-none items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 sm:w-auto [&::-webkit-details-marker]:hidden">
+                        Oprește automatul
+                      </summary>
+                      <form action={setMasterEnabled} className="mt-3 space-y-3 rounded-xl border border-red-200 bg-red-50/50 p-4">
+                        <p className="text-sm text-slate-700">
+                          Automatul primește comanda de oprire la următorul semnal. Clientul nu îl poate porni din nou, doar tu.
+                        </p>
+                        <input type="hidden" name="enabled" value="false" />
+                        <button
+                          type="submit"
+                          className="w-full rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 sm:w-auto"
+                        >
+                          Confirmă oprirea
+                        </button>
+                      </form>
+                    </details>
+                  ) : (
+                    <form action={setMasterEnabled} className="space-y-3">
+                      <p className="text-sm text-slate-600">
+                        Automatul este oprit
+                        {device.masterChangedAt ? ` din ${fmtDateTime(device.masterChangedAt)}` : ''}.
+                      </p>
+                      <input type="hidden" name="enabled" value="true" />
+                      <button type="submit" className={`${btn.primary} w-full justify-center sm:w-auto`}>
+                        Pornește automatul
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </Card>
+            )}
 
             {isOwner && sold30d && (
               <Card>
@@ -603,12 +678,15 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
                   </form>
                 </Card>
 
-                <Card>
-                  <CardHeader title="Securitate și cheie API" />
-                  <div className="p-5">
-                    <RotateKeyPanel deviceId={device.id} />
-                  </div>
-                </Card>
+                {/* Cheia API o generează/rotește doar Super Admin; clientul nu o vede */}
+                {canRotateKey && (
+                  <Card>
+                    <CardHeader title="Securitate și cheie API" />
+                    <div className="p-5">
+                      <RotateKeyPanel deviceId={device.id} />
+                    </div>
+                  </Card>
+                )}
               </>
             )}
           </div>
