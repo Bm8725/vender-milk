@@ -19,6 +19,25 @@ import { initials, pathActive, type NavUser } from './nav-shared';
 
 export type { NavUser } from './nav-shared';
 
+function RoLangMark() {
+  return (
+    <span
+      title="Limba română"
+      aria-label="Limba română"
+      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-900/10 bg-white px-2.5 shadow-sm"
+    >
+      <span className="h-3.5 w-5 overflow-hidden rounded-[3px] ring-1 ring-slate-900/15">
+        <svg viewBox="0 0 3 2" className="block h-full w-full" aria-hidden="true">
+          <rect width="1" height="2" fill="#002B7F" />
+          <rect x="1" width="1" height="2" fill="#FCD116" />
+          <rect x="2" width="1" height="2" fill="#CE1126" />
+        </svg>
+      </span>
+      <span className="text-[11px] font-semibold tracking-[0.14em] text-slate-600">RO</span>
+    </span>
+  );
+}
+
 const navCss = `
 @keyframes vmnav-shine { 0% { transform: translateX(-130%); } 60%, 100% { transform: translateX(230%); } }
 @keyframes vmnav-drop { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
@@ -204,7 +223,9 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
               })}
             </ul>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-2">
+              <RoLangMark />
+
               {user ? (
                 <div className="relative" ref={menuRef}>
                   <button
@@ -212,53 +233,73 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                     onClick={() => setMenuOpen((o) => !o)}
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
-                    className="flex items-center gap-2 rounded-xl border border-slate-900/15 bg-white/90 py-1.5 pl-1.5 pr-3 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                    title={user.email}
+                    className={`flex h-10 items-center gap-2 rounded-xl border bg-white py-1 pl-1 pr-2.5 shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+                      menuOpen
+                        ? 'border-slate-900/20 bg-slate-50'
+                        : 'border-slate-900/10 hover:border-slate-900/20 hover:bg-slate-50'
+                    }`}
                   >
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950 text-xs font-bold text-white">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950 text-[11px] font-semibold tracking-[0.04em] text-white">
                       {initials(user)}
                     </span>
-                    <span className="max-w-[9rem] truncate text-sm font-medium text-slate-900">
-                      {user.name || user.email}
+                    <span className="max-w-[9rem] truncate text-[13px] font-semibold tracking-[-0.01em] text-slate-950">
+                      {user.name || 'Cont'}
                     </span>
                     <NavIcon
                       name="chevron"
-                      className={`h-3.5 w-3.5 text-slate-500 transition ${menuOpen ? 'rotate-180' : ''}`}
+                      className={`h-3.5 w-3.5 text-slate-400 transition ${menuOpen ? 'rotate-180' : ''}`}
                     />
                   </button>
 
                   {menuOpen && (
                     <div
                       role="menu"
-                      className="vmnav-drop absolute right-0 mt-2 w-64 rounded-2xl border border-slate-900/10 bg-white p-2 shadow-2xl shadow-slate-900/15"
+                      className="vmnav-drop absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10"
                     >
-                      <div className="px-3 py-2.5">
-                        <p className="truncate text-sm font-semibold text-slate-950">{user.name || 'Contul meu'}</p>
-                        <p className="truncate text-xs text-slate-500">{user.email}</p>
+                      <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50 px-3.5 py-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-xs font-semibold tracking-[0.04em] text-white">
+                          {initials(user)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-950">{user.name || 'Contul meu'}</p>
+                          <p className="truncate text-xs text-slate-500">{user.email}</p>
+                        </div>
                       </div>
-                      <div className="my-1 border-t border-slate-900/10" />
-                      <Link
-                        href="/bun-venit"
-                        role="menuitem"
-                        className="block rounded-xl px-3 py-2.5 text-sm font-medium text-slate-900 transition hover:bg-slate-100"
-                      >
-                        Contul meu
-                      </Link>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleSignOut}
-                        disabled={signingOut}
-                        className="block w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-                      >
-                        {signingOut ? 'Se deconectează...' : 'Deconectare'}
-                      </button>
+
+                      <div className="p-1.5">
+                        <Link
+                          href="/bun-venit"
+                          role="menuitem"
+                          className="flex items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50"
+                        >
+                          <svg viewBox="0 0 16 16" className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                            <circle cx="8" cy="5.25" r="2.25" />
+                            <path d="M3.25 13.25v-.5A3.25 3.25 0 0 1 6.5 9.5h3a3.25 3.25 0 0 1 3.25 3.25v.5" strokeLinecap="round" />
+                          </svg>
+                          Contul meu
+                        </Link>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleSignOut}
+                          disabled={signingOut}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left text-sm font-medium text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                            <path d="M6.5 3.5H4.25A1.25 1.25 0 0 0 3 4.75v6.5A1.25 1.25 0 0 0 4.25 12.5H6.5" strokeLinecap="round" />
+                            <path d="M7 8h6.25M11 5.75 13.25 8 11 10.25" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                          {signingOut ? 'Se deconectează…' : 'Deconectare'}
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
               ) : (
                 <Link
                   href="/login"
-                  className="rounded-xl px-4 py-2 text-sm font-medium text-slate-900 transition hover:bg-slate-900/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                  className="inline-flex h-10 items-center rounded-xl border border-slate-900/10 bg-white px-3.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:border-slate-900/20 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                 >
                   Autentificare
                 </Link>
@@ -266,7 +307,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
 
               <Link
                 href={ctaLink.href}
-                className="vmnav-shine rounded-xl bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-slate-950/20 transition hover:-translate-y-0.5 hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2"
+                className="vmnav-shine inline-flex h-10 items-center rounded-xl bg-slate-950 px-5 text-sm font-semibold text-white shadow-sm shadow-slate-950/20 transition hover:-translate-y-0.5 hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2"
               >
                 {ctaLink.label}
               </Link>
@@ -279,7 +320,6 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
           </nav>
         </div>
       </header>
-
 
       {/* ================= TELEFON ================= */}
       <header
@@ -302,6 +342,10 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
           </Link>
 
           <div className="flex items-center gap-2">
+            <span className={mobileOpen ? 'pointer-events-none scale-90 opacity-0 transition duration-300' : 'transition duration-300'}>
+              <RoLangMark />
+            </span>
+
             <Link
               href={ctaLink.href}
               tabIndex={mobileOpen ? -1 : 0}
