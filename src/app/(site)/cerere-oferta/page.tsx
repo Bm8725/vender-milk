@@ -23,7 +23,10 @@ export default async function CerereOfertaPage({
   const dbUser = session?.user
     ? await db.user.findUnique({ where: { email: session.user.email }, include: { organization: true } })
     : null;
-  const products = await db.product.findMany({ where: { isActive: true }, orderBy: [{ category: 'asc' }, { name: 'asc' }] });
+const products = await db.product.findMany({ 
+  where: { isActive: true }, 
+  orderBy: [{ category: { name: 'asc' } }, { name: 'asc' }] 
+});
 
   async function submitRfq(formData: FormData) {
     'use server';
