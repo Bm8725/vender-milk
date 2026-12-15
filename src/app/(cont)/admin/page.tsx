@@ -606,6 +606,7 @@ export default async function ContPage({
     { href: '/admin', label: 'Prezentare', icon: 'dashboard', tab: 'prezentare' },
     { href: '/admin/automate', label: 'Automate', icon: 'machine' },
     { href: '/admin/alerte', label: 'Alerte', icon: 'bell', badge: alertCount || undefined },
+    { href: '/admin/shop', label: 'Admin Shop', icon: 'cart' },
   ];
 
   const businessNav: NavItem[] = [
