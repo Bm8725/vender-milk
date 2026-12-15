@@ -710,12 +710,15 @@ const adminNav: NavItem[] = [
       <aside className="invisible fixed inset-y-0 left-0 z-50 flex w-[85%] max-w-xs -translate-x-full flex-col border-r border-slate-200 bg-white pt-[env(safe-area-inset-top)] shadow-xl transition-[transform,visibility] duration-200 ease-out peer-checked:visible peer-checked:translate-x-0 motion-reduce:transition-none lg:visible lg:w-64 lg:max-w-none lg:translate-x-0 lg:pt-0 lg:shadow-none">
         <div className="border-b border-slate-100 p-5">
           <div className="flex items-start justify-between gap-2">
-            <Link href="/" className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-sm font-bold text-white">V</span>
-              <span className="truncate text-lg font-bold tracking-tight text-slate-900">
-                Vendormilk.<span className="text-red-600">online</span>
-              </span>
-            </Link>
+<Link href="/admin" className="flex min-w-0 items-center gap-2.5">
+  <span className="truncate text-lg font-bold tracking-tight text-slate-900">
+    vendormilk.<span className="text-red-600">online</span>
+  </span>
+  <span className="shrink-0 rounded-md bg-blue-950/10 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-blue-950">
+    Dashboard
+  </span>
+</Link>
+
             <label
               htmlFor="admin-nav"
               className="-mr-2 -mt-1 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 lg:hidden"
