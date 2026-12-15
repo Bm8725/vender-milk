@@ -463,15 +463,22 @@ async function renderFerme(q: string, platformStopped: boolean) {
 
 /* ---------- Secțiunea: Setări platformă ---------- */
 
-async function renderSetari(platformStopped: boolean, platformUpdatedAt: Date | null) {
-  const [devices, devicesStopped, orgs, orgsSuspended, users, pending] = await Promise.all([
+async function renderSetari(
+  adminUser: { id: string; email: string; fullName: string | null; role: UserRole; createdAt: Date },
+  platformStopped: boolean,
+  platformUpdatedAt: Date | null,
+) {
+  const [devices, devicesStopped, orgs, orgsSuspended, users, pending, platformConfig] = await Promise.all([
     db.device.count(),
     db.device.count({ where: { masterEnabled: false } }),
     db.organization.count(),
     db.organization.count({ where: { isSuspended: true } }),
     db.user.count(),
     db.user.count({ where: { approvalStatus: 'PENDING' } }),
+    db.platformSetting.findUnique({ where: { id: 'global' } }),
   ]);
+
+  const cfg = platformConfig as any;
 
   const stats: [string, number][] = [
     ['Automate', devices],
@@ -492,16 +499,123 @@ async function renderSetari(platformStopped: boolean, platformUpdatedAt: Date | 
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Setări platformă</h1>
-        <p className="mt-1 text-sm text-slate-500">Control general și starea platformei. Vizibil doar pentru Super Admin.</p>
+        <p className="mt-1 text-sm text-slate-500">
+          Profil administrator, parametri globali și control general. Vizibil doar pentru Super Admin.
+        </p>
       </div>
 
+      {/* ================= 1. PROFIL SUPER ADMIN ================= */}
+      <Card>
+        <CardHeader
+          title="Profil Super Admin"
+          hint={`Cont creat la ${fmtDate(adminUser.createdAt)}`}
+        />
+        <form action={updateAdminProfile} className="space-y-4 p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="fullName" className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Nume complet afișat
+              </label>
+              <input
+                id="fullName"
+                name="fullName"
+                type="text"
+                required
+                minLength={2}
+                defaultValue={adminUser.fullName ?? ''}
+                placeholder="Ex: Andrei Popescu"
+                className={`${inputCls} mt-1.5`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Adresă de email (Autentificare)
+              </label>
+              <input
+                type="email"
+                disabled
+                value={adminUser.email}
+                className={`${inputCls} mt-1.5 cursor-not-allowed bg-slate-100 text-slate-500`}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <span>Rol curent:</span>
+              <Chip className="border-blue-200 bg-blue-50 text-blue-900">
+                {ROLE_LABEL[adminUser.role] ?? adminUser.role}
+              </Chip>
+            </div>
+
+            <button type="submit" className={btn.primary}>
+              Salvează profilul
+            </button>
+          </div>
+        </form>
+      </Card>
+
+      {/* ================= 2. PARAMETRI GLOBALI TELEMETRIE & SUPORT ================= */}
+      <Card>
+        <CardHeader
+          title="Parametri operaționali & Alerte"
+          hint="Configurări globale aplicate tuturor fermelor"
+        />
+        <form action={updatePlatformConfig} className="space-y-4 p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="supportEmail" className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Email suport & notificări sistem
+              </label>
+              <input
+                id="supportEmail"
+                name="supportEmail"
+                type="email"
+                defaultValue={cfg?.supportEmail ?? adminUser.email}
+                placeholder="suport@vendormilk.online"
+                className={`${inputCls} mt-1.5`}
+              />
+              <p className="mt-1 text-xs text-slate-400">
+                Afișat operatorilor pentru asistență tehnică.
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="heartbeatTimeoutMin" className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Prag alertă offline automat (minute)
+              </label>
+              <input
+                id="heartbeatTimeoutMin"
+                name="heartbeatTimeoutMin"
+                type="number"
+                min={1}
+                max={120}
+                defaultValue={cfg?.heartbeatTimeoutMin ?? 5}
+                className={`${inputCls} mt-1.5`}
+              />
+              <p className="mt-1 text-xs text-slate-400">
+                Intervalul fără semnal SIM76xx/MQTT după care aparatul apare offline.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex justify-end border-t border-slate-100 pt-4">
+            <button type="submit" className={btn.primary}>
+              Salvează parametrii
+            </button>
+          </div>
+        </form>
+      </Card>
+
+      {/* ================= 3. OPRIRE GENERALĂ PLATFORMĂ ================= */}
       <section
         aria-label="Oprire generală"
         className={`rounded-2xl border bg-white p-5 ${platformStopped ? 'border-red-200' : 'border-slate-200'}`}
       >
         <div className="sm:flex sm:items-center sm:justify-between sm:gap-6">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-slate-900">Oprire generală</h2>
+            <h2 className="text-base font-semibold text-slate-900">Oprire generală (Kill-Switch)</h2>
             <p className="mt-1 text-sm text-slate-600">
               {platformStopped
                 ? `Toate automatele sunt oprite${platformUpdatedAt ? ` din ${fmtDateTime(platformUpdatedAt)}` : ''}.`
@@ -543,6 +657,7 @@ async function renderSetari(platformStopped: boolean, platformUpdatedAt: Date | 
         </div>
       </section>
 
+      {/* ================= 4. REZUMAT PLATFORMĂ ================= */}
       <section aria-label="Rezumat platformă" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {stats.map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4">
@@ -552,6 +667,7 @@ async function renderSetari(platformStopped: boolean, platformUpdatedAt: Date | 
         ))}
       </section>
 
+      {/* ================= 5. IERARHIE CONTROL ================= */}
       <Card>
         <CardHeader title="Cum funcționează oprirea" hint="Trei niveluri independente" />
         <ol className="divide-y divide-slate-100 text-sm">
@@ -687,13 +803,13 @@ const adminNav: NavItem[] = [
           </label>
 
       <Link href="/admin" className="flex min-w-0 flex-1 items-center gap-2.5">
-  <span className="truncate text-base font-bold tracking-tight text-slate-900">
-    Vendormilk.<span className="text-red-600">online</span>
-  </span>
-  <span className="shrink-0 rounded-md bg-blue-950/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-950">
-    Dashboard
-  </span>
-</Link>
+            <span className="truncate text-base font-bold tracking-tight text-slate-900">
+              endormilk.<span className="text-red-600">online</span>
+            </span>
+            <span className="shrink-0 rounded-md bg-blue-950/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-950">
+              Dashboard
+            </span>
+          </Link>
 
 
           <span className="hidden max-w-[10rem] truncate rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 sm:block">
