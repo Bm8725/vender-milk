@@ -710,18 +710,18 @@ const adminNav: NavItem[] = [
       <aside className="invisible fixed inset-y-0 left-0 z-50 flex w-[85%] max-w-xs -translate-x-full flex-col border-r border-slate-200 bg-white pt-[env(safe-area-inset-top)] shadow-xl transition-[transform,visibility] duration-200 ease-out peer-checked:visible peer-checked:translate-x-0 motion-reduce:transition-none lg:visible lg:w-64 lg:max-w-none lg:translate-x-0 lg:pt-0 lg:shadow-none">
         <div className="border-b border-slate-100 p-5">
           <div className="flex items-start justify-between gap-2">
-<Link href="/admin" className="flex min-w-0 items-center gap-2.5">
-  <span className="truncate text-lg font-bold tracking-tight text-slate-900">
-    vendormilk.<span className="text-red-600">online</span>
-  </span>
-  <span className="shrink-0 rounded-md bg-blue-950/10 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-blue-950">
-    Dashboard
-  </span>
-</Link>
+            <Link href="/admin" className="group min-w-0 flex-1 focus:outline-none">
+              <span className="block truncate text-lg font-bold leading-tight tracking-tight text-slate-900">
+                vendormilk.<span className="text-red-600">online</span>
+              </span>
+              <span className="mt-1 inline-flex items-center rounded-md bg-blue-950/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-950 transition-colors group-hover:bg-blue-950/15">
+                Dashboard
+              </span>
+            </Link>
 
             <label
               htmlFor="admin-nav"
-              className="-mr-2 -mt-1 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 lg:hidden"
+              className="-mr-2 -mt-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 lg:hidden"
             >
               <span className="sr-only">Închide meniul</span>
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -729,7 +729,10 @@ const adminNav: NavItem[] = [
               </svg>
             </label>
           </div>
-          <div className="mt-3 truncate rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">{orgName}</div>
+
+          <div className="mt-3.5 truncate rounded-xl bg-slate-100/80 px-3 py-2 text-xs font-semibold text-slate-700">
+            {orgName}
+          </div>
         </div>
 
         <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
@@ -745,7 +748,7 @@ const adminNav: NavItem[] = [
 
         <div className="space-y-3 border-t border-slate-100 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-white">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-800 to-slate-950 text-xs font-bold text-white shadow-sm">
               {initials}
             </span>
             <div className="min-w-0">
@@ -756,7 +759,7 @@ const adminNav: NavItem[] = [
           <div className="flex items-center gap-2">
             <Link
               href="/"
-              className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-medium text-slate-600 hover:bg-slate-50"
+              className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-medium text-slate-600 transition hover:bg-slate-50"
             >
               Site public
             </Link>
@@ -764,6 +767,7 @@ const adminNav: NavItem[] = [
           </div>
         </div>
       </aside>
+
 
       {/* Conținut */}
       <div className="min-w-0 pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pl-64 lg:pt-0">
