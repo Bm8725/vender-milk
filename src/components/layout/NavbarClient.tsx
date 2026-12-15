@@ -224,7 +224,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
             </ul>
 
             <div className="flex shrink-0 items-center gap-2">
-              <RoLangMark />
+      
 
               {user ? (
                 <div className="relative" ref={menuRef}>
