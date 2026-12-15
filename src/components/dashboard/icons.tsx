@@ -3,9 +3,10 @@
  * Iconițe pentru panouri (SVG inline, fără bibliotecă).
  */
 export type DIconName =
-  | 'dashboard' | 'machine' | 'bell' | 'chart' | 'users' | 'building' | 'file' | 'receipt'
+
+  | 'dashboard' | 'machine' | 'bell' | 'chart' | 'users' | 'building' | 'file' | 'receipt' 
   | 'settings' | 'shield' | 'pulse' | 'thermo' | 'drop' | 'clock' | 'check' | 'x' | 'menu'
-  | 'logout' | 'back' | 'plus' | 'refresh' | 'key' | 'copy' | 'alert' | 'pin' | 'box' | 'globe' | 'wifi';
+  | 'logout' | 'back' | 'plus' | 'refresh' | 'key' | 'copy' | 'alert' | 'pin' | 'box' | 'globe' | 'wifi' | 'cart' | 'vendormilk';
 
 const paths: Record<DIconName, React.ReactNode> = {
   dashboard: (<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>),
@@ -36,6 +37,21 @@ const paths: Record<DIconName, React.ReactNode> = {
   box: (<><path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z" /><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9" /></>),
   globe: (<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></>),
   wifi: (<><path d="M3 9a14 14 0 0 1 18 0M6 12.5a9.5 9.5 0 0 1 12 0M9 16a5 5 0 0 1 6 0" /><circle cx="12" cy="19" r="1" /></>),
+  cart: (<><circle cx="9" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" /><path d="M2.5 4h2.5l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.8a1.5 1.5 0 0 0 1.4-1.1L21 7.5H6" /></>),
+  vendormilk: (
+    <>
+      <defs>
+        <linearGradient id="vm-purple" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#c084fc" />
+          <stop offset="50%" stopColor="#9333ea" />
+          <stop offset="100%" stopColor="#4f46e5" />
+        </linearGradient>
+      </defs>
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="url(#vm-purple)" fillOpacity="0.16" stroke="url(#vm-purple)" strokeWidth="1.8" />
+      <path d="M7.5 7.5L12 17.5L16.5 7.5" stroke="url(#vm-purple)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="17.5" cy="6.5" r="1.3" fill="#d8b4fe" stroke="none" />
+    </>
+  ),
 };
 
 export function DIcon({ name, className = 'h-5 w-5' }: { name: DIconName; className?: string }) {

@@ -602,12 +602,13 @@ export default async function ContPage({
         ? await renderSetari(platformStopped, platformRow?.updatedAt ?? null)
         : await renderPrezentare(firstName, orgName, dbUser.role);
 
-  const adminNav: NavItem[] = [
-    { href: '/admin', label: 'Prezentare', icon: 'dashboard', tab: 'prezentare' },
-    { href: '/admin/automate', label: 'Automate', icon: 'machine' },
-    { href: '/admin/alerte', label: 'Alerte', icon: 'bell', badge: alertCount || undefined },
-    { href: '/admin/shop', label: 'Admin Shop', icon: 'cart' },
-  ];
+const adminNav: NavItem[] = [
+  { href: '/admin', label: 'Prezentare', icon: 'dashboard', tab: 'prezentare' },
+  { href: '/admin/automate', label: 'Automate', icon: 'machine' },
+  { href: '/admin/alerte', label: 'Alerte', icon: 'bell', badge: alertCount || undefined },
+  { href: '/admin/shop', label: 'VendorMilk Shop', icon: 'vendormilk' },
+];
+
 
   const businessNav: NavItem[] = [
     { href: '/admin/vanzari', label: 'Vânzări', icon: 'chart' },
