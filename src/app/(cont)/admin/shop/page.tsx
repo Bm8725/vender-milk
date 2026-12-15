@@ -1,10 +1,12 @@
 /***
- * src/app/(cont)/admin/produse/page.tsx
+ * src/app/(cont)/admin/shop/page.tsx
  *
  * O singură pagină, trei secțiuni (prin ?tab=):
- *   /admin/produse                  -> Produse
- *   /admin/produse?tab=categorii    -> Categorii (cu subcategorii)
- *   /admin/produse?tab=companii     -> Companii vânzătoare
+ *   /admin/shop                  -> Produse
+ *   /admin/shop?tab=categorii    -> Categorii (cu subcategorii)
+ *   /admin/shop?tab=companii     -> Companii vânzătoare
+ *
+ * ?nou=1 deschide formularul de adăugare din secțiunea curentă.
  */
 
 import Link from 'next/link';
@@ -17,7 +19,7 @@ import { PageHeader, btn, inputCls } from '@/components/dashboard/ui';
 
 /* ---------- Constante ---------- */
 
-const BASE = '/admin/produse';
+const BASE = '/admin/shop';
 const CURRENCIES = ['RON', 'EUR'];
 const MAX_IMAGES = 8;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -479,7 +481,7 @@ function NewPanel({
   children: React.ReactNode;
 }) {
   return (
-    <details open={open} className="group rounded-2xl border border-slate-200 bg-white">
+    <details id="nou" open={open} className="group scroll-mt-4 rounded-2xl border border-slate-200 bg-white">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
@@ -756,7 +758,7 @@ function CategoryRow({ c, level, tops, childCount }: { c: CatRow; level: 0 | 1; 
 
 /* ---------- Pagina ---------- */
 
-type SP = { tab?: string; q?: string; cat?: string; vendor?: string; status?: string; ok?: string; eroare?: string };
+type SP = { tab?: string; q?: string; cat?: string; vendor?: string; status?: string; ok?: string; eroare?: string; nou?: string };
 
 export default async function AdminProdusePage({ searchParams }: { searchParams: Promise<SP> }) {
   await requireSuperAdmin();
@@ -768,6 +770,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
   const status = sp.status === 'active' || sp.status === 'hidden' ? sp.status : '';
   const flashOk = sp.ok ? FLASH_OK[sp.ok] : null;
   const flashErr = sp.eroare ? FLASH_ERR[sp.eroare] : null;
+  const nou = sp.nou === '1';
 
   // Categoriile sunt puține: le luăm pe toate, pentru selecturi, filtre și arborele din tab
   const [categoryRows, vendors, totalProducts, activeProducts] = await Promise.all([
@@ -837,6 +840,9 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
     ['Companii vânzătoare', vendors.length],
   ];
 
+  const newLabel = tab === 'categorii' ? '+ Categorie nouă' : tab === 'companii' ? '+ Companie nouă' : '+ Produs nou';
+  const newHref = tab === 'produse' ? `${BASE}?nou=1#nou` : `${BASE}?tab=${tab}&nou=1#nou`;
+
   const tabLink = (key: 'produse' | 'categorii' | 'companii', label: string) => (
     <Link
       href={key === 'produse' ? BASE : `${BASE}?tab=${key}`}
@@ -859,6 +865,11 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
           back={{ href: '/admin', label: 'Înapoi la administrare' }}
           title="Catalog produse"
           subtitle="Produse de automatizare și echipamente, organizate pe categorii, branduri și companii vânzătoare"
+          actions={
+            <Link href={newHref} className={`${btn.primary} inline-flex items-center justify-center`}>
+              {newLabel}
+            </Link>
+          }
         />
 
         {flashOk && (
@@ -906,7 +917,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
                 </Link>
               </div>
             ) : (
-              <NewPanel title="Produs nou" hint="Adaugă un produs în catalog" open={totalProducts === 0}>
+              <NewPanel title="Produs nou" hint="Adaugă un produs în catalog" open={totalProducts === 0 || nou}>
                 <form action={createProduct} className="space-y-5">
                   <ProductFields vendors={vendors} cats={catOpts} />
                   <div className="flex justify-end">
@@ -1085,7 +1096,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
               </div>
             )}
 
-            <NewPanel title="Categorie nouă" hint="Categorie principală sau subcategorie" open={categoryRows.length === 0}>
+            <NewPanel title="Categorie nouă" hint="Categorie principală sau subcategorie" open={categoryRows.length === 0 || nou}>
               <form action={createCategory} className="space-y-5">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Nume categorie">
@@ -1132,7 +1143,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
         {/* ================= COMPANII ================= */}
         {tab === 'companii' && (
           <>
-            <NewPanel title="Companie nouă" hint="Adaugă o companie care vinde produse în catalog" open={vendors.length === 0}>
+            <NewPanel title="Companie nouă" hint="Adaugă o companie care vinde produse în catalog" open={vendors.length === 0 || nou}>
               <form action={createVendor} className="space-y-5">
                 <VendorFields />
                 <div className="flex justify-end">
