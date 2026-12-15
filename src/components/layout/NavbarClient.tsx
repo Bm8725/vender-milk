@@ -337,25 +337,25 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
             mobileOpen
               ? 'bg-transparent'
               : scrolled
-                ? 'border border-slate-900/10 bg-white/90 shadow-lg shadow-slate-900/10 backdrop-blur-xl'
-                : 'border border-slate-900/[0.06] bg-white/75 shadow-sm backdrop-blur-xl'
+                ? 'border border-slate-900/10 bg-white/90 shadow-md shadow-slate-900/5 backdrop-blur-xl'
+                : 'border border-slate-900/[0.06] bg-white/80 backdrop-blur-xl'
           }`}
         >
           <Link
             href="/"
             onClick={closeMobile}
-            className="shrink-0 rounded-lg transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-800"
+            className="shrink-0 rounded-lg transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
             aria-label="Vender-MLK, pagina principală"
           >
             <Logo />
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {user && !mobileOpen && (
               <Link
                 href="/admin"
                 title={user.email}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-800 to-slate-950 text-[11px] font-bold tracking-[0.04em] text-white shadow-sm transition active:scale-95"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[11px] font-semibold tracking-[0.04em] text-slate-900 transition hover:bg-slate-200/80 active:scale-95"
               >
                 {initials(user)}
               </Link>
@@ -364,8 +364,8 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
             <Link
               href={ctaLink.href}
               tabIndex={mobileOpen ? -1 : 0}
-              className={`vmnav-shine hidden h-8 items-center rounded-xl bg-gradient-to-r from-blue-900 to-slate-950 px-3.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 active:scale-95 min-[380px]:inline-flex ${
-                mobileOpen ? 'pointer-events-none scale-90 opacity-0' : 'opacity-100'
+              className={`hidden h-8 items-center rounded-xl bg-slate-900 px-3 text-xs font-medium text-white transition-all duration-200 hover:bg-slate-800 active:scale-95 min-[380px]:inline-flex ${
+                mobileOpen ? 'pointer-events-none scale-95 opacity-0' : 'opacity-100'
               }`}
             >
               Ofertă
@@ -378,37 +378,28 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
               aria-expanded={mobileOpen}
               aria-controls="meniu-mobil"
               aria-label={mobileOpen ? 'Închide meniul' : 'Deschide meniul'}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-800 ${
+              className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
                 mobileOpen
-                  ? 'bg-blue-950 text-white'
-                  : 'text-slate-800 hover:bg-slate-100/80'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-800 hover:bg-slate-100'
               }`}
             >
               <span className="relative block h-3.5 w-4" aria-hidden="true">
                 <span
-                  className="absolute left-0 top-0 h-[1.8px] w-4 rounded-full bg-current transition-transform duration-300"
+                  className="absolute left-0 top-0 h-[1.6px] w-4 rounded-full bg-current transition-transform duration-300"
                   style={{ transform: mobileOpen ? 'translateY(6px) rotate(45deg)' : 'none' }}
                 />
                 <span
-                  className="absolute left-0 top-[6px] h-[1.8px] w-4 rounded-full bg-current transition-all duration-200"
+                  className="absolute left-0 top-[6px] h-[1.6px] w-4 rounded-full bg-current transition-all duration-200"
                   style={{ opacity: mobileOpen ? 0 : 1, transform: mobileOpen ? 'scaleX(0.3)' : 'none' }}
                 />
                 <span
-                  className="absolute left-0 top-[12px] h-[1.8px] w-4 rounded-full bg-current transition-transform duration-300"
+                  className="absolute left-0 top-[12px] h-[1.6px] w-4 rounded-full bg-current transition-transform duration-300"
                   style={{ transform: mobileOpen ? 'translateY(-6px) rotate(-45deg)' : 'none' }}
                 />
               </span>
             </button>
           </div>
-
-          <span
-            className={`pointer-events-none absolute inset-x-4 bottom-0 h-[2px] overflow-hidden rounded-full transition-opacity ${
-              mobileOpen ? 'opacity-0' : 'opacity-100'
-            }`}
-            aria-hidden="true"
-          >
-            <span className="vmnav-progress block h-full origin-left bg-gradient-to-r from-blue-950 via-blue-700 to-sky-500" />
-          </span>
         </div>
       </header>
 
