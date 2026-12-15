@@ -106,20 +106,58 @@ model Product {
   sku           String          @unique
   name          String
   description   String?
-  category      ProductCategory
   basePrice     Decimal         @db.Decimal(10, 2)
   currency      String          @default("RON")
-  specs         Json?           // Ex: {"capacitate_litri": 200, "putere_w": 850}
+  specs         Json?           // Ex: {"tensiune_alimentare": "24 V DC"}
   images        String[]
   isActive      Boolean         @default(true)
+  brand         String?         // Producător: Siemens, Schneider, Vendormilk...
+
+  categoryId    String?
+  category      Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  vendorId      String?
+  vendor        Vendor?         @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+
+  // Temporar: păstrează coloana veche "category" ca să nu pierzi datele. Se șterge după migrare.
+  legacyCategory ProductCategory? @map("category")
 
   orderItems    OrderItem[]
   rfqItems      RfqItem[]
 
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
+
+  @@index([categoryId])
+  @@index([vendorId])
+}
+model Category {
+  id        String     @id @default(uuid())
+  slug      String     @unique
+  name      String
+  sortOrder Int        @default(0)
+  isActive  Boolean    @default(true)
+  parentId  String?
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  Category[] @relation("CategoryTree")
+  products  Product[]
+  createdAt DateTime   @default(now())
+
+  @@index([parentId])
 }
 
+model Vendor {
+  id        String    @id @default(uuid())
+  slug      String    @unique
+  name      String
+  cui       String?
+  email     String?
+  phone     String?
+  website   String?
+  isActive  Boolean   @default(true)
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
 enum RfqStatus {
   NEW
   IN_REVIEW
