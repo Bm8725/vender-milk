@@ -659,48 +659,58 @@ const adminNav: NavItem[] = [
     );
   };
 
-    return (
-    <div className="min-h-dvh bg-slate-50 text-slate-900">
-      {/* Control drawer pe mobil (doar CSS, fără JS) */}
-      <input type="checkbox" id="admin-nav" className="peer hidden" />
+  return (
+    <div className="min-h-screen bg-slate-50">
+      {/* Starea meniului mobil. key={tab} îl resetează (închis) când schimbi secțiunea. Trebuie să fie înaintea elementelor cu peer-checked */}
+      <input
+        key={tab}
+        id="admin-nav"
+        type="checkbox"
+        className="peer sr-only"
+        aria-label="Deschide sau închide meniul"
+      />
 
-      {/* ================= BARĂ SUS MOBIL ================= */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl lg:hidden">
-        <div className="flex h-14 items-center justify-between gap-3 px-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <label
-              htmlFor="admin-nav"
-              className="-ml-1.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition hover:bg-slate-100 active:scale-95"
-            >
-              <span className="sr-only">Deschide meniul</span>
-              <DIcon name="menu" className="h-5 w-5" />
-            </label>
+      {/* Bară de sus (sub lg) */}
+      <header className="fixed inset-x-0 top-0 z-30 border-b border-slate-200 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
+        <div className="flex h-14 items-center gap-3 px-4">
+          <label
+            htmlFor="admin-nav"
+            aria-hidden="true"
+            className="relative -ml-2 flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500"
+          >
+            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+            {alertCount + pendingCount > 0 && (
+              <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white" />
+            )}
+          </label>
 
-            <Link href="/admin" className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-base font-bold tracking-tight text-slate-900">
-                vendormilk.<span className="text-red-600">online</span>
-              </span>
-              <span className="shrink-0 rounded-md bg-blue-950/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-950">
-                Dashboard
-              </span>
-            </Link>
-          </div>
+      <Link href="/admin" className="flex min-w-0 flex-1 items-center gap-2.5">
+  <span className="truncate text-base font-bold tracking-tight text-slate-900">
+    Vendormilk.<span className="text-red-600">online</span>
+  </span>
+  <span className="shrink-0 rounded-md bg-blue-950/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-950">
+    Dashboard
+  </span>
+</Link>
 
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-800 to-slate-950 text-[11px] font-bold text-white shadow-sm">
-            {initials}
+
+          <span className="hidden max-w-[10rem] truncate rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 sm:block">
+            {orgName}
           </span>
         </div>
       </header>
 
-      {/* ================= OVERLAY MOBIL ================= */}
+      {/* Fundal pentru meniul mobil (click = închide) */}
       <label
         htmlFor="admin-nav"
-        aria-label="Închide meniul"
-        className="invisible fixed inset-0 z-40 bg-slate-950/40 opacity-0 backdrop-blur-[2px] transition-all duration-200 peer-checked:visible peer-checked:opacity-100 lg:hidden"
+        aria-hidden="true"
+        className="invisible fixed inset-0 z-40 bg-slate-900/40 opacity-0 transition-[opacity,visibility] duration-200 peer-checked:visible peer-checked:opacity-100 motion-reduce:transition-none lg:hidden"
       />
 
-      {/* ================= SIDEBAR (FIX DESKTOP / DRAWER MOBIL) ================= */}
-      <aside className="invisible fixed inset-y-0 left-0 z-50 flex w-[82%] max-w-xs -translate-x-full flex-col border-r border-slate-200 bg-white pt-[env(safe-area-inset-top)] shadow-2xl transition-[transform,visibility] duration-200 ease-out peer-checked:visible peer-checked:translate-x-0 motion-reduce:transition-none lg:visible lg:w-64 lg:max-w-none lg:translate-x-0 lg:pt-0 lg:shadow-none">
+      {/* Sidebar: fix pe desktop, drawer pe mobil */}
+      <aside className="invisible fixed inset-y-0 left-0 z-50 flex w-[85%] max-w-xs -translate-x-full flex-col border-r border-slate-200 bg-white pt-[env(safe-area-inset-top)] shadow-xl transition-[transform,visibility] duration-200 ease-out peer-checked:visible peer-checked:translate-x-0 motion-reduce:transition-none lg:visible lg:w-64 lg:max-w-none lg:translate-x-0 lg:pt-0 lg:shadow-none">
         <div className="border-b border-slate-100 p-5">
           <div className="flex items-start justify-between gap-2">
             <Link href="/admin" className="group min-w-0 flex-1 focus:outline-none">
@@ -717,7 +727,9 @@ const adminNav: NavItem[] = [
               className="-mr-2 -mt-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 lg:hidden"
             >
               <span className="sr-only">Închide meniul</span>
-              <DIcon name="x" className="h-5 w-5" />
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
             </label>
           </div>
 
@@ -759,11 +771,26 @@ const adminNav: NavItem[] = [
         </div>
       </aside>
 
-      {/* ================= CONȚINUT PRINCIPAL ================= */}
-      <main className="min-w-0 px-4 py-6 sm:px-6 lg:pl-72 lg:pr-8 lg:py-8">
-        <div className="mx-auto max-w-6xl">
-          {/* Aici intră conținutul tab-ului activ (Prezentare / Ferme / Setări) */}
-        </div>
-      </main>
+
+      {/* Conținut */}
+      <div className="min-w-0 pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pl-64 lg:pt-0">
+        <main className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">
+          {platformStopped && (
+            <div role="alert" className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <p className="font-semibold">Platforma este oprită</p>
+              <p className="mt-0.5">
+                Toate automatele sunt oprite.{' '}
+                {tab !== 'setari' && (
+                  <Link href="/admin?tab=setari" className="font-medium underline underline-offset-2">
+                    Mergi la Setări platformă
+                  </Link>
+                )}
+              </p>
+            </div>
+          )}
+          {content}
+        </main>
+      </div>
     </div>
   );
+}
