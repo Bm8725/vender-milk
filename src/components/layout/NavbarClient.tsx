@@ -233,34 +233,22 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
                     title={user.email}
-                    className={`group flex h-10 items-center gap-2.5 rounded-xl border p-1 pr-3 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 ${
-                      menuOpen
-                        ? 'border-violet-500/30 bg-violet-50/60 shadow-sm ring-2 ring-violet-500/10'
-                        : 'border-slate-900/10 bg-white/90 shadow-sm hover:border-slate-900/20 hover:bg-slate-50/90'
+                    className={`group flex h-10 items-center gap-2.5 rounded-xl px-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 ${
+                      menuOpen ? 'bg-slate-100/90' : 'hover:bg-slate-100/70'
                     }`}
                   >
-                    {/* Avatar cu gradient mov + punct online static */}
-                    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 via-purple-600 to-indigo-700 text-[11px] font-bold tracking-[0.04em] text-white shadow-inner">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-indigo-700 text-[11px] font-bold tracking-[0.04em] text-white shadow-sm">
                       {initials(user)}
-                      <span
-                        aria-hidden="true"
-                        className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
-                      />
                     </span>
 
-                    <div className="flex flex-col items-start text-left">
-                      <span className="max-w-[8.5rem] truncate text-[13px] font-semibold leading-none tracking-[-0.01em] text-slate-950">
-                        {user.name || 'Contul meu'}
-                      </span>
-                      <span className="mt-0.5 max-w-[8.5rem] truncate text-[10px] font-medium leading-none text-slate-500">
-                        {user.email}
-                      </span>
-                    </div>
+                    <span className="max-w-[9rem] truncate text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
+                      {user.name || 'Cont'}
+                    </span>
 
                     <NavIcon
                       name="chevron"
-                      className={`ml-0.5 h-3.5 w-3.5 text-slate-400 transition-transform duration-200 group-hover:text-slate-600 ${
-                        menuOpen ? 'rotate-180 text-violet-600' : ''
+                      className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 group-hover:text-slate-600 ${
+                        menuOpen ? 'rotate-180 text-slate-900' : ''
                       }`}
                     />
                   </button>
@@ -268,95 +256,52 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                   {menuOpen && (
                     <div
                       role="menu"
-                      className="vmnav-drop absolute right-0 z-40 mt-2.5 w-76 origin-top-right overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-900/15 backdrop-blur-xl"
+                      className="vmnav-drop absolute right-0 z-40 mt-2 w-64 origin-top-right overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-xl"
                     >
-                      {/* Header Card User */}
-                      <div className="relative overflow-hidden border-b border-slate-100 bg-gradient-to-br from-slate-50 via-violet-50/40 to-indigo-50/40 p-4">
-                        <div className="flex items-center gap-3">
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 via-purple-600 to-indigo-700 text-sm font-bold tracking-[0.04em] text-white shadow-md shadow-violet-600/20">
-                            {initials(user)}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <p className="truncate text-sm font-bold text-slate-950">
-                                {user.name || 'Utilizator'}
-                              </p>
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-500/20">
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                Activ
-                              </span>
-                            </div>
-                            <p className="mt-0.5 truncate text-xs text-slate-500">{user.email}</p>
-                          </div>
-                        </div>
+                      <div className="px-3 py-2.5">
+                        <p className="truncate text-sm font-semibold text-slate-950">
+                          {user.name || 'Administrator'}
+                        </p>
+                        <p className="truncate text-xs text-slate-500">{user.email}</p>
                       </div>
 
-                      {/* Link-uri Rapide */}
-                      <div className="p-1.5">
-                        <Link
-                          href="/bun-venit"
-                          role="menuitem"
-                          onClick={() => setMenuOpen(false)}
-                          className="group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100/80 hover:text-slate-950"
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-violet-100 group-hover:text-violet-700">
-                              <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                                <circle cx="8" cy="5.25" r="2.25" />
-                                <path d="M3.25 13.25v-.5A3.25 3.25 0 0 1 6.5 9.5h3a3.25 3.25 0 0 1 3.25 3.25v.5" strokeLinecap="round" />
-                              </svg>
-                            </span>
-                            Contul meu
-                          </span>
-                          <span className="text-xs text-slate-400 transition-transform group-hover:translate-x-0.5">→</span>
-                        </Link>
+                      <div className="my-1 h-px bg-slate-100" />
 
-                        <Link
-                          href="/admin"
-                          role="menuitem"
-                          onClick={() => setMenuOpen(false)}
-                          className="group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100/80 hover:text-slate-950"
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-600 transition-colors group-hover:bg-violet-100 group-hover:text-violet-700">
-                              <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                                <rect x="2.5" y="2.5" width="4.5" height="5.5" rx="1" />
-                                <rect x="9" y="2.5" width="4.5" height="3.5" rx="1" />
-                                <rect x="9" y="8" width="4.5" height="5.5" rx="1" />
-                                <rect x="2.5" y="10" width="4.5" height="3.5" rx="1" />
-                              </svg>
-                            </span>
-                            Panou Administrare
-                          </span>
-                          <span className="text-xs text-slate-400 transition-transform group-hover:translate-x-0.5">→</span>
-                        </Link>
-                      </div>
+                      <Link
+                        href="/admin"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-violet-50 hover:text-violet-700"
+                      >
+                        <svg viewBox="0 0 16 16" className="h-4 w-4 text-violet-600" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                          <rect x="2.5" y="2.5" width="4.5" height="5.5" rx="1" />
+                          <rect x="9" y="2.5" width="4.5" height="3.5" rx="1" />
+                          <rect x="9" y="8" width="4.5" height="5.5" rx="1" />
+                          <rect x="2.5" y="10" width="4.5" height="3.5" rx="1" />
+                        </svg>
+                        Panou Administrare
+                      </Link>
 
-                      {/* Footer Deconectare */}
-                      <div className="border-t border-slate-100 bg-slate-50/60 p-1.5">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={handleSignOut}
-                          disabled={signingOut}
-                          className="group flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50"
-                        >
-                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/10 text-rose-600 transition-colors group-hover:bg-rose-500/15">
-                            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                              <path d="M6.5 3.5H4.25A1.25 1.25 0 0 0 3 4.75v6.5A1.25 1.25 0 0 0 4.25 12.5H6.5" strokeLinecap="round" />
-                              <path d="M7 8h6.25M11 5.75 13.25 8 11 10.25" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          </span>
-                          {signingOut ? 'Se deconectează…' : 'Deconectare'}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleSignOut}
+                        disabled={signingOut}
+                        className="mt-0.5 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50"
+                      >
+                        <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                          <path d="M6.5 3.5H4.25A1.25 1.25 0 0 0 3 4.75v6.5A1.25 1.25 0 0 0 4.25 12.5H6.5" strokeLinecap="round" />
+                          <path d="M7 8h6.25M11 5.75 13.25 8 11 10.25" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        {signingOut ? 'Se deconectează…' : 'Deconectare'}
+                      </button>
                     </div>
                   )}
                 </div>
               ) : (
                 <Link
                   href="/login"
-                  className="inline-flex h-10 items-center rounded-xl border border-slate-900/10 bg-white px-3.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:border-slate-900/20 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                  className="inline-flex h-10 items-center rounded-xl px-3.5 text-sm font-semibold text-slate-900 transition hover:bg-slate-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                 >
                   Autentificare
                 </Link>
