@@ -1,10 +1,9 @@
 /**
  * src/app/produse/[slug]/page.tsx
- * Detaliu produs: galerie, preț, caracteristici principale, descriere, specificații,
- * produse similare. Cumpărarea online urmează; deocamdată CTA principal e „Cere ofertă”.
+ * Detaliu produs, stil e-commerce compact: fără carduri, doar linii subțiri între secțiuni.
+ * Cumpărarea online urmează; deocamdată CTA principal e „Cere ofertă”.
  * Folosește doar câmpurile existente din Product (fără modificări de schemă).
  */
-import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -30,32 +29,23 @@ const isHttp = (u: string) => /^https?:\/\//i.test(u);
 const GALLERY_CSS = `
 .pg-item{display:none}
 ${Array.from({ length: MAX_GALLERY }, (_, i) => `#pg${i}:checked ~ .pg-main .pg-m${i}`).join(',')}{display:flex}
-${Array.from({ length: MAX_GALLERY }, (_, i) => `#pg${i}:checked ~ .pg-thumbs label[for=pg${i}]`).join(',')}{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.25)}
+${Array.from({ length: MAX_GALLERY }, (_, i) => `#pg${i}:checked ~ .pg-thumbs label[for=pg${i}]`).join(',')}{border-color:#0f172a}
 ${Array.from({ length: MAX_GALLERY }, (_, i) => `#pg${i}:focus-visible ~ .pg-thumbs label[for=pg${i}]`).join(',')}{outline:2px solid #2563eb;outline-offset:2px}
 `;
 
 const STEPS: [string, string][] = [
-  ['Trimiți cererea', 'Alegi produsul și cantitatea, lași datele de contact.'],
-  ['Analizăm cerința', 'Verificăm configurația potrivită pentru tine.'],
+  ['Trimiți cererea', 'Alegi produsul și cantitatea.'],
+  ['Analizăm cerința', 'Verificăm configurația potrivită.'],
   ['Primești oferta', 'Te contactăm cu o ofertă personalizată.'],
 ];
 
+const sectionTitle = 'border-b border-slate-200 pb-2 text-base font-semibold text-slate-900';
+
 function Check() {
   return (
-    <svg viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5 13l4 4L19 7" />
     </svg>
-  );
-}
-
-function Panel({ id, title, children, className = '' }: { id?: string; title: string; children: ReactNode; className?: string }) {
-  return (
-    <section id={id} aria-labelledby={id ? `${id}-title` : undefined} className={`scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200 bg-white ${className}`}>
-      <h2 id={id ? `${id}-title` : undefined} className="border-b border-slate-100 px-5 py-4 text-base font-semibold text-slate-900 sm:px-6">
-        {title}
-      </h2>
-      {children}
-    </section>
   );
 }
 
@@ -111,12 +101,11 @@ export default async function ProdusDetailPage({ params }: Props) {
   const description = product.description?.trim() ?? '';
   const longDescription = description.length > LONG_DESCRIPTION;
 
-  const facts: [string, ReactNode][] = [
-    ['SKU', <span key="sku" className="font-mono">{product.sku}</span>],
-    ...(product.brand ? ([['Brand', product.brand]] as [string, ReactNode][]) : []),
-    ...(product.category ? ([['Categorie', product.category.name]] as [string, ReactNode][]) : []),
+  const facts: [string, string][] = [
+    ['SKU', product.sku],
+    ...(product.brand ? ([['Brand', product.brand]] as [string, string][]) : []),
+    ...(product.category ? ([['Categorie', product.category.name]] as [string, string][]) : []),
     ['Vândut de', seller],
-    ['Preț de bază', `${price} ${product.currency}`],
   ];
 
   // Date structurate pentru Google (fără câmpuri care nu există în catalog)
@@ -139,58 +128,52 @@ export default async function ProdusDetailPage({ params }: Props) {
   };
 
   return (
-    <div className="bg-slate-50 pb-24 lg:pb-0">
+    <div className="bg-white pb-20 lg:pb-0">
       <style dangerouslySetInnerHTML={{ __html: GALLERY_CSS }} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
 
-      {/* Breadcrumb */}
-      <section className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
-          <nav aria-label="Navigare" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
-            <Link href="/" className="hover:text-slate-900">Acasă</Link>
-            <span className="text-slate-300">/</span>
-            <Link href="/produse" className="hover:text-slate-900">Produse</Link>
-            {product.category?.parent && (
-              <>
-                <span className="text-slate-300">/</span>
-                <Link href={`/produse?cat=${product.category.parent.slug}`} className="hover:text-slate-900">
-                  {product.category.parent.name}
-                </Link>
-              </>
-            )}
-            {product.category && (
-              <>
-                <span className="text-slate-300">/</span>
-                <Link href={`/produse?cat=${product.category.slug}`} className="hover:text-slate-900">
-                  {product.category.name}
-                </Link>
-              </>
-            )}
-            <span className="text-slate-300">/</span>
-            <span className="max-w-[16rem] truncate font-medium text-slate-700">{product.name}</span>
-          </nav>
-        </div>
-      </section>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        {/* Breadcrumb */}
+        <nav aria-label="Navigare" className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 py-3 text-xs text-slate-500">
+          <Link href="/" className="hover:text-slate-900">Acasă</Link>
+          <span aria-hidden="true">/</span>
+          <Link href="/produse" className="hover:text-slate-900">Produse</Link>
+          {product.category?.parent && (
+            <>
+              <span aria-hidden="true">/</span>
+              <Link href={`/produse?cat=${product.category.parent.slug}`} className="hover:text-slate-900">
+                {product.category.parent.name}
+              </Link>
+            </>
+          )}
+          {product.category && (
+            <>
+              <span aria-hidden="true">/</span>
+              <Link href={`/produse?cat=${product.category.slug}`} className="hover:text-slate-900">
+                {product.category.name}
+              </Link>
+            </>
+          )}
+        </nav>
 
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-        {/* ===== Partea de sus: galerie + informații ===== */}
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-12">
-          {/* Galerie */}
-          <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+        {/* ===== Galerie + cumpărare ===== */}
+        <div className="grid gap-6 pb-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-10">
+          {/* Galerie: miniaturi în stânga pe desktop, sub poză pe mobil */}
+          <div className="min-w-0">
             {images.length === 0 ? (
-              <div className="flex aspect-[4/3] items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm text-slate-400">
+              <div className="flex aspect-[5/4] items-center justify-center rounded-lg bg-slate-50 text-sm text-slate-400">
                 Fără imagine
               </div>
             ) : images.length === 1 ? (
-              <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <div className="flex aspect-[5/4] items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={images[0]} alt={product.name} className="h-full w-full object-contain p-8" />
+                <img src={images[0]} alt={product.name} className="h-full w-full object-contain p-6" />
               </div>
             ) : (
-              <div>
+              <div className="flex flex-col-reverse gap-3 lg:flex-row">
                 {images.map((_, i) => (
                   <input
                     key={i}
@@ -202,252 +185,249 @@ export default async function ProdusDetailPage({ params }: Props) {
                     className="sr-only"
                   />
                 ))}
-                <div className="pg-main aspect-[4/3] overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                  {images.map((src, i) => (
-                    <div key={i} className={`pg-item pg-m${i} h-full w-full items-center justify-center`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={src} alt={`${product.name} – imaginea ${i + 1}`} className="h-full w-full object-contain p-8" />
-                    </div>
-                  ))}
-                </div>
-                <div className="pg-thumbs mt-3 grid grid-cols-4 gap-2 sm:grid-cols-6">
+                <div className="pg-thumbs flex gap-2 overflow-x-auto lg:w-16 lg:shrink-0 lg:flex-col lg:overflow-visible">
                   {images.map((src, i) => (
                     <label
                       key={i}
                       htmlFor={`pg${i}`}
-                      className="flex aspect-square cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-600 hover:border-slate-300"
+                      className="flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-500 hover:border-slate-400 lg:h-16 lg:w-16"
                     >
                       {/* Pozele salvate în DB (data URL) nu se repetă în pagină: arătăm doar numărul */}
                       {src.startsWith('data:') ? (
                         i + 1
                       ) : (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={src} alt="" className="h-full w-full object-contain p-1.5" />
+                        <img src={src} alt="" className="h-full w-full object-contain p-1" />
                       )}
                     </label>
+                  ))}
+                </div>
+                <div className="pg-main aspect-[5/4] min-w-0 flex-1 overflow-hidden rounded-lg border border-slate-200 bg-white">
+                  {images.map((src, i) => (
+                    <div key={i} className={`pg-item pg-m${i} h-full w-full items-center justify-center`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={src} alt={`${product.name} – imaginea ${i + 1}`} className="h-full w-full object-contain p-6" />
+                    </div>
                   ))}
                 </div>
               </div>
             )}
           </div>
 
-          {/* Informații și acțiuni */}
+          {/* Informații și cumpărare */}
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              {product.brand && (
-                <span className="text-sm font-semibold uppercase tracking-wider text-blue-700">{product.brand}</span>
-              )}
-              {product.category && (
-                <Link
-                  href={`/produse?cat=${product.category.slug}`}
-                  className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                >
-                  {product.category.name}
-                </Link>
-              )}
-            </div>
-
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">{product.name}</h1>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
+              {product.brand ?? product.category?.name ?? 'Produs'}
+            </p>
+            <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-[1.75rem]">
+              {product.name}
+            </h1>
+            <p className="mt-1.5 text-xs text-slate-500">
               SKU <span className="font-mono text-slate-700">{product.sku}</span>
-              <span className="mx-2 text-slate-300">|</span>
+              <span className="mx-1.5 text-slate-300">|</span>
               Vândut de <span className="font-medium text-slate-700">{seller}</span>
             </p>
 
-            {/* Preț și acțiuni */}
-            <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Preț de bază</p>
-              <p className="mt-1 text-4xl font-semibold tabular-nums tracking-tight text-slate-900">
-                {price} <span className="text-lg font-medium text-slate-500">{product.currency}</span>
-              </p>
-              <p className="mt-2 text-sm text-slate-500">
-                Prețul final se stabilește în oferta personalizată, în funcție de cantitate și configurație.
-              </p>
+            {highlights.length > 0 && (
+              <ul className="mt-4 space-y-1 text-sm text-slate-700">
+                {highlights.map(([k, v]) => (
+                  <li key={k} className="flex gap-2">
+                    <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
+                    <span>
+                      <span className="text-slate-500">{formatLabel(k)}:</span>{' '}
+                      <span className="font-medium text-slate-900">{String(v)}</span>
+                    </span>
+                  </li>
+                ))}
+                {specs.length > highlights.length && (
+                  <li>
+                    <a href="#specificatii" className="text-xs font-medium text-blue-700 hover:underline">
+                      Toate specificațiile →
+                    </a>
+                  </li>
+                )}
+              </ul>
+            )}
 
-              <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-5 border-t border-slate-200 pt-5">
+              <p className="text-3xl font-semibold tabular-nums tracking-tight text-slate-900">
+                {price} <span className="text-base font-medium text-slate-500">{product.currency}</span>
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">Preț de bază. Oferta finală depinde de cantitate și configurație.</p>
+
+              <div className="mt-4 flex gap-2">
                 <Link
                   href={quoteHref}
-                  className="inline-flex flex-1 items-center justify-center rounded-xl bg-blue-600 px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:text-sm"
+                  className="inline-flex flex-1 items-center justify-center rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                 >
                   Cere ofertă
                 </Link>
                 <button
                   type="button"
                   disabled
-                  className="inline-flex flex-1 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-6 py-3.5 text-base font-semibold text-slate-400 sm:text-sm"
+                  title="Comanda online urmează"
+                  className="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-4 py-3 text-sm font-medium text-slate-400"
                 >
-                  Adaugă în coș
-                  <span className="rounded-md bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-500">
-                    în curând
-                  </span>
+                  Coș
+                  <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold uppercase text-slate-500">curând</span>
                 </button>
               </div>
 
-              <ul className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-sm text-slate-600">
-                <li className="flex gap-2"><Check />Cererea de ofertă nu te obligă la nicio comandă</li>
-                <li className="flex gap-2"><Check />Ofertă personalizată pentru cantitatea ta</li>
-                <li className="flex gap-2"><Check />Vândut de {seller}</li>
+              <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                <li className="flex items-center gap-1.5"><Check />Fără obligația de a comanda</li>
+                <li className="flex items-center gap-1.5"><Check />Ofertă personalizată</li>
+                <li className="flex items-center gap-1.5"><Check />Vândut de {seller}</li>
               </ul>
             </div>
-
-            {/* Caracteristici principale */}
-            {highlights.length > 0 && (
-              <div className="mt-6">
-                <h2 className="text-sm font-semibold text-slate-900">Caracteristici principale</h2>
-                <dl className="mt-3 grid grid-cols-2 gap-3">
-                  {highlights.map(([k, v]) => (
-                    <div key={k} className="min-w-0 rounded-xl border border-slate-200 bg-white px-4 py-3">
-                      <dt className="truncate text-xs text-slate-500">{formatLabel(k)}</dt>
-                      <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">{String(v)}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {specs.length > highlights.length && (
-                  <a href="#specificatii" className="mt-3 inline-block text-sm font-medium text-blue-700 hover:underline">
-                    Vezi toate specificațiile →
-                  </a>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
-        {/* ===== Conținut: descriere, specificații, detalii ===== */}
-        <div className="mt-12 grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-8">
-          <div className="min-w-0 space-y-6">
+        {/* ===== Secțiuni ===== */}
+        <nav aria-label="Secțiuni produs" className="flex gap-6 overflow-x-auto border-b border-slate-200 text-sm font-medium">
+          {description && (
+            <a href="#descriere" className="-mb-px whitespace-nowrap border-b-2 border-transparent py-3 text-slate-600 hover:border-slate-900 hover:text-slate-900">
+              Descriere
+            </a>
+          )}
+          {specs.length > 0 && (
+            <a href="#specificatii" className="-mb-px whitespace-nowrap border-b-2 border-transparent py-3 text-slate-600 hover:border-slate-900 hover:text-slate-900">
+              Specificații
+            </a>
+          )}
+          <a href="#detalii" className="-mb-px whitespace-nowrap border-b-2 border-transparent py-3 text-slate-600 hover:border-slate-900 hover:text-slate-900">
+            Detalii și ofertă
+          </a>
+          {related.length > 0 && (
+            <a href="#similare" className="-mb-px whitespace-nowrap border-b-2 border-transparent py-3 text-slate-600 hover:border-slate-900 hover:text-slate-900">
+              Similare
+            </a>
+          )}
+        </nav>
+
+        <div className="grid gap-x-12 gap-y-10 py-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-10">
             {description && (
-              <Panel id="descriere" title="Descriere">
-                <div className="p-5 sm:p-6">
+              <section id="descriere" className="scroll-mt-20">
+                <h2 className={sectionTitle}>Descriere</h2>
+                <div className="mt-3">
                   {longDescription ? (
                     <>
                       <input id="desc-toggle" type="checkbox" className="peer sr-only" aria-label="Afișează toată descrierea" />
-                      <p className="line-clamp-6 whitespace-pre-line text-sm leading-relaxed text-slate-600 peer-checked:line-clamp-none sm:text-base">
+                      <p className="line-clamp-6 whitespace-pre-line text-sm leading-relaxed text-slate-600 peer-checked:line-clamp-none">
                         {description}
                       </p>
                       <label
                         htmlFor="desc-toggle"
-                        className="mt-3 inline-block cursor-pointer text-sm font-medium text-blue-700 hover:underline peer-checked:hidden peer-focus-visible:underline"
+                        className="mt-2 inline-block cursor-pointer text-sm font-medium text-blue-700 hover:underline peer-checked:hidden peer-focus-visible:underline"
                       >
                         Citește mai mult
                       </label>
                       <label
                         htmlFor="desc-toggle"
-                        className="mt-3 hidden cursor-pointer text-sm font-medium text-blue-700 hover:underline peer-checked:inline-block"
+                        className="mt-2 hidden cursor-pointer text-sm font-medium text-blue-700 hover:underline peer-checked:inline-block"
                       >
                         Citește mai puțin
                       </label>
                     </>
                   ) : (
-                    <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600 sm:text-base">{description}</p>
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">{description}</p>
                   )}
                 </div>
-              </Panel>
+              </section>
             )}
 
             {specs.length > 0 && (
-              <Panel id="specificatii" title="Specificații tehnice">
-                <dl className="divide-y divide-slate-100">
-                  {specs.map(([k, v], i) => (
-                    <div
-                      key={k}
-                      className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-4 px-5 py-3 text-sm sm:px-6 ${i % 2 ? 'bg-slate-50/60' : ''}`}
-                    >
+              <section id="specificatii" className="scroll-mt-20">
+                <h2 className={sectionTitle}>Specificații tehnice</h2>
+                <dl className="text-sm">
+                  {specs.map(([k, v]) => (
+                    <div key={k} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 border-b border-slate-100 py-2">
                       <dt className="text-slate-500">{formatLabel(k)}</dt>
                       <dd className="break-words font-medium text-slate-900">{String(v)}</dd>
                     </div>
                   ))}
                 </dl>
-              </Panel>
+              </section>
             )}
           </div>
 
-          <aside className="min-w-0 space-y-6">
-            <Panel title="Detalii produs">
-              <dl className="divide-y divide-slate-100">
+          <aside id="detalii" className="min-w-0 scroll-mt-20 space-y-8">
+            <section>
+              <h2 className={sectionTitle}>Detalii produs</h2>
+              <dl className="text-sm">
                 {facts.map(([k, v]) => (
-                  <div key={k} className="flex items-baseline justify-between gap-4 px-5 py-3 text-sm sm:px-6">
+                  <div key={k} className="flex items-baseline justify-between gap-4 border-b border-slate-100 py-2">
                     <dt className="shrink-0 text-slate-500">{k}</dt>
-                    <dd className="min-w-0 break-words text-right font-medium text-slate-900">{v}</dd>
+                    <dd className={`min-w-0 break-words text-right font-medium text-slate-900 ${k === 'SKU' ? 'font-mono text-[13px]' : ''}`}>{v}</dd>
                   </div>
                 ))}
               </dl>
-            </Panel>
+            </section>
 
-            <Panel title="Cum funcționează oferta">
-              <ol className="space-y-4 p-5 sm:p-6">
+            <section>
+              <h2 className={sectionTitle}>Cum funcționează oferta</h2>
+              <ol className="mt-3 space-y-3">
                 {STEPS.map(([title, text], i) => (
                   <li key={title} className="flex gap-3">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-sm font-semibold text-blue-700">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
                       {i + 1}
                     </span>
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">{title}</p>
-                      <p className="mt-0.5 text-sm text-slate-600">{text}</p>
-                    </div>
+                    <p className="text-sm text-slate-600">
+                      <span className="font-semibold text-slate-900">{title}.</span> {text}
+                    </p>
                   </li>
                 ))}
               </ol>
-              <div className="border-t border-slate-100 p-5 sm:px-6">
-                <Link
-                  href={quoteHref}
-                  className="inline-flex w-full items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-100"
-                >
-                  Cere ofertă pentru acest produs
-                </Link>
-              </div>
-            </Panel>
+              <Link
+                href={quoteHref}
+                className="mt-4 inline-flex w-full items-center justify-center rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                Cere ofertă pentru acest produs
+              </Link>
+            </section>
           </aside>
         </div>
 
         {/* ===== Produse similare ===== */}
         {related.length > 0 && (
-          <section id="similare" aria-labelledby="similare-title" className="mt-12 scroll-mt-24">
-            <div className="flex items-end justify-between gap-4">
-              <h2 id="similare-title" className="text-lg font-semibold text-slate-900">Produse similare</h2>
+          <section id="similare" className="scroll-mt-20 border-t border-slate-200 py-8">
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 className="text-base font-semibold text-slate-900">Produse similare</h2>
               {product.category && (
                 <Link href={`/produse?cat=${product.category.slug}`} className="text-sm font-medium text-blue-700 hover:underline">
-                  Vezi toată categoria →
+                  Toată categoria →
                 </Link>
               )}
             </div>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
               {related.map((r) => (
                 <Link
                   key={r.id}
                   href={`/produse/${r.slug}`}
-                  className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 transition-shadow hover:shadow-md"
+                  className="group flex flex-col rounded-lg border border-slate-200 p-3 hover:border-slate-400"
                 >
-                  {r.brand && <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{r.brand}</p>}
-                  <p className="mt-0.5 line-clamp-2 text-sm font-semibold text-slate-900 group-hover:text-blue-700">{r.name}</p>
-                  <div className="mt-auto flex items-end justify-between gap-2 pt-4">
-                    <p className="text-sm font-semibold tabular-nums text-slate-900">
-                      {money(Number(r.basePrice))} <span className="text-xs font-medium text-slate-500">{r.currency}</span>
-                    </p>
-                    <span className="text-xs font-medium text-blue-700 group-hover:underline">Detalii →</span>
-                  </div>
+                  {r.brand && <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{r.brand}</p>}
+                  <p className="line-clamp-2 text-sm font-medium text-slate-900 group-hover:text-blue-700">{r.name}</p>
+                  <p className="mt-auto pt-3 text-sm font-semibold tabular-nums text-slate-900">
+                    {money(Number(r.basePrice))} <span className="text-xs font-medium text-slate-500">{r.currency}</span>
+                  </p>
                 </Link>
               ))}
             </div>
           </section>
         )}
-
-        <div className="mt-10">
-          <Link href="/produse" className="text-sm font-medium text-blue-700 hover:underline">
-            ← Înapoi la catalog
-          </Link>
-        </div>
       </div>
 
       {/* Bară fixă pe mobil */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate text-[11px] text-slate-500">{product.name}</p>
-            <p className="truncate text-lg font-semibold tabular-nums text-slate-900">
+            <p className="truncate text-base font-semibold tabular-nums text-slate-900">
               {price} <span className="text-xs font-medium text-slate-500">{product.currency}</span>
             </p>
           </div>
-          <Link href={quoteHref} className="shrink-0 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white hover:bg-blue-700">
+          <Link href={quoteHref} className="shrink-0 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
             Cere ofertă
           </Link>
         </div>
