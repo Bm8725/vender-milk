@@ -327,18 +327,18 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
       {/* ================= TELEFON ================= */}
            {/* ================= MOBIL ================= */}
       <header
-        className={`sticky top-0 transition-transform duration-300 lg:hidden ${mobileOpen ? 'z-[70]' : 'z-50'} ${
+        className={`sticky top-0 w-full transition-transform duration-300 lg:hidden ${mobileOpen ? 'z-[70]' : 'z-50'} ${
           hiddenTop && !mobileOpen ? '-translate-y-full' : 'translate-y-0'
         }`}
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div
-          className={`relative mx-3 mt-2.5 flex h-14 items-center justify-between gap-2 rounded-2xl px-3.5 transition-all duration-300 ${
+          className={`flex h-14 w-full items-center justify-between gap-2 px-4 transition-colors duration-300 ${
             mobileOpen
-              ? 'bg-transparent'
+              ? 'border-b border-transparent bg-transparent'
               : scrolled
-                ? 'border border-slate-900/10 bg-white/90 shadow-md shadow-slate-900/5 backdrop-blur-xl'
-                : 'border border-slate-900/[0.06] bg-white/80 backdrop-blur-xl'
+                ? 'border-b border-slate-900/10 bg-white/95 shadow-sm shadow-slate-900/5 backdrop-blur-xl'
+                : 'border-b border-slate-900/[0.06] bg-white/85 backdrop-blur-xl'
           }`}
         >
           <Link
@@ -350,12 +350,12 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
             <Logo />
           </Link>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {user && !mobileOpen && (
               <Link
                 href="/admin"
                 title={user.email}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[11px] font-semibold tracking-[0.04em] text-slate-900 transition hover:bg-slate-200/80 active:scale-95"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[11px] font-semibold tracking-[0.04em] text-slate-900 transition hover:bg-slate-200/80 active:scale-95"
               >
                 {initials(user)}
               </Link>
@@ -364,7 +364,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
             <Link
               href={ctaLink.href}
               tabIndex={mobileOpen ? -1 : 0}
-              className={`hidden h-8 items-center rounded-xl bg-slate-900 px-3 text-xs font-medium text-white transition-all duration-200 hover:bg-slate-800 active:scale-95 min-[380px]:inline-flex ${
+              className={`hidden h-8 items-center rounded-lg bg-slate-900 px-3 text-xs font-medium text-white transition-all duration-200 hover:bg-slate-800 active:scale-95 min-[380px]:inline-flex ${
                 mobileOpen ? 'pointer-events-none scale-95 opacity-0' : 'opacity-100'
               }`}
             >
@@ -378,7 +378,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
               aria-expanded={mobileOpen}
               aria-controls="meniu-mobil"
               aria-label={mobileOpen ? 'Închide meniul' : 'Deschide meniul'}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+              className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
                 mobileOpen
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-800 hover:bg-slate-100'
