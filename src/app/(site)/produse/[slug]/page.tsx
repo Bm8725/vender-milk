@@ -1,7 +1,7 @@
 /**
  * src/app/produse/[slug]/page.tsx
  * Detaliu produs, stil e-commerce compact: galerie cu miniaturi, preț, cantitate,
- * „Adaugă în coș”, „Cere ofertă”, distribuire, descriere, specificații, produse similare.
+ * „Add to cart”, „Cere ofertă”, distribuire, descriere, specificații, produse similare.
  * Pozele vin prin ruta img/[i]/route.ts (nu mai sunt în HTML).
  */
 import type { Metadata } from 'next';
@@ -11,6 +11,7 @@ import { notFound, redirect } from 'next/navigation';
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import ShareButton from '@/components/site/ShareButton';
+import AddToCartButton from '@/components/site/AddToCartButton';
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -21,9 +22,8 @@ const MAX_GALLERY = 8;
 const MAX_QTY = 9999;
 const MAX_CART_ITEMS = 50;
 const CART_COOKIE = 'vm_cart';
-const LONG_DESCRIPTION = 500; // peste atâtea caractere, descrierea are „Citește mai mult”
+const LONG_DESCRIPTION = 500;
 
-// Produsele ascunse sau ale companiilor dezactivate nu se văd public
 const visible: Prisma.ProductWhereInput = {
   isActive: true,
   OR: [{ vendorId: null }, { vendor: { isActive: true } }],
@@ -33,7 +33,6 @@ const formatLabel = (s: string) => s.replace(/_/g, ' ').replace(/^\w/, (c) => c.
 const money = (n: number) => n.toLocaleString('ro-RO', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const isHttp = (u: string) => /^https?:\/\//i.test(u);
 
-// Galerie fără JavaScript: radio-uri ascunse + CSS. Șir static, fără date de la utilizator.
 const GALLERY_CSS = `
 .pg-item{display:none}
 ${Array.from({ length: MAX_GALLERY }, (_, i) => `#pg${i}:checked ~ .pg-main .pg-m${i}`).join(',')}{display:flex}
@@ -86,7 +85,7 @@ async function addToCart(formData: FormData) {
   else if (cart.length < MAX_CART_ITEMS) cart.push({ id: product.id, q: qty });
 
   jar.set(CART_COOKIE, JSON.stringify(cart), {
-    httpOnly: false, // citit și de bara de navigare, pentru numărul de produse (nu conține date sensibile)
+    httpOnly: false,
     sameSite: 'lax',
     path: '/',
     maxAge: 60 * 60 * 24 * 30,
@@ -123,8 +122,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const baseUrl = 'https://vendormilk.online';
   const version = p.updatedAt.getTime();
 
-  // Dacă prima poză este URL extern (http/https), îl folosim direct.
-  // Altfel, construim URL-ul complet către ruta ta img/0
   const ogImage =
     p.images.length > 0
       ? isHttp(p.images[0])
@@ -151,7 +148,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-
 /* ---------- Pagina ---------- */
 
 export default async function ProdusDetailPage({ params, searchParams }: Props) {
@@ -167,7 +163,6 @@ export default async function ProdusDetailPage({ params, searchParams }: Props) 
   });
   if (!product) notFound();
 
-  // Produse similare: aceeași categorie. Fără poze, ca să nu încărcăm imagini degeaba.
   const related = product.categoryId
     ? await db.product.findMany({
         where: { ...visible, categoryId: product.categoryId, id: { not: product.id } },
@@ -178,7 +173,6 @@ export default async function ProdusDetailPage({ params, searchParams }: Props) 
     : [];
 
   const images = product.images.slice(0, MAX_GALLERY);
-  // Pozele din DB se cer de la ruta img/[i]; ?v= schimbă adresa la fiecare editare, deci cache-ul rămâne corect
   const version = product.updatedAt.getTime();
   const imgSrc = (src: string, i: number) =>
     isHttp(src) ? src : `/produse/${encodeURIComponent(product.slug)}/img/${i}?v=${version}`;
@@ -201,7 +195,6 @@ export default async function ProdusDetailPage({ params, searchParams }: Props) 
     ['Vândut de', seller],
   ];
 
-  // Date structurate pentru Google (doar pozele cu adresă completă)
   const httpImages = images.filter(isHttp);
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -270,7 +263,6 @@ export default async function ProdusDetailPage({ params, searchParams }: Props) 
 
         {/* ===== Galerie + cumpărare ===== */}
         <div className="grid gap-6 pb-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-10">
-          {/* Galerie: miniaturi în stânga pe desktop, sub poză pe mobil */}
           <div className="min-w-0">
             {images.length === 0 ? (
               <div className="flex aspect-[5/4] items-center justify-center rounded-lg bg-slate-50 text-sm text-slate-400">
@@ -323,7 +315,6 @@ export default async function ProdusDetailPage({ params, searchParams }: Props) 
             )}
           </div>
 
-          {/* Informații și cumpărare */}
           <div className="min-w-0">
             <div className="flex items-start justify-between gap-3">
               <p className="pt-1 text-xs font-semibold uppercase tracking-wider text-blue-700">
@@ -379,13 +370,9 @@ export default async function ProdusDetailPage({ params, searchParams }: Props) 
                   aria-label="Cantitate"
                   className="h-12 w-20 shrink-0 rounded-lg border border-slate-300 bg-white text-center text-base text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:text-sm"
                 />
-                <button
-                  type="submit"
-                  className="inline-flex h-12 flex-1 items-center justify-center rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                >
-                  Adaugă în coș
-                </button>
+                <AddToCartButton size="full" />
               </form>
+
               <Link
                 href={quoteHref}
                 className="mt-2 inline-flex h-11 w-full items-center justify-center rounded-lg border border-slate-300 px-5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
@@ -488,7 +475,6 @@ export default async function ProdusDetailPage({ params, searchParams }: Props) 
           </aside>
         </div>
 
-        {/* ===== Produse similare ===== */}
         {related.length > 0 && (
           <section id="similare" className="scroll-mt-20 border-t border-slate-200 py-8">
             <div className="flex items-baseline justify-between gap-4">
@@ -533,9 +519,7 @@ export default async function ProdusDetailPage({ params, searchParams }: Props) 
           <form action={addToCart} className="shrink-0">
             <input type="hidden" name="slug" value={product.slug} />
             <input type="hidden" name="qty" value="1" />
-            <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-              În coș
-            </button>
+            <AddToCartButton size="compact" />
           </form>
         </div>
       </div>
