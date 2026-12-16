@@ -197,8 +197,25 @@ model RfqItem {
   customNotes String?  // Ex: "Branding personalizat + modul POS"
 }
 
+// ------------------------------------------
+// COMENZI (checkout: card + ramburs)
+// ------------------------------------------
+
+enum PaymentMethod {
+  CARD
+  COD   // ramburs
+}
+
+enum OrderPaymentStatus {
+  UNPAID    // ramburs: se plătește la livrare / card: încă neplătit
+  PAID
+  FAILED
+  REFUNDED
+}
+
 enum OrderStatus {
   PENDING
+  PENDING_PAYMENT  // card: așteaptă confirmarea de la procesator
   CONFIRMED
   IN_PRODUCTION
   SHIPPED
@@ -207,32 +224,74 @@ enum OrderStatus {
 }
 
 model Order {
-  id             String       @id @default(uuid())
-  orderNumber    String       @unique // Ex: CMD-2026-0105
-  status         OrderStatus  @default(PENDING)
-  totalAmount    Decimal      @db.Decimal(10, 2)
-  currency       String       @default("RON")
+  id            String      @id @default(uuid())
+  orderNumber   String      @unique // Ex: CMD-2026-0105
+  accessToken   String      @unique @default(uuid()) // pagina de confirmare pentru vizitatori
+  status        OrderStatus @default(PENDING)
 
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id])
-  rfqId          String?      @unique
-  rfq            Rfq?         @relation(fields: [rfqId], references: [id])
+  // Sume (înghețate la creare, calculate pe server)
+  subtotal      Decimal     @db.Decimal(10, 2)
+  shippingCost  Decimal     @default(0) @db.Decimal(10, 2)
+  codFee        Decimal     @default(0) @db.Decimal(10, 2)
+  totalAmount   Decimal     @db.Decimal(10, 2)
+  currency      String      @default("RON")
 
-  items          OrderItem[]
-  invoices       Invoice[]
+  // Plată
+  paymentMethod     PaymentMethod
+  paymentStatus     OrderPaymentStatus @default(UNPAID)
+  paymentProvider   String?            // "viva"
+  providerOrderCode String?  @unique   // orderCode de la Viva
+  paidAt            DateTime?
 
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  // Contact
+  contactName   String
+  contactEmail  String
+  contactPhone  String
+  companyName   String?
+  companyCui    String?
+  companyReg    String?
+
+  // Facturare
+  billingStreet  String
+  billingCity    String
+  billingCounty  String
+  billingPostal  String
+  billingCountry String @default("România")
+
+  // Livrare
+  shippingStreet  String
+  shippingCity    String
+  shippingCounty  String
+  shippingPostal  String
+  shippingCountry String @default("România")
+
+  notes         String?
+
+  organizationId String?       // opțional: și vizitatorii pot comanda
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  rfqId          String?       @unique
+  rfq            Rfq?          @relation(fields: [rfqId], references: [id])
+
+  items         OrderItem[]
+  invoices      Invoice[]
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([contactEmail])
+  @@index([status, createdAt])
 }
 
 model OrderItem {
-  id        String  @id @default(uuid())
-  orderId   String
-  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId String
-  product   Product @relation(fields: [productId], references: [id])
-  quantity  Int
-  unitPrice Decimal @db.Decimal(10, 2)
+  id          String   @id @default(uuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName String   // snapshot la momentul comenzii
+  sku         String   // snapshot la momentul comenzii
+  quantity    Int
+  unitPrice   Decimal  @db.Decimal(10, 2)
 }
 
 model Invoice {
