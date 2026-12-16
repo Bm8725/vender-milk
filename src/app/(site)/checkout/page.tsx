@@ -1,7 +1,6 @@
 /**
  * src/app/(site)/checkout/page.tsx
- * Checkout — date contact, firmă, adresă, observații
- * Deocamdată totul duce la RFQ (plata online vine mai târziu)
+ * Checkout — date + buton de plată
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -30,8 +29,8 @@ const ERRORS: Record<string, string> = {
   date: 'Completează numele, un email valid și un număr de telefon valid.',
   adresa: 'Completează adresa de facturare (stradă, oraș, județ, cod poștal).',
   acord: 'Bifează acordul pentru prelucrarea datelor.',
-  gol: 'Coșul este gol. Adaugă cel puțin un produs.',
-  server: 'Nu am putut trimite cererea acum. Încearcă din nou.',
+  gol: 'Coșul este gol.',
+  server: 'Nu am putut procesa comanda. Încearcă din nou.',
 };
 
 const money = (n: number) =>
@@ -73,8 +72,6 @@ async function currentUser() {
     include: { organization: true },
   });
 }
-
-/* ---------- Submit (încă RFQ) ---------- */
 
 async function submitCheckout(formData: FormData) {
   'use server';
@@ -125,7 +122,7 @@ async function submitCheckout(formData: FormData) {
   const user = await currentUser();
   const organizationId = user?.organizationId ?? null;
 
-  // Construim notes + adresă într-un string (până extindem schema RFQ)
+  // Deocamdată salvăm tot în notes (până ai schema dedicată + gateway de plată)
   const addressBlock = [
     `Facturare: ${billingStreet}, ${billingCity}, ${billingCounty}, ${billingPostal}, ${billingCountry}`,
     `Livrare: ${shippingStreet}, ${shippingCity}, ${shippingCounty}, ${shippingPostal}, ${shippingCountry}`,
@@ -143,7 +140,7 @@ async function submitCheckout(formData: FormData) {
 
   let referenceCode: string | null = null;
   for (let attempt = 0; attempt < 5 && !referenceCode; attempt++) {
-    const code = `RFQ-${year}-${String(base + 1 + attempt).padStart(4, '0')}`;
+    const code = `ORD-${year}-${String(base + 1 + attempt).padStart(4, '0')}`;
     try {
       const rfq = await db.rfq.create({
         data: {
@@ -169,8 +166,6 @@ async function submitCheckout(formData: FormData) {
   revalidatePath('/admin/oferte');
   redirect(`/cerere-oferta?ok=1&ref=${referenceCode}`);
 }
-
-/* ---------- Stiluri ---------- */
 
 const inputCls =
   'w-full border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900';
@@ -198,32 +193,51 @@ function Field({
 function PaymentIcons() {
   return (
     <div className="flex flex-wrap items-center justify-center gap-2">
-      <div className="flex h-8 w-12 items-center justify-center border border-slate-200 bg-white" title="Visa">
-        <span className="text-[10px] font-bold tracking-wide text-[#1A1F71]">VISA</span>
+      <div className="flex h-9 w-[52px] items-center justify-center rounded border border-slate-200 bg-white" title="Visa">
+        <svg viewBox="0 0 48 16" className="h-3.5 w-auto" aria-hidden="true">
+          <path
+            fill="#1A1F71"
+            d="M19.5 2.5h-3.2l-2 11h3.2l2-11zm13.4 7.2l1.7-4.6.9 4.6h-2.6zm3.5 3.8h3l-2.6-11h-2.8c-.6 0-1.1.3-1.3.9l-4.6 10.1h3.2l.6-1.7h4l.5 1.7zm-8.3-3.5c0-3.5-4.8-3.7-4.8-5.3 0-.5.5-.9 1.5-.9 1.3 0 2.5.3 3.4.6l.6-2.8c-.9-.3-2.1-.6-3.5-.6-3.7 0-6.3 2-6.3 4.8 0 2.1 1.9 3.2 3.3 3.9 1.5.7 2 .9 2 1.5 0 .8-.9 1.1-1.8 1.1-1.5 0-2.4-.4-3.6-.8l-.6 2.9c1.1.5 2.9.8 4.3.8 4.1 0 6.8-2 6.8-5.1zM12.2 2.5L7 13.5H3.7L1.2 4.2C1.1 3.7.9 3.5.5 3.3.1 3.1-.5 2.9-1.2 2.7l.1-.2h5.4c.7 0 1.3.5 1.5 1.3l1.3 7.1 3.3-8.4h3.3z"
+          />
+        </svg>
       </div>
-      <div className="flex h-8 w-12 items-center justify-center border border-slate-200 bg-white" title="Mastercard">
-        <span className="text-[9px] font-bold text-[#EB001B]">MC</span>
+      <div className="flex h-9 w-[52px] items-center justify-center rounded border border-slate-200 bg-white" title="Mastercard">
+        <svg viewBox="0 0 48 30" className="h-5 w-auto" aria-hidden="true">
+          <circle cx="18" cy="15" r="10" fill="#EB001B" />
+          <circle cx="30" cy="15" r="10" fill="#F79E1B" />
+          <path d="M24 7.5a10 10 0 0 1 0 15 10 10 0 0 1 0-15z" fill="#FF5F00" />
+        </svg>
       </div>
-      <div className="flex h-8 items-center justify-center border border-slate-200 bg-white px-2" title="Google Pay">
-        <span className="text-[11px] font-semibold text-slate-700">G Pay</span>
+      <div className="flex h-9 items-center justify-center rounded border border-slate-200 bg-white px-2.5" title="Google Pay">
+        <span className="text-[11px] font-semibold tracking-tight">
+          <span className="text-[#4285F4]">G</span>
+          <span className="text-[#EA4335]">o</span>
+          <span className="text-[#FBBC05]">o</span>
+          <span className="text-[#4285F4]">g</span>
+          <span className="text-[#34A853]">l</span>
+          <span className="text-[#EA4335]">e</span>
+          <span className="ml-0.5 text-slate-700">Pay</span>
+        </span>
       </div>
-      <div className="flex h-8 items-center justify-center border border-slate-200 bg-white px-2" title="Apple Pay">
-        <span className="text-[11px] font-semibold text-slate-800"> Pay</span>
+      <div className="flex h-9 items-center justify-center rounded border border-slate-200 bg-white px-2.5" title="Apple Pay">
+        <span className="flex items-center gap-0.5 text-[11px] font-semibold text-slate-900">
+          <svg viewBox="0 0 17 20" className="h-3.5 w-auto" fill="currentColor" aria-hidden="true">
+            <path d="M13.9 10.5c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.6-1.3-.1-2.5.8-3.1.8-.6 0-1.6-.7-2.7-.7-1.4 0-2.7.8-3.4 2.1-1.5 2.5-.4 6.3 1 8.4.7 1 1.5 2.2 2.6 2.1 1-.1 1.4-.7 2.7-.7s1.6.7 2.7.7c1.1 0 1.8-1 2.5-2 .8-1.1 1.1-2.2 1.1-2.3-.1 0-2.1-.8-2.2-3.4zM11.5 3.8c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.6.6-1.1 1.6-1 2.6 1 .1 1.9-.5 2.6-1.2z" />
+          </svg>
+          Pay
+        </span>
       </div>
     </div>
   );
 }
 
-/* ---------- Pagina ---------- */
-
 export default async function CheckoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{ eroare?: string; mode?: string }>;
+  searchParams: Promise<{ eroare?: string }>;
 }) {
   const sp = await searchParams;
   const error = sp.eroare ? ERRORS[sp.eroare] : null;
-  const isRfqMode = sp.mode === 'rfq';
 
   const jar = await cookies();
   const cart = parseCart(jar.get(CART_COOKIE)?.value);
@@ -233,13 +247,7 @@ export default async function CheckoutPage({
     cart.length
       ? db.product.findMany({
           where: { id: { in: cart.map((i) => i.id) }, ...visible },
-          select: {
-            id: true,
-            name: true,
-            sku: true,
-            basePrice: true,
-            currency: true,
-          },
+          select: { id: true, name: true, sku: true, basePrice: true, currency: true },
         })
       : Promise.resolve([]),
   ]);
@@ -250,9 +258,7 @@ export default async function CheckoutPage({
     return p ? [{ ...p, q: i.q, unit: Number(p.basePrice) }] : [];
   });
 
-  if (lines.length === 0) {
-    redirect('/cos');
-  }
+  if (lines.length === 0) redirect('/cos');
 
   const totals = new Map<string, number>();
   for (const l of lines) totals.set(l.currency, (totals.get(l.currency) ?? 0) + l.unit * l.q);
@@ -261,7 +267,6 @@ export default async function CheckoutPage({
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="mx-auto max-w-6xl px-4 pb-20 pt-6 sm:px-6 lg:px-8">
-        {/* Breadcrumb */}
         <nav
           aria-label="Navigare"
           className="mb-6 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-slate-400"
@@ -283,10 +288,10 @@ export default async function CheckoutPage({
 
         <div className="mb-8 border-b border-slate-200 pb-6">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-            {isRfqMode ? 'Cerere de ofertă' : 'Checkout'}
+            Checkout
           </h1>
           <p className="mt-2 text-sm text-slate-500">
-            Completează datele de mai jos. Plata online va fi disponibilă în curând.
+            Completează datele și finalizează plata.
           </p>
         </div>
 
@@ -300,7 +305,6 @@ export default async function CheckoutPage({
         )}
 
         <form action={submitCheckout} className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          {/* Honeypot */}
           <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
             <label>
               Website
@@ -308,7 +312,6 @@ export default async function CheckoutPage({
             </label>
           </div>
 
-          {/* ========== Formular ========== */}
           <div className="min-w-0 space-y-6">
             {/* Contact */}
             <section className="border border-slate-200 bg-white p-5">
@@ -338,18 +341,20 @@ export default async function CheckoutPage({
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Email" required>
-                  <input
-                    name="contactEmail"
-                    type="email"
-                    required
-                    maxLength={120}
-                    autoComplete="email"
-                    inputMode="email"
-                    defaultValue={user?.email ?? ''}
-                    className={inputCls}
-                  />
-                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Email" required>
+                    <input
+                      name="contactEmail"
+                      type="email"
+                      required
+                      maxLength={120}
+                      autoComplete="email"
+                      inputMode="email"
+                      defaultValue={user?.email ?? ''}
+                      className={inputCls}
+                    />
+                  </Field>
+                </div>
               </div>
             </section>
 
@@ -377,7 +382,7 @@ export default async function CheckoutPage({
               </div>
             </section>
 
-            {/* Adresă facturare */}
+            {/* Facturare */}
             <section className="border border-slate-200 bg-white p-5">
               <h2 className="mb-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Adresă de facturare
@@ -385,7 +390,13 @@ export default async function CheckoutPage({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <Field label="Stradă, număr, bloc, scara, ap." required>
-                    <input name="billingStreet" required maxLength={200} autoComplete="street-address" className={inputCls} />
+                    <input
+                      name="billingStreet"
+                      required
+                      maxLength={200}
+                      autoComplete="street-address"
+                      className={inputCls}
+                    />
                   </Field>
                 </div>
                 <Field label="Oraș" required>
@@ -398,12 +409,18 @@ export default async function CheckoutPage({
                   <input name="billingPostal" required maxLength={20} autoComplete="postal-code" className={inputCls} />
                 </Field>
                 <Field label="Țară">
-                  <input name="billingCountry" maxLength={60} defaultValue="România" autoComplete="country-name" className={inputCls} />
+                  <input
+                    name="billingCountry"
+                    maxLength={60}
+                    defaultValue="România"
+                    autoComplete="country-name"
+                    className={inputCls}
+                  />
                 </Field>
               </div>
             </section>
 
-            {/* Adresă livrare */}
+            {/* Livrare */}
             <section className="border border-slate-200 bg-white p-5">
               <h2 className="mb-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Adresă de livrare
@@ -417,7 +434,6 @@ export default async function CheckoutPage({
                 />
                 Aceeași ca adresa de facturare
               </label>
-              {/* Dacă vrei să ascunzi câmpurile când e bifat, poți adăuga JS client-side mai târziu */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <Field label="Stradă, număr, bloc, scara, ap.">
@@ -445,12 +461,18 @@ export default async function CheckoutPage({
                 Observații
               </h2>
               <Field label="Mesaj (opțional)">
-                <textarea name="notes" rows={3} maxLength={2000} className={inputCls} placeholder="Detalii suplimentare, termene, etc." />
+                <textarea
+                  name="notes"
+                  rows={3}
+                  maxLength={2000}
+                  className={inputCls}
+                  placeholder="Detalii suplimentare..."
+                />
               </Field>
             </section>
           </div>
 
-          {/* ========== Sumar sticky ========== */}
+          {/* Sumar + Plată */}
           <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
             <div className="border border-slate-200 bg-white">
               <div className="border-b border-slate-200 px-5 py-5">
@@ -476,7 +498,7 @@ export default async function CheckoutPage({
                   </div>
                   {[...totals.entries()].map(([cur, sum]) => (
                     <div key={cur} className="flex justify-between">
-                      <dt className="text-slate-500">Total estimativ</dt>
+                      <dt className="text-slate-500">Total de plată</dt>
                       <dd className="text-lg font-semibold tabular-nums text-slate-900">
                         {money(sum)} <span className="text-xs font-medium text-slate-500">{cur}</span>
                       </dd>
@@ -494,20 +516,24 @@ export default async function CheckoutPage({
                     className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-slate-900 focus:ring-slate-900"
                   />
                   <span>
-                    Sunt de acord ca datele introduse să fie folosite pentru a-mi trimite oferta / procesa comanda.
+                    Sunt de acord cu prelucrarea datelor pentru procesarea comenzii.
                   </span>
                 </label>
 
+                {/* BUTON DE PLATĂ */}
                 <button
                   type="submit"
-                  className="flex h-12 w-full items-center justify-center bg-slate-900 text-sm font-semibold text-white transition hover:bg-slate-800"
+                  className="flex h-12 w-full items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
                 >
-                  {isRfqMode ? 'Trimite cererea de ofertă' : 'Finalizează · Cere ofertă'}
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
+                    />
+                  </svg>
+                  Plătește acum
                 </button>
-
-                <p className="text-center text-[11px] text-slate-400">
-                  Nu te obligă la nicio comandă. Plata online vine în curând.
-                </p>
 
                 <div className="border-t border-slate-100 pt-4">
                   <p className="mb-3 text-center text-[10px] font-semibold uppercase tracking-wider text-slate-400">
