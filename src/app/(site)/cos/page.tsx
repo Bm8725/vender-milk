@@ -1,6 +1,6 @@
 /**
  * src/app/(site)/cos/page.tsx
- * Coșul: 
+ * Coșul:
  * Plata online nu există încă, deci „comanda” se face prin ofertă.
  */
 import type { Metadata } from 'next';
@@ -34,7 +34,8 @@ const ERRORS: Record<string, string> = {
   server: 'Nu am putut trimite cererea acum. Încearcă din nou în câteva momente.',
 };
 
-const money = (n: number) => n.toLocaleString('ro-RO', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const money = (n: number) =>
+  n.toLocaleString('ro-RO', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[0-9+()\-\s.]{7,20}$/;
 const errCode = (e: unknown) => (e as { code?: string } | null)?.code;
@@ -81,12 +82,14 @@ function writeCart(jar: Jar, items: CartItem[]) {
   });
 }
 
-// Aplică cantitățile din formular (qty_<id>) peste coșul din cookie; 0 elimină produsul
 function applyQuantities(fd: FormData, cart: CartItem[]): CartItem[] {
   const next: CartItem[] = [];
   for (const item of cart) {
     const raw = fd.get(`qty_${item.id}`);
-    const q = typeof raw === 'string' && raw.trim() !== '' ? Math.trunc(Number(raw)) : item.q;
+    const q =
+      typeof raw === 'string' && raw.trim() !== ''
+        ? Math.trunc(Number(raw))
+        : item.q;
     if (Number.isFinite(q) && q > 0) next.push({ id: item.id, q: Math.min(q, MAX_QTY) });
   }
   return next;
@@ -95,7 +98,10 @@ function applyQuantities(fd: FormData, cart: CartItem[]): CartItem[] {
 async function currentUser() {
   const { data: session } = await auth.getSession();
   if (!session?.user?.email) return null;
-  return db.user.findUnique({ where: { email: session.user.email }, include: { organization: true } });
+  return db.user.findUnique({
+    where: { email: session.user.email },
+    include: { organization: true },
+  });
 }
 
 /* ---------- Acțiuni ---------- */
@@ -112,7 +118,9 @@ async function removeItem(formData: FormData) {
   'use server';
   const id = str(formData, 'remove');
   const jar = await cookies();
-  const next = applyQuantities(formData, parseCart(jar.get(CART_COOKIE)?.value)).filter((i) => i.id !== id);
+  const next = applyQuantities(formData, parseCart(jar.get(CART_COOKIE)?.value)).filter(
+    (i) => i.id !== id,
+  );
   writeCart(jar, next);
   revalidatePath(BASE);
   redirect(BASE);
@@ -129,7 +137,6 @@ async function submitCartRfq(formData: FormData) {
   'use server';
   const back = (code: string) => redirect(`${BASE}?eroare=${code}`);
 
-  // Câmp-capcană pentru boți
   if (str(formData, 'website')) redirect('/cerere-oferta?ok=1');
 
   const contactName = str(formData, 'contactName').slice(0, 100);
@@ -145,7 +152,6 @@ async function submitCartRfq(formData: FormData) {
   const cart = applyQuantities(formData, parseCart(jar.get(CART_COOKIE)?.value));
   if (cart.length === 0) back('gol');
 
-  // Doar produse reale și vizibile
   const valid = await db.product.findMany({
     where: { id: { in: cart.map((i) => i.id) }, ...visible },
     select: { id: true },
@@ -158,7 +164,9 @@ async function submitCartRfq(formData: FormData) {
   const organizationId = user?.organizationId ?? null;
 
   const year = new Date().getFullYear();
-  const base = await db.rfq.count({ where: { createdAt: { gte: new Date(`${year}-01-01T00:00:00Z`) } } });
+  const base = await db.rfq.count({
+    where: { createdAt: { gte: new Date(`${year}-01-01T00:00:00Z`) } },
+  });
 
   let referenceCode: string | null = null;
   for (let attempt = 0; attempt < 5 && !referenceCode; attempt++) {
@@ -189,16 +197,17 @@ async function submitCartRfq(formData: FormData) {
   redirect(`/cerere-oferta?ok=1&ref=${referenceCode}`);
 }
 
-/* ---------- Stiluri ---------- */
+/* ---------- Stiluri corporate / pătrate ---------- */
 
-// text-base pe mobil: evită zoom-ul automat din iOS la focus
 const inputCls =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:text-sm';
+  'w-full border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-slate-700">{label}</label>
+      <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+        {label}
+      </label>
       {children}
     </div>
   );
@@ -206,7 +215,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 /* ---------- Pagina ---------- */
 
-export default async function CosPage({ searchParams }: { searchParams: Promise<{ eroare?: string }> }) {
+export default async function CosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ eroare?: string }>;
+}) {
   const sp = await searchParams;
   const error = sp.eroare ? ERRORS[sp.eroare] : null;
 
@@ -218,12 +231,19 @@ export default async function CosPage({ searchParams }: { searchParams: Promise<
     cart.length
       ? db.product.findMany({
           where: { id: { in: cart.map((i) => i.id) }, ...visible },
-          select: { id: true, slug: true, name: true, sku: true, brand: true, basePrice: true, currency: true },
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            sku: true,
+            brand: true,
+            basePrice: true,
+            currency: true,
+          },
         })
       : Promise.resolve([]),
   ]);
 
-  // Păstrăm ordinea din coș și scoatem produsele care nu mai există sau au fost ascunse
   const byId = new Map(rows.map((p) => [p.id, p]));
   const lines = cart.flatMap((i) => {
     const p = byId.get(i.id);
@@ -235,44 +255,68 @@ export default async function CosPage({ searchParams }: { searchParams: Promise<
   const pieces = lines.reduce((a, l) => a + l.q, 0);
 
   return (
-    <div className="bg-white">
-      <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">
-        <nav aria-label="Navigare" className="flex items-center gap-x-1.5 py-3 text-xs text-slate-500">
-          <Link href="/" className="hover:text-slate-900">Acasă</Link>
-          <span aria-hidden="true">/</span>
-          <Link href="/produse" className="hover:text-slate-900">Produse</Link>
-          <span aria-hidden="true">/</span>
-          <span className="font-medium text-slate-700">Coș</span>
+    <div className="min-h-screen bg-slate-50">
+      <div className="mx-auto max-w-6xl px-4 pb-20 pt-6 sm:px-6 lg:px-8">
+        {/* Breadcrumb */}
+        <nav aria-label="Navigare" className="mb-6 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+          <Link href="/" className="hover:text-slate-700">
+            Acasă
+          </Link>
+          <span aria-hidden="true" className="text-slate-300">
+            /
+          </span>
+          <Link href="/produse" className="hover:text-slate-700">
+            Produse
+          </Link>
+          <span aria-hidden="true" className="text-slate-300">
+            /
+          </span>
+          <span className="text-slate-700">Coș</span>
         </nav>
 
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Coșul tău</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {lines.length > 0
-            ? `${lines.length} ${lines.length === 1 ? 'produs' : 'produse'}, ${pieces} buc. Trimite lista ca cerere de ofertă.`
-            : 'Nu ai niciun produs în coș.'}
-        </p>
-
-        {error && (
-          <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-800">
-            {error}
+        {/* Header */}
+        <div className="mb-8 border-b border-slate-200 pb-6">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+            Coșul tău
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
+            {lines.length > 0
+              ? `${lines.length} ${lines.length === 1 ? 'produs' : 'produse'} · ${pieces} bucăți. Trimite lista ca cerere de ofertă — fără obligație de comandă.`
+              : 'Nu ai niciun produs în coș.'}
           </p>
+        </div>
+
+        {/* Error */}
+        {error && (
+          <div
+            role="alert"
+            className="mb-6 border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800"
+          >
+            {error}
+          </div>
         )}
 
         {lines.length === 0 ? (
-          <div className="mt-8 rounded-lg border border-dashed border-slate-300 p-10 text-center">
-            <p className="text-sm text-slate-600">Adaugă produse din catalog și revino aici ca să ceri oferta.</p>
-            <Link href="/produse" className="mt-4 inline-flex rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-              Mergi la produse
+          /* Empty state */
+          <div className="border border-dashed border-slate-300 bg-white px-8 py-16 text-center">
+            <p className="text-sm text-slate-600">
+              Adaugă produse din catalog și revino aici ca să soliciți o ofertă.
+            </p>
+            <Link
+              href="/produse"
+              className="mt-6 inline-flex h-11 items-center justify-center border border-slate-900 bg-slate-900 px-6 text-sm font-semibold text-white transition hover:bg-slate-800"
+            >
+              Mergi la catalog
             </Link>
           </div>
         ) : (
-          <form action={saveQuantities} className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-            {/* Enter într-un câmp trebuie să salveze cantitățile, nu să șteargă un produs */}
+          <form action={saveQuantities} className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            {/* Enter salvează cantitățile, nu șterge */}
             <button type="submit" formNoValidate tabIndex={-1} aria-hidden="true" className="sr-only">
               Actualizează
             </button>
 
-            {/* Câmp-capcană pentru boți */}
+            {/* Honeypot */}
             <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
               <label>
                 Website
@@ -280,57 +324,87 @@ export default async function CosPage({ searchParams }: { searchParams: Promise<
               </label>
             </div>
 
-            {/* Produse */}
+            {/* ========== Lista de produse ========== */}
             <div className="min-w-0">
-              <ul className="divide-y divide-slate-100 border-y border-slate-200">
-                {lines.map((l) => (
-                  <li key={l.id} className="flex gap-4 py-4">
-                    <div className="min-w-0 flex-1">
-                      <Link href={`/produse/${l.slug}`} className="line-clamp-2 text-sm font-semibold text-slate-900 hover:text-blue-700">
-                        {l.name}
-                      </Link>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        <span className="font-mono">{l.sku}</span>
-                        {l.brand ? ` · ${l.brand}` : ''}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {money(l.unit)} {l.currency} / buc
-                      </p>
-                      <button
-                        type="submit"
-                        formAction={removeItem}
-                        formNoValidate
-                        name="remove"
-                        value={l.id}
-                        className="mt-2 text-xs font-medium text-red-600 hover:underline"
-                      >
-                        Șterge din coș
-                      </button>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end justify-between gap-2">
-                      <input
-                        name={`qty_${l.id}`}
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={MAX_QTY}
-                        defaultValue={l.q}
-                        aria-label={`Cantitate ${l.name}`}
-                        className="h-11 w-20 rounded-lg border border-slate-300 bg-white text-center text-base text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:h-10 sm:text-sm"
-                      />
-                      <p className="text-sm font-semibold tabular-nums text-slate-900">
-                        {money(l.unit * l.q)} <span className="text-xs font-medium text-slate-500">{l.currency}</span>
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <div className="border border-slate-200 bg-white">
+                {/* Header tabel */}
+                <div className="hidden border-b border-slate-200 bg-slate-50 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 sm:grid sm:grid-cols-[1fr_6.5rem_7rem] sm:gap-4">
+                  <span>Produs</span>
+                  <span className="text-center">Cantitate</span>
+                  <span className="text-right">Subtotal</span>
+                </div>
 
+                <ul className="divide-y divide-slate-100">
+                  {lines.map((l) => (
+                    <li
+                      key={l.id}
+                      className="grid grid-cols-1 gap-4 px-5 py-5 sm:grid-cols-[1fr_6.5rem_7rem] sm:items-center sm:gap-4"
+                    >
+                      {/* Info produs */}
+                      <div className="min-w-0">
+                        <Link
+                          href={`/produse/${l.slug}`}
+                          className="line-clamp-2 text-sm font-semibold text-slate-900 hover:text-slate-700"
+                        >
+                          {l.name}
+                        </Link>
+                        <p className="mt-1 text-xs text-slate-500">
+                          <span className="font-mono tracking-tight">{l.sku}</span>
+                          {l.brand ? ` · ${l.brand}` : ''}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {money(l.unit)} {l.currency} / buc
+                        </p>
+                        <button
+                          type="submit"
+                          formAction={removeItem}
+                          formNoValidate
+                          name="remove"
+                          value={l.id}
+                          className="mt-2 text-xs font-medium text-slate-400 transition hover:text-red-600"
+                        >
+                          Șterge
+                        </button>
+                      </div>
+
+                      {/* Cantitate */}
+                      <div className="flex items-center gap-3 sm:justify-center">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">
+                          Cant.
+                        </span>
+                        <input
+                          name={`qty_${l.id}`}
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={MAX_QTY}
+                          defaultValue={l.q}
+                          aria-label={`Cantitate ${l.name}`}
+                          className="h-10 w-20 border border-slate-300 bg-white text-center text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                        />
+                      </div>
+
+                      {/* Subtotal */}
+                      <div className="flex items-center justify-between sm:justify-end">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">
+                          Subtotal
+                        </span>
+                        <p className="text-sm font-semibold tabular-nums text-slate-900">
+                          {money(l.unit * l.q)}{' '}
+                          <span className="text-xs font-medium text-slate-500">{l.currency}</span>
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Acțiuni listă */}
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
                   formNoValidate
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                  className="h-10 border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 transition hover:border-slate-400 hover:bg-slate-50"
                 >
                   Actualizează cantitățile
                 </button>
@@ -338,70 +412,128 @@ export default async function CosPage({ searchParams }: { searchParams: Promise<
                   type="submit"
                   formAction={clearCart}
                   formNoValidate
-                  className="text-sm font-medium text-slate-500 hover:text-red-600 hover:underline"
+                  className="text-sm font-medium text-slate-400 transition hover:text-red-600"
                 >
                   Golește coșul
                 </button>
-                <Link href="/produse" className="ml-auto text-sm font-medium text-blue-700 hover:underline">
+                <Link
+                  href="/produse"
+                  className="ml-auto text-sm font-medium text-slate-600 transition hover:text-slate-900"
+                >
                   ← Continuă cumpărăturile
                 </Link>
               </div>
             </div>
 
-            {/* Sumar și date de contact */}
+            {/* ========== Sumar + Contact (sticky) ========== */}
             <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-              <div className="border-b border-slate-200 pb-4">
-                <h2 className="text-base font-semibold text-slate-900">Sumar</h2>
-                <dl className="mt-3 space-y-1.5 text-sm">
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-slate-500">Produse</dt>
-                    <dd className="font-medium text-slate-900">{pieces} buc.</dd>
-                  </div>
-                  {[...totals.entries()].map(([cur, sum]) => (
-                    <div key={cur} className="flex justify-between gap-4">
-                      <dt className="text-slate-500">Total estimativ</dt>
-                      <dd className="text-lg font-semibold tabular-nums text-slate-900">
-                        {money(sum)} <span className="text-xs font-medium text-slate-500">{cur}</span>
-                      </dd>
+              <div className="border border-slate-200 bg-white">
+                {/* Sumar */}
+                <div className="border-b border-slate-200 px-5 py-5">
+                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Sumar
+                  </h2>
+                  <dl className="mt-4 space-y-3 text-sm">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-500">Total bucăți</dt>
+                      <dd className="font-medium tabular-nums text-slate-900">{pieces}</dd>
                     </div>
-                  ))}
-                </dl>
-                <p className="mt-2 text-xs text-slate-500">
-                  Calculat la prețul de bază. Oferta finală poate diferi, în funcție de cantitate și configurație.
-                </p>
-              </div>
+                    {[...totals.entries()].map(([cur, sum]) => (
+                      <div key={cur} className="flex justify-between gap-4 border-t border-slate-100 pt-3">
+                        <dt className="text-slate-500">Total estimativ</dt>
+                        <dd className="text-lg font-semibold tabular-nums text-slate-900">
+                          {money(sum)}{' '}
+                          <span className="text-xs font-medium text-slate-500">{cur}</span>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
+                    Calculat la prețul de bază. Oferta finală poate diferi în funcție de cantitate și configurație.
+                  </p>
+                </div>
 
-              <div className="space-y-3 pt-4">
-                <h2 className="text-base font-semibold text-slate-900">Date de contact</h2>
-                <Field label="Nume și prenume">
-                  <input name="contactName" required maxLength={100} autoComplete="name" defaultValue={user?.fullName ?? ''} className={inputCls} />
-                </Field>
-                <Field label="Companie (opțional)">
-                  <input name="companyName" maxLength={120} autoComplete="organization" defaultValue={user?.organization?.name ?? ''} className={inputCls} />
-                </Field>
-                <Field label="Email">
-                  <input name="contactEmail" type="email" required maxLength={120} autoComplete="email" inputMode="email" defaultValue={user?.email ?? ''} className={inputCls} />
-                </Field>
-                <Field label="Telefon">
-                  <input name="contactPhone" type="tel" required maxLength={20} autoComplete="tel" inputMode="tel" defaultValue={user?.phone ?? ''} className={inputCls} />
-                </Field>
-                <Field label="Mesaj (opțional)">
-                  <textarea name="notes" rows={3} maxLength={2000} className={inputCls} />
-                </Field>
+                {/* Date contact */}
+                <div className="space-y-4 px-5 py-5">
+                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Date de contact
+                  </h2>
 
-                <label className="flex items-start gap-2.5 text-xs text-slate-600">
-                  <input type="checkbox" name="consent" required className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600" />
-                  <span>Sunt de acord ca datele introduse să fie folosite pentru a-mi trimite oferta solicitată.</span>
-                </label>
+                  <Field label="Nume și prenume">
+                    <input
+                      name="contactName"
+                      required
+                      maxLength={100}
+                      autoComplete="name"
+                      defaultValue={user?.fullName ?? ''}
+                      className={inputCls}
+                    />
+                  </Field>
 
-                <button
-                  type="submit"
-                  formAction={submitCartRfq}
-                  className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                >
-                  Trimite cererea de ofertă
-                </button>
-                <p className="text-center text-xs text-slate-500">Nu te obligă la nicio comandă.</p>
+                  <Field label="Companie (opțional)">
+                    <input
+                      name="companyName"
+                      maxLength={120}
+                      autoComplete="organization"
+                      defaultValue={user?.organization?.name ?? ''}
+                      className={inputCls}
+                    />
+                  </Field>
+
+                  <Field label="Email">
+                    <input
+                      name="contactEmail"
+                      type="email"
+                      required
+                      maxLength={120}
+                      autoComplete="email"
+                      inputMode="email"
+                      defaultValue={user?.email ?? ''}
+                      className={inputCls}
+                    />
+                  </Field>
+
+                  <Field label="Telefon">
+                    <input
+                      name="contactPhone"
+                      type="tel"
+                      required
+                      maxLength={20}
+                      autoComplete="tel"
+                      inputMode="tel"
+                      defaultValue={user?.phone ?? ''}
+                      className={inputCls}
+                    />
+                  </Field>
+
+                  <Field label="Mesaj (opțional)">
+                    <textarea name="notes" rows={3} maxLength={2000} className={inputCls} />
+                  </Field>
+
+                  <label className="flex items-start gap-3 text-xs leading-relaxed text-slate-600">
+                    <input
+                      type="checkbox"
+                      name="consent"
+                      required
+                      className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-slate-900 focus:ring-slate-900"
+                    />
+                    <span>
+                      Sunt de acord ca datele introduse să fie folosite pentru a-mi trimite oferta solicitată.
+                    </span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    formAction={submitCartRfq}
+                    className="flex h-12 w-full items-center justify-center bg-slate-900 text-sm font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+                  >
+                    Trimite cererea de ofertă
+                  </button>
+
+                  <p className="text-center text-[11px] text-slate-400">
+                    Nu te obligă la nicio comandă.
+                  </p>
+                </div>
               </div>
             </aside>
           </form>
