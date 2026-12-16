@@ -36,7 +36,7 @@ const visible: Prisma.ProductWhereInput = {
 const ERRORS: Record<string, string> = {
   date: 'Please fill in your name, a valid email and a valid phone number.',
   adresa: 'Please complete the billing and shipping address (street, city, county, postal code).',
-  acord: 'Please accept the data processing agreement.',
+  acord: 'Please confirm that you have read the Privacy Policy.',
   gol: 'Your cart is empty.',
   plata: 'Please choose a payment method.',
   card: 'Card payment is not available yet. Please choose cash on delivery.',
@@ -621,7 +621,18 @@ export default async function CheckoutPage({
                     required
                     className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-slate-900 focus:ring-slate-900"
                   />
-                  <span>I agree that my data will be used to process this order.</span>
+                  <span>
+                    I have read the{' '}
+                    <Link
+                      href="/politica-confidentialitate"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-slate-900 underline underline-offset-2"
+                    >
+                      Privacy Policy
+                    </Link>{' '}
+                    and understand how my data is used to process this order.
+                  </span>
                 </label>
 
                 <PayButton />
