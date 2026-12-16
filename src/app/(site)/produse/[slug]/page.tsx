@@ -107,7 +107,6 @@ function Check() {
 }
 
 /* ---------- Metadate ---------- */
-/* ---------- Metadate ---------- */
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
