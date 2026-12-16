@@ -330,7 +330,7 @@ export default async function CosPage() {
 
                   {/* Cere ofertă — buton secundar */}
                   <Link
-                    href="/cere-oferta"
+                    href="/cerere-oferta"
                     className="mt-3 flex h-11 w-full items-center justify-center border border-slate-300 bg-white text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
                     Cere ofertă
