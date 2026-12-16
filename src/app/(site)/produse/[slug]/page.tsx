@@ -1,18 +1,26 @@
 /**
  * src/app/produse/[slug]/page.tsx
- * Detaliu produs, stil e-commerce compact: fără carduri, doar linii subțiri între secțiuni.
- * Cumpărarea online urmează; deocamdată CTA principal e „Cere ofertă”.
- * Folosește doar câmpurile existente din Product (fără modificări de schemă).
+ * Detaliu produs, stil e-commerce compact: galerie cu miniaturi, preț, cantitate,
+ * „Adaugă în coș”, „Cere ofertă”, distribuire, descriere, specificații, produse similare.
+ * Pozele vin prin ruta img/[i]/route.ts (nu mai sunt în HTML).
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { cookies } from 'next/headers';
+import { notFound, redirect } from 'next/navigation';
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
+import ShareButton from '@/components/site/ShareButton';
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ adaugat?: string }>;
+};
 
 const MAX_GALLERY = 8;
+const MAX_QTY = 9999;
+const MAX_CART_ITEMS = 50;
+const CART_COOKIE = 'vm_cart';
 const LONG_DESCRIPTION = 500; // peste atâtea caractere, descrierea are „Citește mai mult”
 
 // Produsele ascunse sau ale companiilor dezactivate nu se văd public
@@ -29,7 +37,7 @@ const isHttp = (u: string) => /^https?:\/\//i.test(u);
 const GALLERY_CSS = `
 .pg-item{display:none}
 ${Array.from({ length: MAX_GALLERY }, (_, i) => `#pg${i}:checked ~ .pg-main .pg-m${i}`).join(',')}{display:flex}
-${Array.from({ length: MAX_GALLERY }, (_, i) => `#pg${i}:checked ~ .pg-thumbs label[for=pg${i}]`).join(',')}{border-color:#0f172a}
+${Array.from({ length: MAX_GALLERY }, (_, i) => `#pg${i}:checked ~ .pg-thumbs label[for=pg${i}]`).join(',')}{border-color:#0f172a;box-shadow:0 0 0 1px #0f172a}
 ${Array.from({ length: MAX_GALLERY }, (_, i) => `#pg${i}:focus-visible ~ .pg-thumbs label[for=pg${i}]`).join(',')}{outline:2px solid #2563eb;outline-offset:2px}
 `;
 
@@ -41,6 +49,55 @@ const STEPS: [string, string][] = [
 
 const sectionTitle = 'border-b border-slate-200 pb-2 text-base font-semibold text-slate-900';
 
+/* ---------- Coș (cookie) ---------- */
+
+type CartItem = { id: string; q: number };
+
+function parseCart(raw: string | undefined): CartItem[] {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    const out: CartItem[] = [];
+    for (const x of arr) {
+      if (x && typeof x.id === 'string' && Number.isInteger(x.q) && x.q > 0) {
+        out.push({ id: x.id.slice(0, 64), q: Math.min(x.q, MAX_QTY) });
+      }
+      if (out.length >= MAX_CART_ITEMS) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function addToCart(formData: FormData) {
+  'use server';
+  const slug = String(formData.get('slug') ?? '');
+  const qty = Math.min(Math.max(Math.trunc(Number(formData.get('qty'))) || 1, 1), MAX_QTY);
+
+  const product = await db.product.findFirst({ where: { slug, ...visible }, select: { id: true } });
+  if (!product) redirect('/produse');
+
+  const jar = await cookies();
+  const cart = parseCart(jar.get(CART_COOKIE)?.value);
+  const existing = cart.find((i) => i.id === product.id);
+  if (existing) existing.q = Math.min(existing.q + qty, MAX_QTY);
+  else if (cart.length < MAX_CART_ITEMS) cart.push({ id: product.id, q: qty });
+
+  jar.set(CART_COOKIE, JSON.stringify(cart), {
+    httpOnly: false, // citit și de bara de navigare, pentru numărul de produse (nu conține date sensibile)
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 30,
+    secure: process.env.NODE_ENV === 'production',
+  });
+
+  redirect(`/produse/${encodeURIComponent(slug)}?adaugat=1`);
+}
+
+/* ---------- Mici componente ---------- */
+
 function Check() {
   return (
     <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -48,6 +105,8 @@ function Check() {
     </svg>
   );
 }
+
+/* ---------- Metadate ---------- */
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
@@ -59,7 +118,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const title = `${p.name}${p.brand ? ` – ${p.brand}` : ''} | vendormilk.online`;
   const description = p.description?.slice(0, 160) ?? `Detalii și specificații tehnice pentru ${p.name}. Cere o ofertă.`;
-  const ogImage = p.images.find(isHttp); // pozele din baza de date (data URL) nu merg în previzualizări
+  const ogImage = p.images.find(isHttp); // previzualizările cer adresă absolută: folosim doar pozele cu link complet
   return {
     title,
     description,
@@ -67,8 +126,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ProdusDetailPage({ params }: Props) {
+/* ---------- Pagina ---------- */
+
+export default async function ProdusDetailPage({ params, searchParams }: Props) {
   const { slug } = await params;
+  const { adaugat } = await searchParams;
 
   const product = await db.product.findFirst({
     where: { slug, ...visible },
@@ -79,7 +141,7 @@ export default async function ProdusDetailPage({ params }: Props) {
   });
   if (!product) notFound();
 
-  // Produse similare: aceeași categorie. Fără poze, ca să nu încărcăm imagini mari degeaba.
+  // Produse similare: aceeași categorie. Fără poze, ca să nu încărcăm imagini degeaba.
   const related = product.categoryId
     ? await db.product.findMany({
         where: { ...visible, categoryId: product.categoryId, id: { not: product.id } },
@@ -90,6 +152,11 @@ export default async function ProdusDetailPage({ params }: Props) {
     : [];
 
   const images = product.images.slice(0, MAX_GALLERY);
+  // Pozele din DB se cer de la ruta img/[i]; ?v= schimbă adresa la fiecare editare, deci cache-ul rămâne corect
+  const version = product.updatedAt.getTime();
+  const imgSrc = (src: string, i: number) =>
+    isHttp(src) ? src : `/produse/${encodeURIComponent(product.slug)}/img/${i}?v=${version}`;
+
   const specs =
     product.specs && typeof product.specs === 'object' && !Array.isArray(product.specs)
       ? Object.entries(product.specs as Record<string, unknown>)
@@ -108,7 +175,7 @@ export default async function ProdusDetailPage({ params }: Props) {
     ['Vândut de', seller],
   ];
 
-  // Date structurate pentru Google (fără câmpuri care nu există în catalog)
+  // Date structurate pentru Google (doar pozele cu adresă completă)
   const httpImages = images.filter(isHttp);
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -126,6 +193,9 @@ export default async function ProdusDetailPage({ params }: Props) {
       seller: { '@type': 'Organization', name: seller },
     },
   };
+
+  const tabCls =
+    '-mb-px whitespace-nowrap border-b-2 border-transparent py-3 text-slate-600 hover:border-slate-900 hover:text-slate-900';
 
   return (
     <div className="bg-white pb-20 lg:pb-0">
@@ -159,6 +229,19 @@ export default async function ProdusDetailPage({ params }: Props) {
           )}
         </nav>
 
+        {adaugat === '1' && (
+          <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+            <span className="flex items-center gap-2 font-medium">
+              <Check />
+              Produsul a fost adăugat în coș.
+            </span>
+            <span className="flex gap-4 font-semibold">
+              <Link href="/cos" className="underline underline-offset-2">Vezi coșul</Link>
+              <Link href="/produse" className="underline underline-offset-2">Continuă cumpărăturile</Link>
+            </span>
+          </div>
+        )}
+
         {/* ===== Galerie + cumpărare ===== */}
         <div className="grid gap-6 pb-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-10">
           {/* Galerie: miniaturi în stânga pe desktop, sub poză pe mobil */}
@@ -170,7 +253,7 @@ export default async function ProdusDetailPage({ params }: Props) {
             ) : images.length === 1 ? (
               <div className="flex aspect-[5/4] items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={images[0]} alt={product.name} className="h-full w-full object-contain p-6" />
+                <img src={imgSrc(images[0], 0)} alt={product.name} className="h-full w-full object-contain p-6" />
               </div>
             ) : (
               <div className="flex flex-col-reverse gap-3 lg:flex-row">
@@ -185,20 +268,15 @@ export default async function ProdusDetailPage({ params }: Props) {
                     className="sr-only"
                   />
                 ))}
-                <div className="pg-thumbs flex gap-2 overflow-x-auto lg:w-16 lg:shrink-0 lg:flex-col lg:overflow-visible">
+                <div className="pg-thumbs flex gap-2 overflow-x-auto p-0.5 lg:w-[4.5rem] lg:shrink-0 lg:flex-col lg:overflow-visible">
                   {images.map((src, i) => (
                     <label
                       key={i}
                       htmlFor={`pg${i}`}
-                      className="flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-500 hover:border-slate-400 lg:h-16 lg:w-16"
+                      className="flex h-16 w-16 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white hover:border-slate-400"
                     >
-                      {/* Pozele salvate în DB (data URL) nu se repetă în pagină: arătăm doar numărul */}
-                      {src.startsWith('data:') ? (
-                        i + 1
-                      ) : (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={src} alt="" className="h-full w-full object-contain p-1" />
-                      )}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={imgSrc(src, i)} alt={`Miniatura ${i + 1}`} loading="lazy" className="h-full w-full object-contain p-1" />
                     </label>
                   ))}
                 </div>
@@ -206,7 +284,12 @@ export default async function ProdusDetailPage({ params }: Props) {
                   {images.map((src, i) => (
                     <div key={i} className={`pg-item pg-m${i} h-full w-full items-center justify-center`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={src} alt={`${product.name} – imaginea ${i + 1}`} className="h-full w-full object-contain p-6" />
+                      <img
+                        src={imgSrc(src, i)}
+                        alt={`${product.name} – imaginea ${i + 1}`}
+                        loading={i === 0 ? 'eager' : 'lazy'}
+                        className="h-full w-full object-contain p-6"
+                      />
                     </div>
                   ))}
                 </div>
@@ -216,9 +299,12 @@ export default async function ProdusDetailPage({ params }: Props) {
 
           {/* Informații și cumpărare */}
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
-              {product.brand ?? product.category?.name ?? 'Produs'}
-            </p>
+            <div className="flex items-start justify-between gap-3">
+              <p className="pt-1 text-xs font-semibold uppercase tracking-wider text-blue-700">
+                {product.brand ?? product.category?.name ?? 'Produs'}
+              </p>
+              <ShareButton title={product.name} text={`${product.name} (${product.sku})`} />
+            </div>
             <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-[1.75rem]">
               {product.name}
             </h1>
@@ -255,27 +341,35 @@ export default async function ProdusDetailPage({ params }: Props) {
               </p>
               <p className="mt-0.5 text-xs text-slate-500">Preț de bază. Oferta finală depinde de cantitate și configurație.</p>
 
-              <div className="mt-4 flex gap-2">
-                <Link
-                  href={quoteHref}
-                  className="inline-flex flex-1 items-center justify-center rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                >
-                  Cere ofertă
-                </Link>
+              <form action={addToCart} className="mt-4 flex gap-2">
+                <input type="hidden" name="slug" value={product.slug} />
+                <input
+                  name="qty"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_QTY}
+                  defaultValue={1}
+                  aria-label="Cantitate"
+                  className="h-12 w-20 shrink-0 rounded-lg border border-slate-300 bg-white text-center text-base text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:text-sm"
+                />
                 <button
-                  type="button"
-                  disabled
-                  title="Comanda online urmează"
-                  className="inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-4 py-3 text-sm font-medium text-slate-400"
+                  type="submit"
+                  className="inline-flex h-12 flex-1 items-center justify-center rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
                 >
-                  Coș
-                  <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold uppercase text-slate-500">curând</span>
+                  Adaugă în coș
                 </button>
-              </div>
+              </form>
+              <Link
+                href={quoteHref}
+                className="mt-2 inline-flex h-11 w-full items-center justify-center rounded-lg border border-slate-300 px-5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                Cere ofertă pentru acest produs
+              </Link>
 
               <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                <li className="flex items-center gap-1.5"><Check />Coșul se trimite ca cerere de ofertă</li>
                 <li className="flex items-center gap-1.5"><Check />Fără obligația de a comanda</li>
-                <li className="flex items-center gap-1.5"><Check />Ofertă personalizată</li>
                 <li className="flex items-center gap-1.5"><Check />Vândut de {seller}</li>
               </ul>
             </div>
@@ -284,24 +378,10 @@ export default async function ProdusDetailPage({ params }: Props) {
 
         {/* ===== Secțiuni ===== */}
         <nav aria-label="Secțiuni produs" className="flex gap-6 overflow-x-auto border-b border-slate-200 text-sm font-medium">
-          {description && (
-            <a href="#descriere" className="-mb-px whitespace-nowrap border-b-2 border-transparent py-3 text-slate-600 hover:border-slate-900 hover:text-slate-900">
-              Descriere
-            </a>
-          )}
-          {specs.length > 0 && (
-            <a href="#specificatii" className="-mb-px whitespace-nowrap border-b-2 border-transparent py-3 text-slate-600 hover:border-slate-900 hover:text-slate-900">
-              Specificații
-            </a>
-          )}
-          <a href="#detalii" className="-mb-px whitespace-nowrap border-b-2 border-transparent py-3 text-slate-600 hover:border-slate-900 hover:text-slate-900">
-            Detalii și ofertă
-          </a>
-          {related.length > 0 && (
-            <a href="#similare" className="-mb-px whitespace-nowrap border-b-2 border-transparent py-3 text-slate-600 hover:border-slate-900 hover:text-slate-900">
-              Similare
-            </a>
-          )}
+          {description && <a href="#descriere" className={tabCls}>Descriere</a>}
+          {specs.length > 0 && <a href="#specificatii" className={tabCls}>Specificații</a>}
+          <a href="#detalii" className={tabCls}>Detalii și ofertă</a>
+          {related.length > 0 && <a href="#similare" className={tabCls}>Similare</a>}
         </nav>
 
         <div className="grid gap-x-12 gap-y-10 py-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -378,12 +458,6 @@ export default async function ProdusDetailPage({ params }: Props) {
                   </li>
                 ))}
               </ol>
-              <Link
-                href={quoteHref}
-                className="mt-4 inline-flex w-full items-center justify-center rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-              >
-                Cere ofertă pentru acest produs
-              </Link>
             </section>
           </aside>
         </div>
@@ -420,16 +494,23 @@ export default async function ProdusDetailPage({ params }: Props) {
 
       {/* Bară fixă pe mobil */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
-        <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
-          <div className="min-w-0">
+        <div className="mx-auto flex max-w-xl items-center gap-2">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-[11px] text-slate-500">{product.name}</p>
             <p className="truncate text-base font-semibold tabular-nums text-slate-900">
               {price} <span className="text-xs font-medium text-slate-500">{product.currency}</span>
             </p>
           </div>
-          <Link href={quoteHref} className="shrink-0 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-            Cere ofertă
+          <Link href={quoteHref} className="shrink-0 rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-semibold text-slate-800">
+            Ofertă
           </Link>
+          <form action={addToCart} className="shrink-0">
+            <input type="hidden" name="slug" value={product.slug} />
+            <input type="hidden" name="qty" value="1" />
+            <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
+              În coș
+            </button>
+          </form>
         </div>
       </div>
     </div>

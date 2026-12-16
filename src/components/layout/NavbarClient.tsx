@@ -1,8 +1,8 @@
 /**
  * src/components/layout/NavbarClient.tsx
  * Navigarea completă:
- *  - Desktop: bară plutitoare din sticlă mată, cu indicator care alunecă, progres de citire și meniu de cont.
- *  - Telefon: bară plutitoare sus (se ascunde la derulare în jos) cu buton care se transformă în X;
+ *  - Desktop: bară plutitoare din sticlă mată, cu indicator care alunecă, progres de citire, coș și meniu de cont.
+ *  - Telefon: bară plutitoare sus (se ascunde la derulare în jos) cu coș și buton care se transformă în X;
  *    meniul se deschide pe tot ecranul, în cerc, din colțul dreapta-sus (vezi MobileMenu).
  */
 'use client';
@@ -38,16 +38,66 @@ function RoLangMark() {
   );
 }
 
+/* ---------- Coș: numărul de produse din cookie ---------- */
+
+// Același nume ca în pagina de produs și în pagina coșului
+const CART_COOKIE = 'vm_cart';
+
+// Numărul de produse distincte din coș (cookie-ul e citibil din browser, fără date sensibile)
+function readCartCount(): number {
+  try {
+    const entry = document.cookie.split('; ').find((c) => c.startsWith(`${CART_COOKIE}=`));
+    if (!entry) return 0;
+    const arr = JSON.parse(decodeURIComponent(entry.slice(CART_COOKIE.length + 1)));
+    if (!Array.isArray(arr)) return 0;
+    return arr.filter((x) => x && typeof x.id === 'string' && Number.isInteger(x.q) && x.q > 0).length;
+  } catch {
+    return 0;
+  }
+}
+
+function CartLink({ count, active, size = 'md' }: { count: number; active: boolean; size?: 'md' | 'sm' }) {
+  const label = count > 0 ? `Coș, ${count} ${count === 1 ? 'produs' : 'produse'}` : 'Coș';
+  return (
+    <Link
+      href="/cos"
+      aria-label={label}
+      title={label}
+      aria-current={active ? 'page' : undefined}
+      className={`relative inline-flex shrink-0 items-center justify-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+        size === 'md' ? 'h-10 w-10 rounded-xl' : 'h-9 w-9 rounded-lg'
+      } ${active ? 'bg-slate-900/[0.06] text-slate-950' : 'text-slate-800 hover:bg-slate-100/80'}`}
+    >
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 4h2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.2h8.1a1.5 1.5 0 0 0 1.5-1.1L20 8H6.1" />
+        <circle cx="9.5" cy="19.5" r="1.3" />
+        <circle cx="17" cy="19.5" r="1.3" />
+      </svg>
+      {count > 0 && (
+        <span
+          key={count}
+          aria-hidden="true"
+          className="vmnav-pop absolute -right-0.5 -top-0.5 flex h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white"
+        >
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
+    </Link>
+  );
+}
+
 const navCss = `
 @keyframes vmnav-shine { 0% { transform: translateX(-130%); } 60%, 100% { transform: translateX(230%); } }
 @keyframes vmnav-drop { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes vmnav-blob { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(30px, -24px) scale(1.12); } }
+@keyframes vmnav-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
 .vmnav-shine { position: relative; overflow: hidden; }
 .vmnav-shine::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%); transform: translateX(-130%); animation: vmnav-shine 3.6s ease-in-out infinite; }
 .vmnav-drop { animation: vmnav-drop .22s cubic-bezier(.2,.7,.2,1) both; transform-origin: top right; }
 .vmnav-blob { animation: vmnav-blob 14s ease-in-out infinite; }
+.vmnav-pop { animation: vmnav-pop .35s cubic-bezier(.2,.7,.2,1) both; }
 .vmnav-progress { transform: scaleX(var(--vm-progress, 0)); }
-@media (prefers-reduced-motion: reduce) { .vmnav-shine::after, .vmnav-drop, .vmnav-blob { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vmnav-shine::after, .vmnav-drop, .vmnav-blob, .vmnav-pop { animation: none; } }
 `;
 
 export default function NavbarClient({ user }: { user: NavUser | null }) {
@@ -61,6 +111,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
   const [signingOut, setSigningOut] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [ind, setInd] = useState<{ left: number; width: number } | null>(null);
+  const [cartCount, setCartCount] = useState(0);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const burgerRef = useRef<HTMLButtonElement>(null);
@@ -68,6 +119,24 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
 
   const activeHref = navLinks.find((l) => pathActive(pathname, l.href))?.href ?? null;
   const target = hover ?? activeHref;
+  const cartActive = pathname === '/cos' || pathname.startsWith('/cos/');
+
+  // Numărul de produse din coș: la încărcare, la schimbarea paginii, la revenirea în fereastră
+  // și periodic cât timp pagina e vizibilă (adăugarea în coș nu schimbă ruta)
+  useEffect(() => {
+    const sync = () => setCartCount(readCartCount());
+    sync();
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') sync();
+    }, 1500);
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [pathname]);
 
   // Scroll: umbră, progres de citire, ascunderea barei de sus pe telefon
   useEffect(() => {
@@ -224,7 +293,8 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
             </ul>
 
             <div className="flex shrink-0 items-center gap-2">
-      
+              <CartLink count={cartCount} active={cartActive} />
+
               {user ? (
                 <div className="relative" ref={menuRef}>
                   <button
@@ -307,7 +377,6 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                 </Link>
               )}
 
-
               <Link
                 href={ctaLink.href}
                 className="vmnav-shine inline-flex h-10 items-center rounded-xl bg-slate-950 px-5 text-sm font-semibold text-white shadow-sm shadow-slate-950/20 transition hover:-translate-y-0.5 hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2"
@@ -324,8 +393,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
         </div>
       </header>
 
-      {/* ================= TELEFON ================= */}
-           {/* ================= MOBIL ================= */}
+      {/* ================= MOBIL ================= */}
       <header
         className={`sticky top-0 w-full transition-transform duration-300 lg:hidden ${mobileOpen ? 'z-[70]' : 'z-50'} ${
           hiddenTop && !mobileOpen ? '-translate-y-full' : 'translate-y-0'
@@ -350,7 +418,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
             <Logo />
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {user && !mobileOpen && (
               <Link
                 href="/admin"
@@ -360,6 +428,8 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                 {initials(user)}
               </Link>
             )}
+
+            {!mobileOpen && <CartLink count={cartCount} active={cartActive} size="sm" />}
 
             <Link
               href={ctaLink.href}
@@ -402,7 +472,6 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
           </div>
         </div>
       </header>
-
 
       <MobileMenu
         open={mobileOpen}
