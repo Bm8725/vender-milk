@@ -1,6 +1,6 @@
 /**
  * src/app/(site)/cos/page.tsx
- * Coșul: produsele adăugate din pagina de detalii. Se trimite ca cerere de ofertă (Rfq).
+ * Coșul: 
  * Plata online nu există încă, deci „comanda” se face prin ofertă.
  */
 import type { Metadata } from 'next';

@@ -107,24 +107,51 @@ function Check() {
 }
 
 /* ---------- Metadate ---------- */
+/* ---------- Metadate ---------- */
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const p = await db.product.findFirst({
     where: { slug, ...visible },
-    select: { name: true, brand: true, description: true, images: true },
+    select: { name: true, brand: true, description: true, images: true, updatedAt: true },
   });
   if (!p) return { title: 'Produs negăsit | vendormilk.online' };
 
   const title = `${p.name}${p.brand ? ` – ${p.brand}` : ''} | vendormilk.online`;
-  const description = p.description?.slice(0, 160) ?? `Detalii și specificații tehnice pentru ${p.name}. Cere o ofertă.`;
-  const ogImage = p.images.find(isHttp); // previzualizările cer adresă absolută: folosim doar pozele cu link complet
+  const description =
+    p.description?.slice(0, 160) ?? `Detalii și specificații tehnice pentru ${p.name}. Cere o ofertă.`;
+
+  const baseUrl = 'https://vendormilk.online';
+  const version = p.updatedAt.getTime();
+
+  // Dacă prima poză este URL extern (http/https), îl folosim direct.
+  // Altfel, construim URL-ul complet către ruta ta img/0
+  const ogImage =
+    p.images.length > 0
+      ? isHttp(p.images[0])
+        ? p.images[0]
+        : `${baseUrl}/produse/${encodeURIComponent(slug)}/img/0?v=${version}`
+      : undefined;
+
   return {
     title,
     description,
-    openGraph: { title, description, ...(ogImage ? { images: [ogImage] } : {}) },
+    openGraph: {
+      title,
+      description,
+      url: `${baseUrl}/produse/${encodeURIComponent(slug)}`,
+      type: 'website',
+      ...(ogImage ? { images: [{ url: ogImage, alt: p.name }] } : {}),
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      ...(ogImage ? { images: [ogImage] } : {}),
+    },
   };
 }
+
 
 /* ---------- Pagina ---------- */
 
