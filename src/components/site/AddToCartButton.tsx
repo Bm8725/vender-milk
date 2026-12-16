@@ -12,7 +12,7 @@ import { useFormStatus } from 'react-dom';
 
 type Props = {
   addedKey?: string | null;
-  variant?: 'full' | 'compact';
+  variant?: 'full' | 'compact' | 'block';
   label?: string;
 };
 
@@ -31,7 +31,12 @@ export default function AddToCartButton({
     return () => clearTimeout(t);
   }, [addedKey]);
 
-  const size = variant === 'full' ? 'h-12 flex-1 px-5' : 'px-4 py-2.5';
+  const size =
+    variant === 'full'
+      ? 'h-12 flex-1 px-5'
+      : variant === 'block'
+        ? 'w-full px-4 py-2.5'
+        : 'px-4 py-2.5';
   const tone = showAdded && !pending
     ? 'bg-emerald-600 text-white'
     : 'bg-slate-900 text-white hover:bg-slate-800';
