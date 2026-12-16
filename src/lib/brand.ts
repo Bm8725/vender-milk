@@ -76,8 +76,8 @@ export const footerColumns: { title: string; links: NavLink[] }[] = [
 
 export const legalLinks: NavLink[] = [
   { label: 'Termeni și condiții', href: '/termeni' },
-  { label: 'Confidențialitate', href: '/confidentialitate' },
-  { label: 'Politica cookie', href: '/cookie' },
+  { label: 'Confidențialitate', href: '/politica-confidentialitate' },
+  { label: 'Politica cookie', href: '/politica-cookie' },
 ];
 
 /** Meniul de pe telefon: elementele cu `children` se deschid ca un acordeon. */
