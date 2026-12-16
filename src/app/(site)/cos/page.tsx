@@ -2,6 +2,7 @@
  * src/app/(site)/cos/page.tsx
  * Coșul:
  * Plata online nu există încă, deci „comanda” se face prin ofertă.
+ * UI-ul arată ca un checkout clasic + badge-uri de plată.
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -197,7 +198,7 @@ async function submitCartRfq(formData: FormData) {
   redirect(`/cerere-oferta?ok=1&ref=${referenceCode}`);
 }
 
-/* ---------- Stiluri corporate / pătrate ---------- */
+/* ---------- Stiluri ---------- */
 
 const inputCls =
   'w-full border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900';
@@ -209,6 +210,53 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
         {label}
       </label>
       {children}
+    </div>
+  );
+}
+
+/* ---------- Iconițe metode de plată (doar vizual) ---------- */
+
+function PaymentIcons() {
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2">
+      {/* Visa */}
+      <div className="flex h-8 w-12 items-center justify-center border border-slate-200 bg-white px-1" title="Visa">
+        <svg viewBox="0 0 48 16" className="h-4 w-auto" aria-hidden="true">
+          <path fill="#1A1F71" d="M19.5 2.5h-3.2l-2 11h3.2l2-11zm13.4 7.2l1.7-4.6.9 4.6h-2.6zm3.5 3.8h3l-2.6-11h-2.8c-.6 0-1.1.3-1.3.9l-4.6 10.1h3.2l.6-1.7h4l.5 1.7zm-8.3-3.5c0-3.5-4.8-3.7-4.8-5.3 0-.5.5-.9 1.5-.9 1.3 0 2.5.3 3.4.6l.6-2.8c-.9-.3-2.1-.6-3.5-.6-3.7 0-6.3 2-6.3 4.8 0 2.1 1.9 3.2 3.3 3.9 1.5.7 2 .9 2 1.5 0 .8-.9 1.1-1.8 1.1-1.5 0-2.4-.4-3.6-.8l-.6 2.9c1.1.5 2.9.8 4.3.8 4.1 0 6.8-2 6.8-5.1zM12.2 2.5L7 13.5H3.7L1.2 4.2C1.1 3.7.9 3.5.5 3.3.1 3.1-.5 2.9-1.2 2.7l.1-.2h5.4c.7 0 1.3.5 1.5 1.3l1.3 7.1 3.3-8.4h3.3z" />
+        </svg>
+      </div>
+
+      {/* Mastercard */}
+      <div className="flex h-8 w-12 items-center justify-center border border-slate-200 bg-white" title="Mastercard">
+        <svg viewBox="0 0 48 30" className="h-5 w-auto" aria-hidden="true">
+          <circle cx="18" cy="15" r="10" fill="#EB001B" />
+          <circle cx="30" cy="15" r="10" fill="#F79E1B" />
+          <path d="M24 7.5a10 10 0 0 1 0 15 10 10 0 0 1 0-15z" fill="#FF5F00" />
+        </svg>
+      </div>
+
+      {/* Google Pay */}
+      <div className="flex h-8 items-center justify-center border border-slate-200 bg-white px-2" title="Google Pay">
+        <span className="text-[11px] font-semibold tracking-tight text-slate-700">
+          <span className="text-[#4285F4]">G</span>
+          <span className="text-[#EA4335]">o</span>
+          <span className="text-[#FBBC05]">o</span>
+          <span className="text-[#4285F4]">g</span>
+          <span className="text-[#34A853]">l</span>
+          <span className="text-[#EA4335]">e</span>
+          <span className="ml-0.5 text-slate-600">Pay</span>
+        </span>
+      </div>
+
+      {/* Apple Pay */}
+      <div className="flex h-8 items-center justify-center border border-slate-200 bg-white px-2" title="Apple Pay">
+        <span className="flex items-center gap-0.5 text-[11px] font-semibold text-slate-800">
+          <svg viewBox="0 0 17 20" className="h-3.5 w-auto" fill="currentColor" aria-hidden="true">
+            <path d="M13.9 10.5c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.6-1.3-.1-2.5.8-3.1.8-.6 0-1.6-.7-2.7-.7-1.4 0-2.7.8-3.4 2.1-1.5 2.5-.4 6.3 1 8.4.7 1 1.5 2.2 2.6 2.1 1-.1 1.4-.7 2.7-.7s1.6.7 2.7.7c1.1 0 1.8-1 2.5-2 .8-1.1 1.1-2.2 1.1-2.3-.1 0-2.1-.8-2.2-3.4zM11.5 3.8c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.6.6-1.1 1.6-1 2.6 1 .1 1.9-.5 2.6-1.2z" />
+          </svg>
+          Pay
+        </span>
+      </div>
     </div>
   );
 }
@@ -258,7 +306,10 @@ export default async function CosPage({
     <div className="min-h-screen bg-slate-50">
       <div className="mx-auto max-w-6xl px-4 pb-20 pt-6 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
-        <nav aria-label="Navigare" className="mb-6 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+        <nav
+          aria-label="Navigare"
+          className="mb-6 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-slate-400"
+        >
           <Link href="/" className="hover:text-slate-700">
             Acasă
           </Link>
@@ -281,7 +332,7 @@ export default async function CosPage({
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
             {lines.length > 0
-              ? `${lines.length} ${lines.length === 1 ? 'produs' : 'produse'} · ${pieces} bucăți. Trimite lista ca cerere de ofertă — fără obligație de comandă.`
+              ? `${lines.length} ${lines.length === 1 ? 'produs' : 'produse'} · ${pieces} bucăți`
               : 'Nu ai niciun produs în coș.'}
           </p>
         </div>
@@ -300,7 +351,7 @@ export default async function CosPage({
           /* Empty state */
           <div className="border border-dashed border-slate-300 bg-white px-8 py-16 text-center">
             <p className="text-sm text-slate-600">
-              Adaugă produse din catalog și revino aici ca să soliciți o ofertă.
+              Adaugă produse din catalog și revino aici pentru checkout.
             </p>
             <Link
               href="/produse"
@@ -310,8 +361,7 @@ export default async function CosPage({
             </Link>
           </div>
         ) : (
-          <form action={saveQuantities} className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            {/* Enter salvează cantitățile, nu șterge */}
+          <form action={saveQuantities} className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <button type="submit" formNoValidate tabIndex={-1} aria-hidden="true" className="sr-only">
               Actualizează
             </button>
@@ -327,7 +377,6 @@ export default async function CosPage({
             {/* ========== Lista de produse ========== */}
             <div className="min-w-0">
               <div className="border border-slate-200 bg-white">
-                {/* Header tabel */}
                 <div className="hidden border-b border-slate-200 bg-slate-50 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 sm:grid sm:grid-cols-[1fr_6.5rem_7rem] sm:gap-4">
                   <span>Produs</span>
                   <span className="text-center">Cantitate</span>
@@ -340,7 +389,6 @@ export default async function CosPage({
                       key={l.id}
                       className="grid grid-cols-1 gap-4 px-5 py-5 sm:grid-cols-[1fr_6.5rem_7rem] sm:items-center sm:gap-4"
                     >
-                      {/* Info produs */}
                       <div className="min-w-0">
                         <Link
                           href={`/produse/${l.slug}`}
@@ -367,7 +415,6 @@ export default async function CosPage({
                         </button>
                       </div>
 
-                      {/* Cantitate */}
                       <div className="flex items-center gap-3 sm:justify-center">
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">
                           Cant.
@@ -384,7 +431,6 @@ export default async function CosPage({
                         />
                       </div>
 
-                      {/* Subtotal */}
                       <div className="flex items-center justify-between sm:justify-end">
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">
                           Subtotal
@@ -399,7 +445,6 @@ export default async function CosPage({
                 </ul>
               </div>
 
-              {/* Acțiuni listă */}
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
@@ -425,38 +470,38 @@ export default async function CosPage({
               </div>
             </div>
 
-            {/* ========== Sumar + Contact (sticky) ========== */}
+            {/* ========== Checkout panel ========== */}
             <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
               <div className="border border-slate-200 bg-white">
                 {/* Sumar */}
                 <div className="border-b border-slate-200 px-5 py-5">
                   <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Sumar
+                    Sumar comandă
                   </h2>
                   <dl className="mt-4 space-y-3 text-sm">
                     <div className="flex justify-between gap-4">
-                      <dt className="text-slate-500">Total bucăți</dt>
-                      <dd className="font-medium tabular-nums text-slate-900">{pieces}</dd>
+                      <dt className="text-slate-500">Produse</dt>
+                      <dd className="font-medium tabular-nums text-slate-900">{pieces} buc.</dd>
                     </div>
                     {[...totals.entries()].map(([cur, sum]) => (
                       <div key={cur} className="flex justify-between gap-4 border-t border-slate-100 pt-3">
                         <dt className="text-slate-500">Total estimativ</dt>
-                        <dd className="text-lg font-semibold tabular-nums text-slate-900">
+                        <dd className="text-xl font-semibold tabular-nums text-slate-900">
                           {money(sum)}{' '}
-                          <span className="text-xs font-medium text-slate-500">{cur}</span>
+                          <span className="text-sm font-medium text-slate-500">{cur}</span>
                         </dd>
                       </div>
                     ))}
                   </dl>
                   <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
-                    Calculat la prețul de bază. Oferta finală poate diferi în funcție de cantitate și configurație.
+                    Preț de bază. Oferta finală poate diferi în funcție de cantitate.
                   </p>
                 </div>
 
                 {/* Date contact */}
                 <div className="space-y-4 px-5 py-5">
                   <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Date de contact
+                    Date de facturare / contact
                   </h2>
 
                   <Field label="Nume și prenume">
@@ -506,8 +551,8 @@ export default async function CosPage({
                     />
                   </Field>
 
-                  <Field label="Mesaj (opțional)">
-                    <textarea name="notes" rows={3} maxLength={2000} className={inputCls} />
+                  <Field label="Mesaj / observații (opțional)">
+                    <textarea name="notes" rows={2} maxLength={2000} className={inputCls} />
                   </Field>
 
                   <label className="flex items-start gap-3 text-xs leading-relaxed text-slate-600">
@@ -518,21 +563,44 @@ export default async function CosPage({
                       className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-slate-900 focus:ring-slate-900"
                     />
                     <span>
-                      Sunt de acord ca datele introduse să fie folosite pentru a-mi trimite oferta solicitată.
+                      Sunt de acord ca datele introduse să fie folosite pentru a-mi trimite oferta.
                     </span>
                   </label>
 
+                  {/* ===== CHECKOUT BUTTON ===== */}
                   <button
                     type="submit"
                     formAction={submitCartRfq}
-                    className="flex h-12 w-full items-center justify-center bg-slate-900 text-sm font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+                    className="flex h-12 w-full items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
                   >
-                    Trimite cererea de ofertă
+                    <svg
+                      className="h-4 w-4"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
+                      />
+                    </svg>
+                    Checkout · Cere ofertă
                   </button>
 
                   <p className="text-center text-[11px] text-slate-400">
-                    Nu te obligă la nicio comandă.
+                    Nu te obligă la nicio comandă. Plata online vine în curând.
                   </p>
+
+                  {/* ===== Metode de plată (iconițe) ===== */}
+                  <div className="border-t border-slate-100 pt-4">
+                    <p className="mb-3 text-center text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Metode de plată acceptate
+                    </p>
+                    <PaymentIcons />
+                  </div>
                 </div>
               </div>
             </aside>
