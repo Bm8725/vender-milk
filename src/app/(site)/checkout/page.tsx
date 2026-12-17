@@ -1,6 +1,7 @@
 /**
  * src/app/(site)/checkout/page.tsx
- * Checkout — creează Order real. Ramburs (COD) funcțional; card (Viva + Google Pay) urmează.
+ * Checkout — creates a real Order. Cash on delivery (COD) works now;
+ * card / Google Pay / Apple Pay will all go through Viva (integration pending).
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -21,12 +22,45 @@ const CART_COOKIE = 'vm_cart';
 const MAX_QTY = 9999;
 const MAX_ITEMS = 50;
 
-// Costuri suplimentare (în RON). Le setezi aici când le decizi.
+// Extra costs (in RON). Set them here when decided.
 const SHIPPING_COST = 0;
 const COD_FEE = 0;
 
-// Treci pe true la pasul 3, când e gata integrarea Viva.
+// Set to true once the Viva integration is ready. Enables card, Google Pay and Apple Pay together.
 const CARD_ENABLED = false;
+
+/**
+ * Payment options shown at checkout.
+ * `online: true` options are processed by Viva and are enabled by CARD_ENABLED.
+ */
+const PAYMENT_OPTIONS = [
+  {
+    value: 'CARD',
+    online: true,
+    title: 'Credit / debit card',
+    desc: 'Visa, Mastercard and other cards. Pay securely online via Viva.',
+  },
+  {
+    value: 'GOOGLE_PAY',
+    online: true,
+    title: 'Google Pay',
+    desc: 'Pay with your Google account. Processed by Viva.',
+  },
+  {
+    value: 'APPLE_PAY',
+    online: true,
+    title: 'Apple Pay',
+    desc: 'Pay with Apple Pay on supported devices. Processed by Viva.',
+  },
+  {
+    value: 'COD',
+    online: false,
+    title: 'Cash on delivery',
+    desc: 'Pay the courier when you receive the order.',
+  },
+] as const;
+
+type PaymentChannel = (typeof PAYMENT_OPTIONS)[number]['value'];
 
 const visible: Prisma.ProductWhereInput = {
   isActive: true,
@@ -39,13 +73,13 @@ const ERRORS: Record<string, string> = {
   acord: 'Please confirm that you have read the Privacy Policy.',
   gol: 'Your cart is empty.',
   plata: 'Please choose a payment method.',
-  card: 'Card payment is not available yet. Please choose cash on delivery.',
+  card: 'Online payment is not available yet. Please choose cash on delivery.',
   moneda: 'Your cart contains products in different currencies. Please order them separately.',
   server: 'We could not process the order. Please try again.',
 };
 
 const money = (n: number) =>
-  n.toLocaleString('ro-RO', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[0-9+()\-\s.]{7,20}$/;
 const errCode = (e: unknown) => (e as { code?: string } | null)?.code;
@@ -115,10 +149,13 @@ async function submitCheckout(formData: FormData) {
 
   const notes = str(formData, 'notes').slice(0, 2000) || null;
 
-  const method = str(formData, 'paymentMethod');
-  if (method !== 'COD' && method !== 'CARD') back('plata');
-  if (method === 'CARD' && !CARD_ENABLED) back('card');
-  const paymentMethod = method as 'COD' | 'CARD';
+  // Payment: validate the chosen channel, then map it to the DB enum ('COD' | 'CARD').
+  const channel = str(formData, 'paymentMethod') as PaymentChannel;
+  const option = PAYMENT_OPTIONS.find((o) => o.value === channel);
+  if (!option) back('plata');
+  if (option.online && !CARD_ENABLED) back('card');
+  const paymentMethod: 'COD' | 'CARD' = option.online ? 'CARD' : 'COD';
+  const paymentChannel: PaymentChannel = option.value; // 'CARD' | 'GOOGLE_PAY' | 'APPLE_PAY' | 'COD'
 
   if (!contactName || !EMAIL_RE.test(contactEmail) || !PHONE_RE.test(contactPhone)) back('date');
   if (!billingStreet || !billingCity || !billingCounty || !billingPostal) back('adresa');
@@ -129,7 +166,7 @@ async function submitCheckout(formData: FormData) {
   const cart = parseCart(jar.get(CART_COOKIE)?.value);
   if (cart.length === 0) back('gol');
 
-  // Prețurile se iau din DB, niciodată din formular/cookie.
+  // Prices always come from the DB, never from the form/cookie.
   const products = await db.product.findMany({
     where: { id: { in: cart.map((i) => i.id) }, ...visible },
     select: { id: true, name: true, sku: true, basePrice: true, currency: true },
@@ -145,7 +182,7 @@ async function submitCheckout(formData: FormData) {
   if (currencies.size > 1) back('moneda');
   const currency = lines[0].p.currency;
 
-  // Calcul în bani (cenți) ca să evităm erorile de rotunjire.
+  // Compute in cents to avoid rounding errors.
   const subtotalCents = lines.reduce(
     (a, l) => a + Math.round(Number(l.p.basePrice) * 100) * l.q,
     0,
@@ -176,6 +213,7 @@ async function submitCheckout(formData: FormData) {
           totalAmount: totalCents / 100,
           currency,
           paymentMethod,
+          // paymentChannel, // <-- uncomment after adding `paymentChannel String?` to the Order model
           paymentStatus: 'UNPAID',
           contactName,
           contactEmail,
@@ -214,7 +252,15 @@ async function submitCheckout(formData: FormData) {
   }
   if (!accessToken) back('server');
 
-  // Ramburs: comanda e confirmată, golim coșul.
+  // TODO(Viva): for online payments (paymentMethod === 'CARD'):
+  //   1. create the Viva payment order (amount = totalCents, currency, customer email/name,
+  //      merchant reference = orderNumber, preferred channel = paymentChannel)
+  //   2. save the Viva orderCode on the Order
+  //   3. redirect to the Viva checkout URL and clear the cart only after payment succeeds
+  //      (webhook / success URL), then redirect to /comanda/${accessToken}
+  void paymentChannel;
+
+  // Cash on delivery: the order is confirmed, clear the cart.
   jar.delete(CART_COOKIE);
   revalidatePath('/admin/comenzi');
   redirect(`/comanda/${accessToken}`);
@@ -573,45 +619,35 @@ export default async function CheckoutPage({
                     Payment method
                   </legend>
 
-                  <label
-                    className={`flex items-start gap-3 border px-3.5 py-3 text-sm ${
-                      CARD_ENABLED
-                        ? 'cursor-pointer border-slate-300 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-50'
-                        : 'cursor-not-allowed border-slate-200 bg-slate-50 opacity-60'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="CARD"
-                      required
-                      disabled={!CARD_ENABLED}
-                      className="mt-0.5 h-4 w-4 border-slate-300 text-slate-900 focus:ring-slate-900"
-                    />
-                    <span>
-                      <span className="block font-medium text-slate-900">Card / Google Pay</span>
-                      <span className="block text-xs text-slate-500">
-                        {CARD_ENABLED ? 'Pay securely online.' : 'Coming soon.'}
-                      </span>
-                    </span>
-                  </label>
-
-                  <label className="flex cursor-pointer items-start gap-3 border border-slate-300 px-3.5 py-3 text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-50">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="COD"
-                      required
-                      defaultChecked
-                      className="mt-0.5 h-4 w-4 border-slate-300 text-slate-900 focus:ring-slate-900"
-                    />
-                    <span>
-                      <span className="block font-medium text-slate-900">Cash on delivery</span>
-                      <span className="block text-xs text-slate-500">
-                        Pay the courier when you receive the order.
-                      </span>
-                    </span>
-                  </label>
+                  {PAYMENT_OPTIONS.map((o) => {
+                    const disabled = o.online && !CARD_ENABLED;
+                    return (
+                      <label
+                        key={o.value}
+                        className={`flex items-start gap-3 border px-3.5 py-3 text-sm transition ${
+                          disabled
+                            ? 'cursor-not-allowed border-slate-200 bg-slate-50 opacity-60'
+                            : 'cursor-pointer border-slate-300 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          value={o.value}
+                          required
+                          disabled={disabled}
+                          defaultChecked={o.value === 'COD'}
+                          className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-slate-900 focus:ring-slate-900"
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-medium text-slate-900">{o.title}</span>
+                          <span className="block text-xs text-slate-500">
+                            {disabled ? 'Coming soon.' : o.desc}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
                 </fieldset>
 
                 <label className="flex items-start gap-3 text-xs leading-relaxed text-slate-600">
