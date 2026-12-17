@@ -16,6 +16,7 @@ import { BarChart, TankGauge } from '@/components/dashboard/charts';
 import { DIcon, type DIconName } from '@/components/dashboard/icons';
 import ThemeToggle from '@/components/dashboard/ThemeToggle';
 import NotificationSound from '@/components/dashboard/NotificationSound';
+import AvatarUpload from '@/components/dashboard/AvatarUpload';
 
 const TZ = 'Europe/Bucharest';
 const OFFLINE_AFTER_MIN = 15;
@@ -332,13 +333,7 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
       </nav>
       <div className="space-y-3 border-t border-slate-100 p-4 dark:border-slate-800">
         <div className="flex items-center gap-3">
-          {avatarUrl ? (
-            <img src={avatarUrl} alt="" className="h-10 w-10 rounded-full object-cover" />
-          ) : (
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">
-              {(fullName || email)[0]?.toUpperCase()}
-            </div>
-          )}
+          <AvatarUpload currentUrl={avatarUrl} name={fullName || email} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{fullName || 'Fără nume'}</p>
             <p className="truncate text-xs text-slate-500 dark:text-slate-400">{email}</p>
