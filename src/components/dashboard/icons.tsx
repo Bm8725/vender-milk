@@ -3,10 +3,9 @@
  * Iconițe pentru panouri (SVG inline, fără bibliotecă).
  */
 export type DIconName =
-
-  | 'dashboard' | 'machine' | 'bell' | 'chart' | 'users' | 'building' | 'file' | 'receipt' 
+  | 'dashboard' | 'machine' | 'bell' | 'chart' | 'users' | 'building' | 'file' | 'receipt'
   | 'settings' | 'shield' | 'pulse' | 'thermo' | 'drop' | 'clock' | 'check' | 'x' | 'menu'
-  | 'logout' | 'back' | 'plus' | 'refresh' | 'key' | 'copy' | 'alert' | 'pin' | 'box' | 'globe' | 'wifi' | 'cart' | 'vendormilk';
+  | 'logout' | 'back' | 'plus' | 'refresh' | 'key' | 'copy' | 'alert' | 'pin' | 'box' | 'globe' | 'wifi' | 'cart' | 'vendormilk' | 'x2pay';
 
 const paths: Record<DIconName, React.ReactNode> = {
   dashboard: (<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>),
@@ -50,6 +49,25 @@ const paths: Record<DIconName, React.ReactNode> = {
       <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="url(#vm-purple)" fillOpacity="0.16" stroke="url(#vm-purple)" strokeWidth="1.8" />
       <path d="M7.5 7.5L12 17.5L16.5 7.5" stroke="url(#vm-purple)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
       <circle cx="17.5" cy="6.5" r="1.3" fill="#d8b4fe" stroke="none" />
+    </>
+  ),
+  x2pay: (
+    <>
+      <defs>
+        <linearGradient id="x2-grad" x1="3" y1="4" x2="21" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ff7a18" />
+          <stop offset="55%" stopColor="#ff4d2e" />
+          <stop offset="100%" stopColor="#e11d48" />
+        </linearGradient>
+      </defs>
+      {/* Stylized x2 mark */}
+      <path
+        d="M5.5 6.5L10.2 12L5.5 17.5H8.2L12 13.2L15.8 17.5H18.5L13.8 12L18.5 6.5H15.8L12 10.8L8.2 6.5H5.5Z"
+        fill="url(#x2-grad)"
+        stroke="none"
+      />
+      {/* Small accent dot */}
+      <circle cx="19.2" cy="6.2" r="1.15" fill="#ff3b30" stroke="none" />
     </>
   ),
 };
