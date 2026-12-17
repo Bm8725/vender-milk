@@ -2,12 +2,8 @@
 
 /**
  * src/components/site/CookieNotice.tsx
- * Notificare scurtă: site-ul folosește DOAR cookie-uri esențiale (coș, autentificare).
- * Pentru cookie-uri esențiale nu e nevoie de consimțământ, deci nu există „Accept / Reject”.
- *
- * IMPORTANT: dacă adaugi vreodată analytics cu cookie-uri, publicitate sau embed-uri terțe
- * (Google Analytics, Meta Pixel, YouTube etc.), înlocuiește acest notice cu un banner de
- * consimțământ real (Accept / Refuză, fără încărcarea scripturilor înainte de acord).
+ * Iconiță permanentă stânga jos. Click → se deschide panoul cu detalii + opțiuni.
+ * Doar cookie-uri esențiale (nu e nevoie de consimțământ).
  */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -15,13 +11,14 @@ import { useEffect, useState } from 'react';
 const KEY = 'vm_notice_v1';
 
 export default function CookieNotice() {
-  const [visible, setVisible] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(true);
 
   useEffect(() => {
     try {
-      if (!localStorage.getItem(KEY)) setVisible(true);
+      setSeen(!!localStorage.getItem(KEY));
     } catch {
-      setVisible(true);
+      setSeen(false);
     }
   }, []);
 
@@ -29,39 +26,72 @@ export default function CookieNotice() {
     try {
       localStorage.setItem(KEY, '1');
     } catch {
-      /* ignorat: dacă storage e blocat, notice-ul reapare la următoarea vizită */
+      /* ignore */
     }
-    setVisible(false);
+    setSeen(true);
+    setOpen(false);
   }
 
-  if (!visible) return null;
-
   return (
-    <div
-      role="region"
-      aria-label="Cookie notice"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
-    >
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs leading-relaxed text-slate-600">
-          We use only essential cookies (shopping cart and sign-in). We do not use advertising or
-          tracking cookies.{' '}
-          <Link href="/politica-cookie" className="font-medium text-slate-900 underline underline-offset-2">
-            Cookie policy
-          </Link>{' '}
-          ·{' '}
-          <Link href="/politica-confidentialitate" className="font-medium text-slate-900 underline underline-offset-2">
-            Privacy policy
-          </Link>
-        </p>
-        <button
-          type="button"
-          onClick={dismiss}
-          className="shrink-0 bg-slate-900 px-5 py-2 text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
-        >
-          OK
-        </button>
-      </div>
+    <div className="fixed bottom-4 left-4 z-40">
+      {/* Icon button */}
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Cookie settings"
+        className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg shadow-slate-900/20 transition hover:scale-105 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+      >
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+        {!seen && (
+          <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-orange-500 ring-2 ring-white" />
+        )}
+      </button>
+
+      {/* Panel */}
+      {open && (
+        <div className="absolute bottom-14 left-0 w-[min(92vw,320px)] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-900/15">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-sm font-semibold text-slate-900">Cookie settings</p>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close"
+              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+
+          <p className="mt-2 text-xs leading-relaxed text-slate-600">
+            We only use essential cookies for the shopping cart and sign-in. No advertising or tracking cookies.
+          </p>
+
+          <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+            <Link href="/politica-cookie" className="font-medium text-slate-900 underline underline-offset-2 hover:text-slate-700">
+              Cookie policy
+            </Link>
+            <Link href="/politica-confidentialitate" className="font-medium text-slate-900 underline underline-offset-2 hover:text-slate-700">
+              Privacy policy
+            </Link>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+            <span className="text-[11px] text-slate-500">Essential only</span>
+            <button
+              type="button"
+              onClick={dismiss}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
