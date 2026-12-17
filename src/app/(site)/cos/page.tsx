@@ -8,7 +8,6 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import type { Prisma } from '@prisma/client';
-import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 
 export const metadata: Metadata = {
@@ -20,6 +19,8 @@ const BASE = '/cos';
 const CART_COOKIE = 'vm_cart';
 const MAX_QTY = 9999;
 const MAX_ITEMS = 50;
+
+const press = 'transition duration-150 ease-out active:scale-[0.97] active:brightness-95';
 
 const visible: Prisma.ProductWhereInput = {
   isActive: true,
@@ -130,7 +131,7 @@ export default async function CosPage() {
           brand: true,
           basePrice: true,
           currency: true,
-          imageUrl: true, // <-- adjust to your Prisma schema
+          images: true,
         },
       })
     : [];
@@ -138,7 +139,9 @@ export default async function CosPage() {
   const byId = new Map(rows.map((p) => [p.id, p]));
   const lines = cart.flatMap((i) => {
     const p = byId.get(i.id);
-    return p ? [{ ...p, q: i.q, unit: Number(p.basePrice) }] : [];
+    if (!p) return [];
+    const { images, ...rest } = p;
+    return [{ ...rest, image: images?.[0] ?? null, q: i.q, unit: Number(p.basePrice) }];
   });
 
   const totals = new Map<string, number>();
@@ -151,7 +154,7 @@ export default async function CosPage() {
         {/* Breadcrumb */}
         <nav
           aria-label="Breadcrumb"
-          className="mb-6 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-slate-400"
+          className="mb-6 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-slate-400"
         >
           <Link href="/" className="hover:text-slate-700">
             Home
@@ -169,7 +172,7 @@ export default async function CosPage() {
         </nav>
 
         {/* Header */}
-        <div className="mb-8 border-b border-slate-200 pb-6">
+        <div className="mb-6 border-b border-slate-200 pb-5 sm:mb-8 sm:pb-6">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
             Your cart
           </h1>
@@ -181,17 +184,18 @@ export default async function CosPage() {
         </div>
 
         {lines.length === 0 ? (
-          <div className="border border-dashed border-slate-300 bg-white px-8 py-16 text-center">
+          <div className="border border-dashed border-slate-300 bg-white px-6 py-12 text-center sm:px-8 sm:py-16">
             <p className="text-sm text-slate-600">Add products from the catalog and come back here.</p>
             <Link
               href="/produse"
-              className="mt-6 inline-flex h-11 items-center justify-center bg-slate-900 px-6 text-sm font-semibold text-white transition hover:bg-slate-800"
+              className={`mt-6 inline-flex h-11 items-center justify-center bg-slate-900 px-6 text-sm font-semibold text-white hover:bg-slate-800 ${press}`}
             >
               Go to catalog
             </Link>
           </div>
         ) : (
-          <form action={saveQuantities} className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <form action={saveQuantities} className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            {/* Default submit (Enter key) */}
             <button type="submit" formNoValidate tabIndex={-1} aria-hidden="true" className="sr-only">
               Update
             </button>
@@ -199,7 +203,7 @@ export default async function CosPage() {
             {/* Product list */}
             <div className="min-w-0">
               <div className="border border-slate-200 bg-white">
-                <div className="hidden border-b border-slate-200 bg-slate-50 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 sm:grid sm:grid-cols-[1fr_6.5rem_7rem] sm:gap-4">
+                <div className="hidden border-b border-slate-200 bg-slate-50 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 sm:grid sm:grid-cols-[minmax(0,1fr)_6.5rem_7rem] sm:gap-4">
                   <span>Product</span>
                   <span className="text-center">Quantity</span>
                   <span className="text-right">Subtotal</span>
@@ -209,18 +213,18 @@ export default async function CosPage() {
                   {lines.map((l) => (
                     <li
                       key={l.id}
-                      className="grid grid-cols-1 gap-4 px-5 py-5 sm:grid-cols-[1fr_6.5rem_7rem] sm:items-center sm:gap-4"
+                      className="grid grid-cols-1 gap-4 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_6.5rem_7rem] sm:items-center sm:px-5 sm:py-5"
                     >
-                      <div className="flex min-w-0 gap-4">
-                        {/* Product image */}
+                      {/* Image + info */}
+                      <div className="flex min-w-0 gap-3 sm:gap-4">
                         <Link
                           href={`/produse/${l.slug}`}
-                          className="block h-20 w-20 shrink-0 overflow-hidden border border-slate-200 bg-slate-100"
+                          className="block h-20 w-20 shrink-0 overflow-hidden border border-slate-200 bg-slate-100 sm:h-24 sm:w-24"
                         >
-                          {l.imageUrl ? (
+                          {l.image ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
-                              src={l.imageUrl}
+                              src={l.image}
                               alt={l.name}
                               loading="lazy"
                               className="h-full w-full object-cover"
@@ -245,14 +249,14 @@ export default async function CosPage() {
                           )}
                         </Link>
 
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <Link
                             href={`/produse/${l.slug}`}
                             className="line-clamp-2 text-sm font-semibold text-slate-900 hover:text-slate-700"
                           >
                             {l.name}
                           </Link>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 truncate text-xs text-slate-500">
                             <span className="font-mono tracking-tight">{l.sku}</span>
                             {l.brand ? ` · ${l.brand}` : ''}
                           </p>
@@ -265,48 +269,49 @@ export default async function CosPage() {
                             formNoValidate
                             name="remove"
                             value={l.id}
-                            className="mt-2 text-xs font-medium text-slate-400 transition hover:text-red-600"
+                            className={`mt-1 -ml-1 px-1 py-1.5 text-xs font-medium text-slate-400 hover:text-red-600 ${press}`}
                           >
                             Remove
                           </button>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3 sm:justify-center">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">
-                          Qty
-                        </span>
-                        <input
-                          name={`qty_${l.id}`}
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={MAX_QTY}
-                          defaultValue={l.q}
-                          aria-label={`Quantity ${l.name}`}
-                          className="h-10 w-20 border border-slate-300 bg-white text-center text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                        />
-                      </div>
+                      {/* Qty + subtotal: one row on mobile, grid columns on sm+ */}
+                      <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 sm:contents">
+                        <div className="flex items-center gap-3 sm:justify-center">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">
+                            Qty
+                          </span>
+                          <input
+                            name={`qty_${l.id}`}
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={MAX_QTY}
+                            defaultValue={l.q}
+                            aria-label={`Quantity ${l.name}`}
+                            className="h-11 w-24 border border-slate-300 bg-white text-center text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 sm:h-10 sm:w-20"
+                          />
+                        </div>
 
-                      <div className="flex items-center justify-between sm:justify-end">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">
-                          Subtotal
-                        </span>
-                        <p className="text-sm font-semibold tabular-nums text-slate-900">
-                          {money(l.unit * l.q)}{' '}
-                          <span className="text-xs font-medium text-slate-500">{l.currency}</span>
-                        </p>
+                        <div className="flex items-center justify-end">
+                          <p className="text-sm font-semibold tabular-nums text-slate-900">
+                            {money(l.unit * l.q)}{' '}
+                            <span className="text-xs font-medium text-slate-500">{l.currency}</span>
+                          </p>
+                        </div>
                       </div>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-3">
+              {/* List actions */}
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
                 <button
                   type="submit"
                   formNoValidate
-                  className="h-10 border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 transition hover:border-slate-400 hover:bg-slate-50"
+                  className={`h-11 border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:border-slate-400 hover:bg-slate-50 sm:h-10 ${press}`}
                 >
                   Update quantities
                 </button>
@@ -314,13 +319,13 @@ export default async function CosPage() {
                   type="submit"
                   formAction={clearCart}
                   formNoValidate
-                  className="text-sm font-medium text-slate-400 transition hover:text-red-600"
+                  className={`h-11 border border-transparent px-2 text-sm font-medium text-slate-500 hover:text-red-600 sm:h-10 ${press}`}
                 >
                   Clear cart
                 </button>
                 <Link
                   href="/produse"
-                  className="ml-auto text-sm font-medium text-slate-600 transition hover:text-slate-900"
+                  className={`col-span-2 py-2 text-center text-sm font-medium text-slate-600 hover:text-slate-900 sm:col-span-1 sm:ml-auto sm:py-0 ${press}`}
                 >
                   ← Continue shopping
                 </Link>
@@ -330,7 +335,7 @@ export default async function CosPage() {
             {/* Summary + CTA */}
             <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
               <div className="border border-slate-200 bg-white">
-                <div className="px-5 py-5">
+                <div className="px-4 py-5 sm:px-5">
                   <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     Summary
                   </h2>
@@ -340,7 +345,10 @@ export default async function CosPage() {
                       <dd className="font-medium tabular-nums text-slate-900">{pieces} pcs</dd>
                     </div>
                     {[...totals.entries()].map(([cur, sum]) => (
-                      <div key={cur} className="flex justify-between gap-4 border-t border-slate-100 pt-3">
+                      <div
+                        key={cur}
+                        className="flex items-baseline justify-between gap-4 border-t border-slate-100 pt-3"
+                      >
                         <dt className="text-slate-500">Estimated total</dt>
                         <dd className="text-xl font-semibold tabular-nums text-slate-900">
                           {money(sum)}{' '}
@@ -356,10 +364,21 @@ export default async function CosPage() {
                   {/* CHECKOUT — primary button */}
                   <Link
                     href="/checkout"
-                    className="mt-5 flex h-12 w-full items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white transition hover:bg-slate-800"
+                    className={`mt-5 flex h-12 w-full items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 ${press}`}
                   >
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                    <svg
+                      className="h-4 w-4"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
+                      />
                     </svg>
                     Checkout
                   </Link>
@@ -367,7 +386,7 @@ export default async function CosPage() {
                   {/* Request a quote — secondary button */}
                   <Link
                     href="/cerere-oferta"
-                    className="mt-3 flex h-11 w-full items-center justify-center border border-slate-300 bg-white text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                    className={`mt-3 flex h-11 w-full items-center justify-center border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 ${press}`}
                   >
                     Request a quote
                   </Link>
