@@ -1,5 +1,5 @@
 /**
- * src/app/retea/page.tsx (sau calea ta)
+ * src/app/retea/page.tsx
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -18,13 +18,7 @@ const LEGEND: [string, string][] = [
   ['Disponibil', 'bg-emerald-500'],
   ['Igienizare', 'bg-amber-500'],
   ['Stoc epuizat', 'bg-orange-500'],
-  ['Indisponibil', 'bg-slate-500'],
-];
-
-const STEPS: [string, string][] = [
-  ['Găsește', 'Caută după oraș sau stradă, ori lasă harta să găsească automatul cel mai apropiat de tine.'],
-  ['Navighează', 'Primești traseul cu mașina și timpul estimat, direct pe hartă sau în aplicația de navigație.'],
-  ['Alimentează', 'Prețul pe litru și starea automatului sunt afișate înainte să pornești la drum.'],
+  ['Indisponibil', 'bg-slate-400'],
 ];
 
 const price = new Intl.NumberFormat('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -67,86 +61,76 @@ export default async function ReteaPage() {
   });
 
   const kpis: [string, string, string][] = [
-    ['Locații în rețea', String(devices.length), 'text-slate-900'],
-    ['Disponibile acum', String(online), 'text-emerald-700'],
-    ['Orașe acoperite', String(cityCount), 'text-slate-900'],
-    ['Preț mediu pe litru', avgPrice != null ? `${price.format(avgPrice)} RON` : '—', 'text-slate-900'],
+    ['Locații', String(devices.length), 'text-slate-900'],
+    ['Disponibile', String(online), 'text-emerald-700'],
+    ['Orașe', String(cityCount), 'text-slate-900'],
+    ['Preț mediu / litru', avgPrice != null ? `${price.format(avgPrice)} RON` : '—', 'text-slate-900'],
   ];
 
   return (
     <>
       <SiteAnimations />
 
-      <section className="bg-white pb-16 pt-8 sm:pb-20 sm:pt-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-slate-50">
+        <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
           {/* Breadcrumb */}
-          <nav aria-label="Navigare" className="text-sm text-slate-500">
-            <Link href="/" className="hover:text-slate-900">
+          <nav
+            aria-label="Navigare"
+            className="mb-6 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-slate-400"
+          >
+            <Link href="/" className="hover:text-slate-700">
               Acasă
             </Link>
-            <span className="mx-2 text-slate-300">/</span>
-            <span className="font-medium text-slate-700">Rețea automate</span>
+            <span aria-hidden="true" className="text-slate-300">
+              /
+            </span>
+            <span className="text-slate-700">Rețea</span>
           </nav>
 
           {/* Antet */}
-          <div className="mt-6 max-w-3xl">
-            <p className="text-sm font-semibold uppercase tracking-wider text-blue-700">Rețeaua vendormilk.online</p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
-              Găsește un automat de lapte lângă tine
+          <div className="mb-6 border-b border-slate-200 pb-5 sm:mb-8 sm:pb-6">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+              Rețea automate
             </h1>
-            <p className="mt-3 text-base leading-relaxed text-slate-600">
-              Hartă cu toate automatele din rețea, cu starea și prețul pe litru, plus traseu până la cel mai apropiat automat disponibil.
+            <p className="mt-2 text-sm text-slate-500">
+              Locații, disponibilitate și preț pe litru.
             </p>
           </div>
 
           {/* Indicatori */}
-          <dl className="mt-8 grid grid-cols-2 overflow-hidden rounded-2xl border border-slate-200 bg-white sm:grid-cols-4 sm:divide-x sm:divide-slate-200">
+          <dl className="grid grid-cols-2 border border-slate-200 bg-white sm:grid-cols-4 sm:divide-x sm:divide-slate-200">
             {kpis.map(([label, value, tone], i) => (
               <div
                 key={label}
-                className={`px-5 py-4 ${i % 2 === 1 ? 'border-l border-slate-200 sm:border-l-0' : ''} ${i > 1 ? 'border-t border-slate-200 sm:border-t-0' : ''}`}
+                className={`px-4 py-4 sm:px-5 ${i % 2 === 1 ? 'border-l border-slate-200 sm:border-l-0' : ''} ${i > 1 ? 'border-t border-slate-200 sm:border-t-0' : ''}`}
               >
-                <dt className="text-xs font-medium text-slate-500">{label}</dt>
-                <dd className={`mt-1 text-2xl font-semibold tabular-nums tracking-tight ${tone}`}>{value}</dd>
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{label}</dt>
+                <dd className={`mt-1.5 text-xl font-semibold tabular-nums tracking-tight sm:text-2xl ${tone}`}>
+                  {value}
+                </dd>
               </div>
             ))}
           </dl>
 
           {/* Hartă */}
-          <div className="mt-8">
-            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Hartă și listă de locații</h2>
+          <section aria-label="Hartă" className="mt-6 border border-slate-200 bg-white">
+            <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
               <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5" aria-label="Legendă">
                 {LEGEND.map(([label, dot]) => (
                   <li key={label} className="flex items-center gap-1.5 text-xs text-slate-600">
-                    <span className={`h-2.5 w-2.5 rounded-full ${dot}`} aria-hidden="true" />
+                    <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
                     {label}
                   </li>
                 ))}
               </ul>
+              <p className="text-xs text-slate-400">Actualizat la {updatedAt}</p>
             </div>
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
+            <div className="p-3 sm:p-4">
               <PublicNetworkMap devices={devices} />
             </div>
-            <p className="mt-3 text-xs text-slate-500">
-              Date la ora {updatedAt}. Reîncarcă pagina pentru starea actualizată a automatelor.
-            </p>
-          </div>
-
-          {/* Cum funcționează */}
-          <ol className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 sm:grid-cols-3">
-            {STEPS.map(([title, text], i) => (
-              <li key={title} className="bg-white p-5 sm:p-6">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-sm font-semibold text-blue-700">
-                  {i + 1}
-                </span>
-                <h3 className="mt-3 text-sm font-semibold text-slate-900">{title}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-slate-600">{text}</p>
-              </li>
-            ))}
-          </ol>
+          </section>
         </div>
-      </section>
+      </div>
     </>
   );
 }
