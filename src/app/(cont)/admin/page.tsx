@@ -21,7 +21,7 @@ import { DIcon, type DIconName } from '@/components/dashboard/icons';
 import { Card, CardHeader, btn, inputCls } from '@/components/dashboard/ui';
 import LogoutButton from '../cont/LogoutButton';
 import type { OrgOverview } from '@/modules/dashboard/types';
-
+import LiveNotifications from '@/components/dashboard/LiveNotifications';
 /* ---------- Tipuri și constante ---------- */
 
 type Tab = 'prezentare' | 'ferme' | 'setari';
@@ -800,6 +800,7 @@ export default async function ContPage({
           {content}
         </main>
       </div>
+       <LiveNotifications />
     </div>
   );
 }
