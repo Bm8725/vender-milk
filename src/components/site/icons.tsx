@@ -1,13 +1,9 @@
-/**
- * src/components/site/icons.tsx
- * Iconițe pentru site și panouri (SVG inline, fără bibliotecă).
- */
 export type DIconName =
 
   | 'dashboard' | 'machine' | 'bell' | 'chart' | 'users' | 'building' | 'file' | 'receipt'
   | 'settings' | 'shield' | 'pulse' | 'thermo' | 'drop' | 'clock' | 'check' | 'x' | 'menu'
   | 'logout' | 'back' | 'plus' | 'refresh' | 'key' | 'copy' | 'alert' | 'pin' | 'box' | 'globe'
-  | 'wifi' | 'cart' | 'vendormilk' | 'x2pay' | 'arrow' | 'map' | 'wrench' | 'card';
+  | 'wifi' | 'cart' | 'vendormilk' | 'x2pay' | 'arrow' | 'map' | 'wrench' | 'card' | 'tank';
 
 export type IconName = DIconName;
 
@@ -45,6 +41,7 @@ const paths: Record<DIconName, React.ReactNode> = {
   map: (<><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" /><line x1="9" y1="3" x2="9" y2="18" /><line x1="15" y1="6" x2="15" y2="21" /></>),
   wrench: <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />,
   card: (<><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></>),
+  tank: (<><ellipse cx="12" cy="6" rx="7" ry="2.5" /><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6" /><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5" /></>),
   vendormilk: (
     <>
       <defs>
