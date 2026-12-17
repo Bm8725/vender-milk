@@ -339,16 +339,33 @@ model Device {
   vivaTerminalId   String?      @unique
 
   // Stare Live (actualizată de ruta de ingest)
-  
   status           DeviceStatus @default(OFFLINE)
-  masterEnabled   Boolean   @default(true)  // false = oprit de Super Admin
-  masterChangedAt DateTime?
+  masterEnabled    Boolean      @default(true)  // false = oprit de Super Admin
+  masterChangedAt  DateTime?
   currentTempC     Float?       // Temperatura curentă în tanc
   currentLevelL    Float?       // Litri rămași
   tankCapacityL    Float        @default(200)
   doorOpen         Boolean      @default(false)
   lastCleaningAt   DateTime?    // Ultima igienizare (important DSV)
   lastHeartbeatAt  DateTime?
+
+  // SIM7672 / provisionare
+  imei             String?      @unique
+  iccid            String?
+  simOperator      String?
+  networkType      String?
+  lastRssi         Int?
+  moduleFirmware   String?
+  claimCodeHash    String?      @unique
+  claimExpiresAt   DateTime?
+  provisionedAt    DateTime?
+
+  // Poziție raportată de modul
+  locationSource   String       @default("MANUAL") // MANUAL | GNSS
+  gnssLat          Float?
+  gnssLng          Float?
+  gnssFix          Boolean      @default(false)
+  lastGnssAt       DateTime?
 
   organizationId   String?
   organization     Organization? @relation(fields: [organizationId], references: [id])
@@ -361,6 +378,7 @@ model Device {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 }
+
 enum PaymentStatus {
   PENDING
   APPROVED
