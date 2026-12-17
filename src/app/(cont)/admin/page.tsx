@@ -118,7 +118,7 @@ async function approveUser(formData: FormData) {
     where: { id: userId },
     data: {
       approvalStatus: 'APPROVED',
-      role: target.requestedRole ?? target.role, // SUPER_ADMIN se setează doar aici, la aprobare
+      role: target.requestedRole ?? target.role,
       approvedById: admin.id,
       approvedAt: new Date(),
     },
@@ -165,10 +165,61 @@ async function setPlatformStopped(formData: FormData) {
   revalidatePath('/', 'layout');
 }
 
+/** Șterge un utilizator (cu confirmare dublă pe frontend). Nu te poți șterge pe tine. */
+async function deleteUser(formData: FormData) {
+  'use server';
+  const admin = await requireSuperAdmin();
+  const userId = String(formData.get('userId') ?? '');
+  const confirmText = String(formData.get('confirmText') ?? '').trim();
+  if (!userId || userId === admin.id) return;
+
+  const target = await db.user.findUnique({ where: { id: userId } });
+  if (!target) return;
+
+  // Confirmare dublă: trebuie să tipărească exact email-ul sau "ȘTERGE"
+  if (confirmText !== target.email && confirmText !== 'ȘTERGE') return;
+
+  // Nu șterge ultimul Super Admin
+  if (target.role === 'SUPER_ADMIN') {
+    const superCount = await db.user.count({ where: { role: 'SUPER_ADMIN' } });
+    if (superCount <= 1) return;
+  }
+
+  await db.user.delete({ where: { id: userId } });
+  revalidatePath('/admin');
+}
+
+/** Șterge o fermă (organizație). Confirmare dublă. */
+async function deleteOrganization(formData: FormData) {
+  'use server';
+  await requireSuperAdmin();
+  const orgId = String(formData.get('orgId') ?? '');
+  const confirmText = String(formData.get('confirmText') ?? '').trim();
+  if (!orgId) return;
+
+  const org = await db.organization.findUnique({
+    where: { id: orgId },
+    include: { _count: { select: { users: true, devices: true } } },
+  });
+  if (!org) return;
+
+  // Confirmare dublă: tipărește numele fermei sau "ȘTERGE"
+  if (confirmText !== org.name && confirmText !== 'ȘTERGE') return;
+
+  // Opțional: refuză dacă are automate (sau forțează – aici permitem, cu avertisment pe UI)
+  // Dacă vrei să blochezi: if (org._count.devices > 0) return;
+
+  // Șterge utilizatorii asociați (sau mută-i – aici ștergem pentru simplitate)
+  await db.user.deleteMany({ where: { organizationId: orgId } });
+  await db.organization.delete({ where: { id: orgId } });
+
+  revalidatePath('/admin');
+  revalidatePath('/', 'layout');
+}
+
 /* ---------- Secțiunea: Prezentare ---------- */
 
 async function renderPrezentare(firstName: string, orgName: string, role: UserRole, platformStopped: boolean) {
-  // Luăm TOATE automatele, alertele și vânzările din sistem (fără filtru de fermă)
   const [rawDevices, rawAlerts, rawSales] = await Promise.all([
     db.device.findMany({
       include: { organization: true },
@@ -214,7 +265,6 @@ async function renderPrezentare(firstName: string, orgName: string, role: UserRo
 
   const byDay = Array.from(dailyMap.values());
 
-  // Starea efectivă: un automat oprit nu mai apare Online
   const devicesView = rawDevices.map((d) => {
     const reason = stopReasonOf(d, d.organization, platformStopped);
     return { d, reason };
@@ -421,7 +471,6 @@ async function renderFerme(q: string, platformStopped: boolean) {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {orgs.map((o) => {
-              // Oprit = platformă oprită, fermă suspendată sau automat oprit individual
               const isStopped = (d: { masterEnabled: boolean }) => platformStopped || o.isSuspended || !d.masterEnabled;
               const online = o.devices.filter((d) => !isStopped(d) && d.status === 'ONLINE').length;
               const stopped = o.devices.filter(isStopped).length;
@@ -455,7 +504,7 @@ async function renderFerme(q: string, platformStopped: boolean) {
                     ))}
                   </dl>
 
-                  <div className="mt-4 border-t border-slate-100 pt-4">
+                  <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
                     {o.isSuspended ? (
                       <form action={setFarmSuspended}>
                         <input type="hidden" name="orgId" value={o.id} />
@@ -484,6 +533,35 @@ async function renderFerme(q: string, platformStopped: boolean) {
                         </form>
                       </details>
                     )}
+
+                    {/* Ștergere fermă cu confirmare dublă */}
+                    <details>
+                      <summary className="flex w-full cursor-pointer list-none items-center justify-center rounded-xl border border-red-300 bg-red-100 px-4 py-2 text-sm font-semibold text-red-800 hover:bg-red-200 [&::-webkit-details-marker]:hidden">
+                        Șterge ferma
+                      </summary>
+                      <form action={deleteOrganization} className="mt-3 space-y-3 rounded-xl border border-red-300 bg-red-50 p-3">
+                        <p className="text-sm text-red-800">
+                          <strong>Atenție:</strong> ștergerea este ireversibilă. Vor fi șterși și utilizatorii asociați.
+                          {o._count.devices > 0 && ' Ferma are automate – datele lor vor fi afectate.'}
+                        </p>
+                        <input type="hidden" name="orgId" value={o.id} />
+                        <label className="block text-xs font-medium text-slate-700">
+                          Tipărește numele fermei sau „ȘTERGE” pentru confirmare
+                          <input
+                            name="confirmText"
+                            required
+                            placeholder={o.name}
+                            className={`${inputCls} mt-1`}
+                          />
+                        </label>
+                        <button
+                          type="submit"
+                          className="w-full rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                        >
+                          Confirmă ștergerea definitivă
+                        </button>
+                      </form>
+                    </details>
                   </div>
                 </div>
               );
@@ -503,14 +581,15 @@ async function renderFerme(q: string, platformStopped: boolean) {
           <p className="p-5 text-sm text-slate-500">{q ? 'Niciun utilizator nu se potrivește căutării.' : 'Nu există utilizatori.'}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-sm">
+            <table className="w-full min-w-[720px] text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-left text-xs font-medium text-slate-500">
                   <th className="px-5 py-2.5 font-medium">Utilizator</th>
                   <th className="px-3 py-2.5 font-medium">Rol</th>
                   <th className="px-3 py-2.5 font-medium">Fermă</th>
                   <th className="px-3 py-2.5 font-medium">Stare</th>
-                  <th className="px-5 py-2.5 text-right font-medium">Înregistrat</th>
+                  <th className="px-3 py-2.5 font-medium">Înregistrat</th>
+                  <th className="px-5 py-2.5 text-right font-medium">Acțiuni</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -527,7 +606,32 @@ async function renderFerme(q: string, platformStopped: boolean) {
                       <td className="px-3 py-2.5">
                         <Chip className={cls}>{label}</Chip>
                       </td>
-                      <td className="whitespace-nowrap px-5 py-2.5 text-right text-slate-600">{fmtDate(u.createdAt)}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">{fmtDate(u.createdAt)}</td>
+                      <td className="px-5 py-2.5 text-right">
+                        <details className="inline-block text-left">
+                          <summary className="cursor-pointer list-none rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 [&::-webkit-details-marker]:hidden">
+                            Șterge
+                          </summary>
+                          <form action={deleteUser} className="mt-2 w-64 space-y-2 rounded-xl border border-red-200 bg-white p-3 shadow-lg">
+                            <p className="text-xs text-red-800">
+                              Ștergere ireversibilă. Tipărește email-ul sau „ȘTERGE”.
+                            </p>
+                            <input type="hidden" name="userId" value={u.id} />
+                            <input
+                              name="confirmText"
+                              required
+                              placeholder={u.email}
+                              className={`${inputCls} text-xs`}
+                            />
+                            <button
+                              type="submit"
+                              className="w-full rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+                            >
+                              Confirmă ștergerea
+                            </button>
+                          </form>
+                        </details>
+                      </td>
                     </tr>
                   );
                 })}
@@ -645,6 +749,28 @@ async function renderSetari(platformStopped: boolean, platformUpdatedAt: Date | 
           Un automat funcționează doar dacă toate trei nivelurile îl permit. Nivelurile nu se suprascriu: după o repornire generală, un automat oprit individual rămâne oprit.
         </p>
       </Card>
+
+      {/* Secțiune nouă: Acțiuni avansate / periculoase pe platformă */}
+      <Card>
+        <CardHeader title="Acțiuni avansate platformă" hint="Operații ireversibile – folosește cu grijă" />
+        <div className="space-y-4 p-5">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <h3 className="text-sm font-semibold text-amber-900">Curățare date vechi</h3>
+            <p className="mt-1 text-sm text-amber-800">
+              Poți adăuga aici acțiuni de curățare a log-urilor vechi de vânzări, alerte rezolvate etc. (necesită implementare suplimentară pe server).
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <h3 className="text-sm font-semibold text-slate-900">Informații platformă</h3>
+            <p className="mt-1 text-sm text-slate-600">
+              Versiune dashboard, ultimele modificări, contact suport etc. Pot fi extinse aici.
+            </p>
+          </div>
+          <p className="text-xs text-slate-500">
+            Pentru setări suplimentare (ex. permitere înregistrări noi, notificări email, mod întreținere extins) extinde modelul <code>platformSetting</code> în Prisma.
+          </p>
+        </div>
+      </Card>
     </div>
   );
 }
@@ -748,7 +874,6 @@ export default async function ContPage({
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Starea meniului mobil. key={tab} îl resetează (închis) când schimbi secțiunea. Trebuie să fie înaintea elementelor cu peer-checked */}
       <input
         key={tab}
         id="admin-nav"
@@ -757,7 +882,6 @@ export default async function ContPage({
         aria-label="Deschide sau închide meniul"
       />
 
-      {/* Bară de sus (sub lg) */}
       <header className="fixed inset-x-0 top-0 z-30 border-b border-slate-200 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
         <div className="flex h-14 items-center gap-3 px-4">
           <label
@@ -788,14 +912,12 @@ export default async function ContPage({
         </div>
       </header>
 
-      {/* Fundal pentru meniul mobil (click = închide) */}
       <label
         htmlFor="admin-nav"
         aria-hidden="true"
         className="invisible fixed inset-0 z-40 bg-slate-900/40 opacity-0 transition-[opacity,visibility] duration-200 peer-checked:visible peer-checked:opacity-100 motion-reduce:transition-none lg:hidden"
       />
 
-      {/* Sidebar: fix pe desktop, drawer pe mobil */}
       <aside className="invisible fixed inset-y-0 left-0 z-50 flex w-[85%] max-w-xs -translate-x-full flex-col border-r border-slate-200 bg-white pt-[env(safe-area-inset-top)] shadow-xl transition-[transform,visibility] duration-200 ease-out peer-checked:visible peer-checked:translate-x-0 motion-reduce:transition-none lg:visible lg:w-64 lg:max-w-none lg:translate-x-0 lg:pt-0 lg:shadow-none">
         <div className="border-b border-slate-100 p-5">
           <div className="flex items-start justify-between gap-2">
@@ -857,7 +979,6 @@ export default async function ContPage({
         </div>
       </aside>
 
-      {/* Conținut */}
       <div className="min-w-0 pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pl-64 lg:pt-0">
         <main className="mx-auto w-full max-w-7xl p-4 sm:p-6 lg:p-8">
           {platformStopped && (

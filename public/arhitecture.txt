@@ -61,3 +61,80 @@ vender-mlk/
     │   └── tokens.css
     ├── types/
     └── middleware.ts
+
+
+
+
+
+
+    ┌──────────────────────────── AUTOMAT ────────────────────────────┐
+│                                                                  │
+│  Senzori: temperatură, nivel, ușă      Pompă / electrovalve      │
+│  POS card (Viva)                        Monetar / afișaj         │
+│            │                                   ▲                 │
+│            ▼                                   │                 │
+│     ┌─────────────┐   UART (comenzi AT)  ┌─────────────┐         │
+│     │   STM32     │ ───────────────────▶ │  SIM7672    │         │
+│     │ (firmware)  │ ◀─────────────────── │ (LTE + GNSS)│         │
+│     └─────────────┘                      └──────┬──────┘         │
+│       flash: serial, cheie API                  │ antenă LTE/GPS │
+└─────────────────────────────────────────────────┼────────────────┘
+                                                  │ HTTPS (TLS)
+                                                  ▼
+                              ┌─────────────────────────────────┐
+                              │  vendormilk.online (Vercel)     │
+                              │  POST /api/device/provision     │
+                              │  POST /api/device/telemetry     │
+                              └───────────────┬─────────────────┘
+                                              ▼
+                              ┌─────────────────────────────────┐
+                              │  Postgres (Prisma)              │
+                              │  Device, TelemetryLog, SaleLog, │
+                              │  DeviceAlert                    │
+                              └───────────────┬─────────────────┘
+                                              ▼
+                       Admin (/admin) · Fermier (/cont) · Hartă publică (/retea)
+
+
+                       POST /api/device/provision
+{ "serial":"VMLK-00143", "claimCode":"ACT-7K2M-9QXP",
+  "imei":"860000000000001", "iccid":"8940...", "firmware":"1.13.0",
+  "moduleFirmware":"A7672E_V1.x" }
+
+→ 200 { "ok":true, "apiKey":"vmlk_...", "intervalSec":60 }
+→ 403 { "error":"invalid_claim" }      (cod greșit, expirat sau folosit)
+→ 409 { "error":"imei_in_use" }
+→ 429 prea multe cereri
+
+BOOT
+ └▶ INIT_MODEM        (AT, ATE0, AT+CPIN?, AT+CREG?/CEREG?, AT+CSQ)
+     └▶ [are cheie în flash?]
+          ├─ nu ▶ PROVISION  (POST /provision) ▶ salvează cheia ▶ șterge codul
+          └─ da ▶ RUN
+RUN (buclă la 60 s)
+ ├─ citește senzori
+ ├─ GNSS (AT+CGNSSINFO), la 5 min e suficient
+ ├─ POST /telemetry
+ ├─ aplică "enabled" / "status"
+ ├─ eroare rețea? ▶ buffer vânzări + retry cu backoff (5s, 15s, 60s, 5min)
+ └─ 3 eșecuri la rând ▶ reinițializează modulul (AT+CFUN=1,1)
+
+ AT
+ATE0
+AT+CPIN?              → READY
+AT+CSQ                → +CSQ: 18,99
+AT+CEREG?             → +CEREG: 0,1 (sau 0,5)
+AT+CGSN               → IMEI
+AT+CCID               → ICCID
+AT+COPS?              → operator
+
+AT+HTTPINIT
+AT+HTTPPARA="URL","https://vendormilk.online/api/device/telemetry"
+AT+HTTPPARA="CONTENT","application/json"
+AT+HTTPPARA="USERDATA","Authorization: Bearer vmlk_..."
+AT+HTTPDATA=<lungime>,10000      → așteaptă DOWNLOAD, trimiți JSON-ul
+AT+HTTPACTION=1                  → +HTTPACTION: 1,200,<len>
+AT+HTTPREAD=0,<len>              → citești răspunsul
+AT+HTTPTERM
+AT+CGNSSPWR=1
+AT+CGNSSINFO          → lat/lng când are fix
