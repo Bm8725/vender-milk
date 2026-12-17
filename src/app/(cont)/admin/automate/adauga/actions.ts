@@ -7,7 +7,7 @@ import { db } from '@/lib/db';
 import { normalize, validateDevice, type DeviceInput, type Errors } from '@/lib/device-validation';
 
 export type CreateResult =
-  | { ok: true; id: string; serialNumber: string; apiKey: string }
+  | { ok: true; id: string; serialNumber: string; claimCode: string; expiresAt: string }
   | { ok: false; error: string; errors?: Errors };
 
 const KEYS: (keyof DeviceInput)[] = [
@@ -42,15 +42,21 @@ export async function createDevice(raw: unknown): Promise<CreateResult> {
     if (!org) return { ok: false, error: 'Ferma aleasă nu există.', errors: { organizationId: 'Alege o fermă validă.' } };
   }
 
-  // 4) Cheia: se afișează o singură dată, în baza de date stă doar hash-ul
+  // 4) Cheia API inițială (se va înlocui la provisionare) + Codul de activare (claimCode)
   const apiKey = `vmlk_${crypto.randomBytes(24).toString('hex')}`;
   const apiKeyHash = crypto.createHash('sha256').update(apiKey).digest('hex');
+
+  const claimCode = `CLM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const claimCodeHash = crypto.createHash('sha256').update(claimCode).digest('hex');
+  const claimExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // expiră în 7 zile
 
   try {
     const device = await db.device.create({
       data: {
         serialNumber: n.serialNumber,
         apiKeyHash,
+        claimCodeHash,
+        claimExpiresAt,
         firmwareVersion: n.firmwareVersion,
         publicName: n.publicName,
         organizationId: n.organizationId,
@@ -70,7 +76,13 @@ export async function createDevice(raw: unknown): Promise<CreateResult> {
     revalidatePath('/admin');
     revalidatePath('/admin/automate');
     revalidatePath('/retea');
-    return { ok: true, id: device.id, serialNumber: n.serialNumber, apiKey };
+    return {
+      ok: true,
+      id: device.id,
+      serialNumber: n.serialNumber,
+      claimCode,
+      expiresAt: claimExpiresAt.toISOString(),
+    };
   } catch (e) {
     const err = e as { code?: string; meta?: { target?: string[] | string } } | null;
     if (err?.code === 'P2002') {
