@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-type Kind = 'order' | 'rfq' | 'alert' | 'alert-critical' | 'user';
+// Pune false după ce ai verificat că merge
+const DEBUG = true;
+
+type Kind = 'order' | 'rfq' | 'alert' | 'alert-critical' | 'user' | 'info';
 
 type Item = {
   id: string;
@@ -25,6 +28,7 @@ const STYLE: Record<Kind, { bar: string; chip: string; label: string }> = {
   alert: { bar: 'bg-amber-500', chip: 'bg-amber-50 text-amber-700', label: 'Alertă' },
   'alert-critical': { bar: 'bg-red-600', chip: 'bg-red-50 text-red-700', label: 'Critic' },
   user: { bar: 'bg-emerald-600', chip: 'bg-emerald-50 text-emerald-700', label: 'Utilizator' },
+  info: { bar: 'bg-slate-500', chip: 'bg-slate-100 text-slate-700', label: 'Sistem' },
 };
 
 function Toast({ item, onClose }: { item: Item; onClose: (id: string) => void }) {
@@ -37,13 +41,11 @@ function Toast({ item, onClose }: { item: Item; onClose: (id: string) => void })
     setTimeout(() => onClose(item.id), 200);
   }, [item.id, onClose]);
 
-  // animație de intrare
   useEffect(() => {
     const raf = requestAnimationFrame(() => setShown(true));
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  // dispare singur, se oprește cât ții mouse-ul deasupra
   useEffect(() => {
     if (paused) return;
     const t = setTimeout(close, TOAST_MS);
@@ -87,33 +89,67 @@ export default function LiveNotifications() {
   const since = useRef<string | null>(null);
   const seen = useRef(new Set<string>());
   const busy = useRef(false);
+  const lastError = useRef('');
+
+  const push = useCallback((items: Item[]) => {
+    setToasts((prev) => [...prev, ...items].slice(-MAX_VISIBLE));
+  }, []);
+
+  const debugToast = useCallback(
+    (title: string, text: string) => {
+      if (!DEBUG) return;
+      push([{ id: `dbg:${Date.now()}:${Math.random()}`, kind: 'info', title, text, href: '/admin', createdAt: '' }]);
+    },
+    [push],
+  );
 
   const poll = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
-      const url = `/api/admin/notifications?since=${encodeURIComponent(
-        since.current ?? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-      )}`;
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) return;
-      const data: { now: string; items: Item[] } = await res.json();
+      // Mod test: la prima verificare cerem ultimele 24 de ore
+      const from = since.current ?? (DEBUG ? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() : null);
+      const url = from
+        ? `/api/admin/notifications?since=${encodeURIComponent(from)}`
+        : '/api/admin/notifications';
+
+      const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
+      if (!res.ok) {
+        const msg = `Eroare ${res.status}`;
+        if (lastError.current !== msg) debugToast('Endpoint notificări', msg);
+        lastError.current = msg;
+        return;
+      }
+
+      let data: { now: string; items: Item[] };
+      try {
+        data = await res.json();
+      } catch {
+        const msg = 'Răspuns invalid (probabil redirect la login)';
+        if (lastError.current !== msg) debugToast('Endpoint notificări', msg);
+        lastError.current = msg;
+        return;
+      }
+      lastError.current = '';
       since.current = data.now;
 
       const fresh = data.items.filter((i) => !seen.current.has(i.id));
       if (fresh.length === 0) return;
       fresh.forEach((i) => seen.current.add(i.id));
 
-      setToasts((prev) => [...prev, ...fresh].slice(-MAX_VISIBLE));
-      router.refresh(); // actualizează insignele din meniu
-    } catch {
-      /* rețea indisponibilă: încercăm la următorul ciclu */
+      push(fresh);
+      router.refresh();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Eroare de rețea';
+      if (lastError.current !== msg) debugToast('Notificări', msg);
+      lastError.current = msg;
     } finally {
       busy.current = false;
     }
-  }, [router]);
+  }, [router, push, debugToast]);
 
   useEffect(() => {
+    debugToast('Notificări live active', 'Componenta este montată și verifică la 10 secunde.');
     poll();
     const timer = setInterval(() => {
       if (!document.hidden) poll();
@@ -126,7 +162,7 @@ export default function LiveNotifications() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [poll]);
+  }, [poll, debugToast]);
 
   const dismiss = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
