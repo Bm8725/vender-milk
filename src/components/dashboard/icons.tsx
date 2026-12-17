@@ -54,20 +54,25 @@ const paths: Record<DIconName, React.ReactNode> = {
   x2pay: (
     <>
       <defs>
-        <linearGradient id="x2-grad" x1="3" y1="4" x2="21" y2="20" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ff7a18" />
-          <stop offset="55%" stopColor="#ff4d2e" />
-          <stop offset="100%" stopColor="#e11d48" />
+        <linearGradient id="x2pay-grad" x1="2" y1="3" x2="22" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ff8a00" />
+          <stop offset="40%" stopColor="#ff5a1f" />
+          <stop offset="100%" stopColor="#e11d2e" />
         </linearGradient>
       </defs>
-      {/* Stylized x2 mark */}
+      {/* Stylized x2 mark matching the logo */}
       <path
-        d="M5.5 6.5L10.2 12L5.5 17.5H8.2L12 13.2L15.8 17.5H18.5L13.8 12L18.5 6.5H15.8L12 10.8L8.2 6.5H5.5Z"
-        fill="url(#x2-grad)"
+        fill="url(#x2pay-grad)"
         stroke="none"
+        d="M4.2 7.2L8.8 12.2L4.2 17.2H7.1L11 13.1L14.9 17.2H17.8L13.2 12.2L17.8 7.2H14.9L11 11.3L7.1 7.2H4.2Z"
       />
-      {/* Small accent dot */}
-      <circle cx="19.2" cy="6.2" r="1.15" fill="#ff3b30" stroke="none" />
+      <path
+        fill="url(#x2pay-grad)"
+        stroke="none"
+        d="M9.8 5.8c1.8 0 3.2 1.1 3.2 2.6 0 1.2-0.7 2.1-1.8 2.4l2.6 2.4h-2.4l-2.1-2h-0.9v2h-2.1V5.8h3.5zm-1.4 3.3h1.3c0.7 0 1.1-0.3 1.1-0.8s-0.4-0.8-1.1-0.8h-1.3v1.6z"
+      />
+      {/* Small red accent dot */}
+      <circle cx="19.4" cy="6.1" r="1.05" fill="#ff3b30" stroke="none" />
     </>
   ),
 };
@@ -79,3 +84,6 @@ export function DIcon({ name, className = 'h-5 w-5' }: { name: DIconName; classN
     </svg>
   );
 }
+
+// Alias ca să meargă importurile vechi de tip { Icon }
+export const Icon = DIcon;
