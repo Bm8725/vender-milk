@@ -32,6 +32,7 @@ type NavItem = {
   icon: DIconName;
   tab?: Tab;
   badge?: number;
+  tone?: 'red' | 'blue';
   soon?: boolean;
 };
 
@@ -57,6 +58,8 @@ const fmtDateTime = (d: Date) =>
     hour: '2-digit',
     minute: '2-digit',
   });
+
+const fmtBadge = (n: number) => (n > 99 ? '99+' : String(n));
 
 function Chip({ className, children }: { className: string; children: React.ReactNode }) {
   return (
@@ -183,8 +186,8 @@ async function renderPrezentare(firstName: string, orgName: string, role: UserRo
     const key = new Date(rawDate).toISOString().slice(0, 10);
     const entry = dailyMap.get(key);
     if (entry) {
-      entry.revenue += Number(s.amount ?? s.totalAmount ?? s.price ?? 0);
-      entry.liters += Number(s.liters ?? s.volumeL ?? s.quantityL ?? 0);
+      entry.revenue += Number(s.amount ?? s.amountPaid ?? s.totalAmount ?? s.price ?? 0);
+      entry.liters += Number(s.liters ?? s.litersDispensed ?? s.volumeL ?? s.quantityL ?? 0);
     }
   }
 
@@ -583,11 +586,14 @@ export default async function ContPage({
   const tab: Tab = tabRaw === 'ferme' ? 'ferme' : tabRaw === 'setari' ? 'setari' : 'prezentare';
   const q = (qRaw ?? '').trim().slice(0, 80);
 
-  const [alertCount, pendingCount, platformRow] = await Promise.all([
+  const [alertCount, pendingCount, platformRow, newRfqCount, ordersToProcess] = await Promise.all([
     db.deviceAlert.count({ where: { isResolved: false } }),
     db.user.count({ where: { approvalStatus: 'PENDING' } }),
     db.platformSetting.findUnique({ where: { id: 'global' } }),
+    db.rfq.count({ where: { status: 'NEW' } }),
+    db.order.count({ where: { status: { in: ['PENDING', 'CONFIRMED'] } } }),
   ]);
+  const totalNotifications = alertCount + pendingCount + newRfqCount + ordersToProcess;
   const platformStopped = platformRow?.allDevicesStopped ?? false;
 
   const firstName = dbUser.fullName?.split(' ')[0] ?? 'Partener';
@@ -602,19 +608,18 @@ export default async function ContPage({
         ? await renderSetari(platformStopped, platformRow?.updatedAt ?? null)
         : await renderPrezentare(firstName, orgName, dbUser.role);
 
-const adminNav: NavItem[] = [
-  { href: '/admin', label: 'Prezentare', icon: 'dashboard', tab: 'prezentare' },
-  { href: '/admin/automate', label: 'Automate', icon: 'machine' },
-  { href: '/admin/alerte', label: 'Alerte', icon: 'bell', badge: alertCount || undefined },
-  { href: '/admin/shop', label: 'VendorMilk Shop', icon: 'vendormilk' },
-];
-
+  const adminNav: NavItem[] = [
+    { href: '/admin', label: 'Prezentare', icon: 'dashboard', tab: 'prezentare' },
+    { href: '/admin/automate', label: 'Automate', icon: 'machine' },
+    { href: '/admin/alerte', label: 'Alerte', icon: 'bell', badge: alertCount || undefined, tone: 'red' },
+    { href: '/admin/shop', label: 'VendorMilk Shop', icon: 'vendormilk' },
+  ];
 
   const businessNav: NavItem[] = [
     { href: '/admin/vanzari', label: 'Vânzări', icon: 'chart' },
     { href: '/admin/automate/adauga', label: 'Adaugă automat', icon: 'plus' },
-    { href: '/admin/oferte', label: 'Cereri ofertă', icon: 'receipt' },
-    { href: '/admin/orders', label: 'Comenzi și facturi', icon: 'receipt'},
+    { href: '/admin/oferte', label: 'Cereri ofertă', icon: 'receipt', badge: newRfqCount || undefined },
+    { href: '/admin/orders', label: 'Comenzi și facturi', icon: 'receipt', badge: ordersToProcess || undefined },
     { href: '/admin?tab=ferme', label: 'Ferme și utilizatori', icon: 'building', tab: 'ferme', badge: pendingCount || undefined },
     { href: '/admin?tab=setari', label: 'Setări platformă', icon: 'settings', tab: 'setari' },
   ];
@@ -642,7 +647,7 @@ const adminNav: NavItem[] = [
         href={item.href}
         aria-current={isActive ? 'page' : undefined}
         className={
-          'flex items-center justify-between rounded-xl px-3 py-3 text-sm lg:py-2.5 ' +
+          'flex items-center justify-between rounded-xl px-3 py-3 text-sm transition duration-150 active:scale-[0.98] lg:py-2.5 ' +
           (isActive
             ? 'bg-blue-50 font-semibold text-blue-700'
             : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900')
@@ -653,7 +658,13 @@ const adminNav: NavItem[] = [
           {item.label}
         </span>
         {item.badge !== undefined && (
-          <span className="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-semibold text-white">{item.badge}</span>
+          <span
+            className={`min-w-[1.25rem] rounded-full px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-white ${
+              item.tone === 'red' ? 'bg-red-600' : 'bg-blue-600'
+            }`}
+          >
+            {fmtBadge(item.badge)}
+          </span>
         )}
       </Link>
     );
@@ -681,20 +692,19 @@ const adminNav: NavItem[] = [
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M4 7h16M4 12h16M4 17h16" />
             </svg>
-            {alertCount + pendingCount > 0 && (
+            {totalNotifications > 0 && (
               <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white" />
             )}
           </label>
 
-      <Link href="/admin" className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Link href="/admin" className="flex min-w-0 flex-1 items-center gap-2.5">
             <span className="truncate text-base font-bold tracking-tight text-slate-900">
-              endormilk.<span className="text-red-600">online</span>
+              vendormilk.<span className="text-red-600">online</span>
             </span>
             <span className="shrink-0 rounded-md bg-blue-950/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-950">
               Dashboard
             </span>
           </Link>
-
 
           <span className="hidden max-w-[10rem] truncate rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 sm:block">
             {orgName}
@@ -770,7 +780,6 @@ const adminNav: NavItem[] = [
           </div>
         </div>
       </aside>
-
 
       {/* Conținut */}
       <div className="min-w-0 pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pl-64 lg:pt-0">
