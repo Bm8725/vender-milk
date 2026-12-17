@@ -1,4 +1,4 @@
-// src/app/api/orders/[id]/packing-slip/route.ts
+// src/app/api/orders/[id]/packing-slip/route.tsx
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
