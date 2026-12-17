@@ -455,8 +455,20 @@ model DeviceAlert {
 }
 
 model PlatformSetting {
-  id                String   @id @default("global")
-  allDevicesStopped Boolean  @default(false)
-  updatedById       String?
-  updatedAt         DateTime @updatedAt
+  id                 String   @id @default("global")
+  allDevicesStopped  Boolean  @default(false)
+  updatedById        String?
+  updatedAt          DateTime @updatedAt
+
+  // Date firmă emitentă (pentru facturi / proforme)
+  companyName        String?
+  companyCui         String?
+  companyReg         String?
+  companyAddress     String?
+  companyCity        String?
+  companyCounty      String?
+  companyEmail       String?
+  companyPhone       String?
+  companyBank        String?
+  companyIban        String?
 }
