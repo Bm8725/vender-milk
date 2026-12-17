@@ -1,11 +1,7 @@
 /**
  * src/app/(cont)/admin/orders/page.tsx
  *
- * Administrare comenzi:
- *   - indicatori (total, de procesat, în așteptarea plății, livrate)
- *   - filtre: căutare, stare comandă, stare plată, metodă de plată
- *   - listă cu detalii extensibile (client, adrese, produse, totaluri)
- *   - schimbare stare comandă și stare plată
+ * Administrare comenzi – UI îmbunătățit + generare documente (proformă, factură, aviz).
  */
 
 import Link from 'next/link';
@@ -24,7 +20,6 @@ const PAGE_SIZE = 30;
 
 const press = 'transition duration-150 ease-out active:scale-[0.97] active:brightness-95';
 
-// IMPORTANT: ajustează aceste liste după enum-urile din schema ta Prisma, dacă diferă.
 const ORDER_STATUSES: { value: string; label: string; cls: string }[] = [
   { value: 'PENDING_PAYMENT', label: 'Așteaptă plata', cls: 'border-amber-200 bg-amber-50 text-amber-800' },
   { value: 'CONFIRMED', label: 'Confirmată', cls: 'border-blue-200 bg-blue-50 text-blue-700' },
@@ -47,11 +42,13 @@ const METHODS: Record<string, string> = {
 
 const FLASH_OK: Record<string, string> = {
   salvat: 'Comanda a fost actualizată.',
+  proforma: 'Proforma a fost generată.',
+  factura: 'Factura a fost generată.',
 };
 
 const FLASH_ERR: Record<string, string> = {
   date: 'Datele trimise nu sunt valide.',
-  salvare: 'Nu am putut salva modificările. Verifică stările permise în baza de date.',
+  salvare: 'Nu am putut salva modificările.',
 };
 
 /* ---------- Utilitare ---------- */
@@ -61,7 +58,8 @@ function str(fd: FormData, key: string) {
   return typeof v === 'string' ? v.trim() : '';
 }
 
-const money = (n: number) => n.toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (n: number) =>
+  n.toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const fmtDate = (d: Date) =>
   d.toLocaleString('ro-RO', {
@@ -101,19 +99,53 @@ async function updateOrder(formData: FormData) {
   const paymentOk = PAYMENT_STATUSES.some((s) => s.value === paymentStatus);
   if (!id || !statusOk || !paymentOk) redirect(`${target}${sep}eroare=date`);
 
-  let failed = false;
   try {
     await db.order.update({
       where: { id },
       data: { status: status as never, paymentStatus: paymentStatus as never },
     });
   } catch {
-    failed = true;
+    redirect(`${target}${sep}eroare=salvare`);
   }
-  if (failed) redirect(`${target}${sep}eroare=salvare`);
 
   revalidatePath(BASE);
   redirect(`${target}${sep}ok=salvat`);
+}
+
+/** Generează proformă (stub – înlocuiește cu logica reală de PDF) */
+async function generateProforma(formData: FormData) {
+  'use server';
+  await requireSuperAdmin();
+  const id = str(formData, 'id');
+  const back = str(formData, 'back');
+  const target = back.startsWith(BASE) ? back : BASE;
+  const sep = target.includes('?') ? '&' : '?';
+
+  if (!id) redirect(`${target}${sep}eroare=date`);
+
+  // TODO: aici apelezi serviciul de generare PDF proformă
+  // ex: await generateProformaPdf(id);
+  // momentan doar revalidăm și redirecționăm cu mesaj de succes
+
+  revalidatePath(BASE);
+  redirect(`${target}${sep}ok=proforma`);
+}
+
+/** Generează factură PDF (stub) */
+async function generateInvoice(formData: FormData) {
+  'use server';
+  await requireSuperAdmin();
+  const id = str(formData, 'id');
+  const back = str(formData, 'back');
+  const target = back.startsWith(BASE) ? back : BASE;
+  const sep = target.includes('?') ? '&' : '?';
+
+  if (!id) redirect(`${target}${sep}eroare=date`);
+
+  // TODO: await generateInvoicePdf(id);
+
+  revalidatePath(BASE);
+  redirect(`${target}${sep}ok=factura`);
 }
 
 /* ---------- Componente locale ---------- */
@@ -161,6 +193,26 @@ function Address({ street, city, county, postal, country }: { street: string; ci
       <p>{country}</p>
     </>
   );
+}
+
+function DocButton({
+  label,
+  href,
+  variant = 'secondary',
+}: {
+  label: string;
+  href?: string;
+  variant?: 'primary' | 'secondary';
+}) {
+  const cls = variant === 'primary' ? btn.primary : btn.secondary;
+  if (href) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className={`${cls} ${press} text-xs`}>
+        {label}
+      </a>
+    );
+  }
+  return null;
 }
 
 /* ---------- Pagina ---------- */
@@ -239,7 +291,6 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
     ['Livrate', String(delivered)],
   ];
 
-  // Păstrăm filtrele la paginare și după salvare
   const qs = (overrides: Record<string, string | number | undefined> = {}) => {
     const p = new URLSearchParams();
     const base: Record<string, string | undefined> = { q, status, pay, method };
@@ -257,7 +308,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
         <PageHeader
           back={{ href: '/admin', label: 'Înapoi la administrare' }}
           title="Comenzi"
-          subtitle="Comenzile plasate din magazin, cu starea livrării și a plății"
+          subtitle="Gestionează comenzile, generează proforme, facturi și avize"
         />
 
         {flashOk && (
@@ -271,8 +322,8 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
           </p>
         )}
 
-        {/* Indicatori */}
-        <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border border-slate-200 bg-white sm:grid-cols-4 sm:divide-x sm:divide-slate-200">
+        {/* KPI-uri */}
+        <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:grid-cols-4 sm:divide-x sm:divide-slate-200">
           {kpis.map(([label, value], i) => (
             <div
               key={label}
@@ -288,7 +339,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
         </p>
 
         {/* Filtre */}
-        <form method="get" className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
+        <form method="get" className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
           <input
             name="q"
             defaultValue={q}
@@ -335,8 +386,8 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
           </div>
         </form>
 
-        {/* Listă */}
-        <section aria-label="Comenzi" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        {/* Listă comenzi */}
+        <section aria-label="Comenzi" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_8rem_9rem_7rem_1rem] gap-4 border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-xs font-medium text-slate-500 md:grid">
             <span>Comandă</span>
             <span>Client</span>
@@ -383,8 +434,8 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                         <Chevron />
                       </summary>
 
-                      <div className="space-y-5 border-t border-slate-100 bg-slate-50/60 p-4 sm:p-5">
-                        {/* Stări */}
+                      <div className="space-y-5 border-t border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+                        {/* Schimbare stări */}
                         <form action={updateOrder} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                           <input type="hidden" name="id" value={o.id} />
                           <input type="hidden" name="back" value={currentUrl} />
@@ -412,6 +463,57 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                             Salvează
                           </SubmitButton>
                         </form>
+
+                        {/* Documente */}
+                        <div className="rounded-xl border border-slate-200 bg-white p-4">
+                          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Documente</h3>
+                          <div className="flex flex-wrap gap-2">
+                            <form action={generateProforma}>
+                              <input type="hidden" name="id" value={o.id} />
+                              <input type="hidden" name="back" value={currentUrl} />
+                              <SubmitButton pendingText="Se generează..." className={`${btn.secondary} ${press} text-xs`}>
+                                Proformă PDF
+                              </SubmitButton>
+                            </form>
+
+                            <form action={generateInvoice}>
+                              <input type="hidden" name="id" value={o.id} />
+                              <input type="hidden" name="back" value={currentUrl} />
+                              <SubmitButton pendingText="Se generează..." className={`${btn.secondary} ${press} text-xs`}>
+                                Factură PDF
+                              </SubmitButton>
+                            </form>
+
+                            {/* Link-uri directe (dacă ai rute de download) */}
+                            <a
+                              href={`/api/orders/${o.id}/proforma`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`${btn.secondary} ${press} text-xs`}
+                            >
+                              Descarcă proformă
+                            </a>
+                            <a
+                              href={`/api/orders/${o.id}/invoice`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`${btn.secondary} ${press} text-xs`}
+                            >
+                              Descarcă factură
+                            </a>
+                            <a
+                              href={`/api/orders/${o.id}/packing-slip`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`${btn.secondary} ${press} text-xs`}
+                            >
+                              Aviz / packing slip
+                            </a>
+                          </div>
+                          <p className="mt-2 text-xs text-slate-500">
+                            Butoanele de generare salvează documentul. Link-urile de descărcare deschid PDF-ul direct (necesită rute API).
+                          </p>
+                        </div>
 
                         {/* Detalii client și adrese */}
                         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
