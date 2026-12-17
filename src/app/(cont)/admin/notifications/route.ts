@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   const sinceRaw = new URL(req.url).searchParams.get('since');
   const since = sinceRaw ? new Date(sinceRaw) : null;
 
-  // Primul apel doar fixează ora serverului (fără notificări)
+  // Primul apel fără "since" doar fixează ora serverului (fără notificări)
   if (!since || Number.isNaN(since.getTime())) {
     return NextResponse.json({ now: now.toISOString(), items: [] });
   }
