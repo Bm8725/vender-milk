@@ -1,14 +1,6 @@
 /**
  * src/app/(cont)/cont/page.tsx
- * Panoul fermei (proprietar și angajat), într-un singur fișier.
- *
- * Responsive:
- *  - desktop (≥1024 px): meniu lateral fix
- *  - tabletă și telefon: bară de sus + meniu lateral care se deschide din stânga (fără JavaScript, doar CSS)
- *
- * Ce vede fiecare:
- *  - Proprietar: tot (automate, alerte, vânzări, hartă, echipă, setări automate)
- *  - Operator (angajat): doar partea tehnică, fără bani și fără echipă
+ * Panoul fermei – dark mode + notificări cu sunet.
  */
 import { Suspense } from 'react';
 import Link from 'next/link';
@@ -22,38 +14,29 @@ import DevicesMap from '@/components/dashboard/DevicesMap';
 import AutoRefresh from '@/components/dashboard/AutoRefresh';
 import { BarChart, TankGauge } from '@/components/dashboard/charts';
 import { DIcon, type DIconName } from '@/components/dashboard/icons';
+import ThemeToggle from '@/components/dashboard/ThemeToggle';
+import NotificationSound from '@/components/dashboard/NotificationSound';
 
 const TZ = 'Europe/Bucharest';
 
-/* ================================================================== */
-/* Setări ușor de schimbat                                              */
-/* ================================================================== */
-/** După câte minute fără semnal un automat apare OFFLINE. Mărește dacă automatele raportează rar. */
 const OFFLINE_AFTER_MIN = 15;
-/** După câte ore fără igienizare apare avertismentul. */
 const CLEAN_WARN_H = 24;
-/** Temperatura de la care se colorează cu roșu (°C). */
 const TEMP_WARN = 6;
 
-/* ================================================================== */
-/* Acțiuni pe server (verifică din nou cine ești la fiecare apel)       */
-/* ================================================================== */
+/* ---------- Acțiuni server ---------- */
 async function currentMember() {
   const user = await requireAppUser();
   if (!user.organizationId) throw new Error('Contul nu este asociat unei ferme.');
   return { user, orgId: user.organizationId, isOwner: user.role === 'ORG_OWNER' };
 }
 
-/** Pasul de configurare pentru un fermier nou. */
 async function createFarm(fd: FormData) {
   'use server';
   const user = await requireAppUser();
   if (user.role !== 'ORG_OWNER' || user.organizationId) redirect('/cont');
-
   const name = String(fd.get('name') ?? '').trim().slice(0, 120);
   if (name.length < 2) redirect('/cont?info=nume_lipsa');
   const cui = String(fd.get('cui') ?? '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 20) || null;
-
   let created = false;
   try {
     const org = await db.organization.create({ data: { name, cui, billingEmail: user.email } });
@@ -66,7 +49,6 @@ async function createFarm(fd: FormData) {
   redirect(created ? '/cont' : '/cont?info=cui_duplicat');
 }
 
-/** Marchează un automat ca igienizat (proprietar și operator). */
 async function markCleaned(deviceId: string) {
   'use server';
   const { orgId } = await currentMember();
@@ -77,7 +59,6 @@ async function markCleaned(deviceId: string) {
   revalidatePath('/cont');
 }
 
-/** Închide o alertă (proprietar și operator). */
 async function resolveAlert(alertId: string) {
   'use server';
   const { orgId } = await currentMember();
@@ -87,14 +68,12 @@ async function resolveAlert(alertId: string) {
   revalidatePath('/cont');
 }
 
-/** Numele, orașul, prețul pe litru și vizibilitatea pe hartă (doar proprietar). */
 async function updateDevice(deviceId: string, fd: FormData) {
   'use server';
   const { orgId, isOwner } = await currentMember();
   if (!isOwner) throw new Error('Doar proprietarul poate modifica setările.');
   const device = await db.device.findFirst({ where: { id: deviceId, organizationId: orgId }, select: { id: true } });
   if (!device) throw new Error('Nu ai acces la acest automat.');
-
   const publicName = String(fd.get('publicName') ?? '').trim().slice(0, 80);
   if (publicName.length < 2) redirect('/cont?info=nume_lipsa#automate');
   const priceRaw = String(fd.get('price') ?? '').trim().replace(',', '.');
@@ -116,19 +95,15 @@ async function updateDevice(deviceId: string, fd: FormData) {
   redirect('/cont?info=salvat#automate');
 }
 
-/** Adaugă un operator în echipă (doar proprietar). */
 async function inviteOperator(fd: FormData) {
   'use server';
   const { orgId, isOwner } = await currentMember();
   if (!isOwner) throw new Error('Doar proprietarul poate adăuga angajați.');
-
   const email = String(fd.get('email') ?? '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) redirect('/cont?info=email_invalid#echipa');
-
   const existing = await db.user.findUnique({ where: { email }, select: { id: true, role: true, organizationId: true } });
   if (existing) {
     if (existing.organizationId === orgId) redirect('/cont?info=deja_in_echipa#echipa');
-    // un cont existent al altcuiva (fermier, admin, angajat în altă fermă) nu se poate muta de aici
     const free = existing.role === 'ORG_OPERATOR' && !existing.organizationId;
     if (!free) redirect('/cont?info=email_ocupat#echipa');
     await db.user.update({ where: { id: existing.id }, data: { organizationId: orgId } });
@@ -139,7 +114,6 @@ async function inviteOperator(fd: FormData) {
   redirect('/cont?info=invitat#echipa');
 }
 
-/** Scoate un operator din echipă (doar proprietar). */
 async function removeOperator(userId: string) {
   'use server';
   const { orgId, isOwner } = await currentMember();
@@ -151,19 +125,10 @@ async function removeOperator(userId: string) {
   redirect('/cont?info=scos#echipa');
 }
 
-/* ================================================================== */
-/* Ajutoare de afișare                                                  */
-/* ================================================================== */
+/* ---------- Utilitare ---------- */
 type Status = 'ONLINE' | 'OFFLINE' | 'MAINTENANCE' | 'OUT_OF_STOCK' | 'ALERT';
 type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
 
-/**
- * Starea afișată a unui automat.
- *  - „ultimul semnal” = cel mai recent dintre lastHeartbeatAt și ultima telemetrie primită
- *  - dacă semnalul e mai vechi de OFFLINE_AFTER_MIN → OFFLINE
- *  - dacă semnalul e recent, dar în baza de date scrie OFFLINE → ONLINE
- *  - dacă nu există niciun semnal înregistrat, rămâne starea din baza de date (nu inventăm „offline”)
- */
 function effectiveStatus(stored: Status, seen: Date | null): Status {
   if (stored === 'MAINTENANCE') return stored;
   if (!seen) return stored;
@@ -193,11 +158,11 @@ function ago(d: Date | null, empty = 'niciodată'): string {
 const hoursSince = (d: Date | null) => (d ? (Date.now() - d.getTime()) / 3_600_000 : null);
 
 const STATUS: Record<Status, { label: string; dot: string; pill: string }> = {
-  ONLINE: { label: 'Online', dot: 'bg-emerald-500', pill: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15' },
-  OFFLINE: { label: 'Offline', dot: 'bg-slate-400', pill: 'bg-slate-100 text-slate-600 ring-slate-500/15' },
-  MAINTENANCE: { label: 'Mentenanță', dot: 'bg-blue-500', pill: 'bg-blue-50 text-blue-700 ring-blue-600/15' },
-  OUT_OF_STOCK: { label: 'Stoc epuizat', dot: 'bg-amber-500', pill: 'bg-amber-50 text-amber-700 ring-amber-600/20' },
-  ALERT: { label: 'Alertă', dot: 'bg-red-500', pill: 'bg-red-50 text-red-700 ring-red-600/15' },
+  ONLINE: { label: 'Online', dot: 'bg-emerald-500', pill: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15 dark:bg-emerald-950 dark:text-emerald-300' },
+  OFFLINE: { label: 'Offline', dot: 'bg-slate-400', pill: 'bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-slate-800 dark:text-slate-300' },
+  MAINTENANCE: { label: 'Mentenanță', dot: 'bg-blue-500', pill: 'bg-blue-50 text-blue-700 ring-blue-600/15 dark:bg-blue-950 dark:text-blue-300' },
+  OUT_OF_STOCK: { label: 'Stoc epuizat', dot: 'bg-amber-500', pill: 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-950 dark:text-amber-300' },
+  ALERT: { label: 'Alertă', dot: 'bg-red-500', pill: 'bg-red-50 text-red-700 ring-red-600/15 dark:bg-red-950 dark:text-red-300' },
 };
 
 function StatusPill({ status }: { status: Status }) {
@@ -211,7 +176,7 @@ function StatusPill({ status }: { status: Status }) {
 }
 
 function Spark({ points }: { points: number[] }) {
-  if (points.length < 2) return <p className="text-[11px] text-slate-400">Încă nu există date de temperatură din ultimele 24 h.</p>;
+  if (points.length < 2) return <p className="text-[11px] text-slate-400 dark:text-slate-500">Încă nu există date de temperatură din ultimele 24 h.</p>;
   const W = 160, H = 34, pad = 3;
   const lo = Math.min(...points);
   const hi = Math.max(...points);
@@ -225,22 +190,22 @@ function Spark({ points }: { points: number[] }) {
         <path d={`${line} L${x(points.length - 1)} ${H} L${x(0)} ${H} Z`} fill="currentColor" opacity="0.1" />
         <path d={line} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
-      <p className="mt-1 flex justify-between text-[11px] text-slate-400"><span>24 h · min {num(lo)} °C</span><span>max {num(hi)} °C</span></p>
+      <p className="mt-1 flex justify-between text-[11px] text-slate-400 dark:text-slate-500"><span>24 h · min {num(lo)} °C</span><span>max {num(hi)} °C</span></p>
     </div>
   );
 }
 
 function Kpi({ label, value, hint, icon, tone }: { label: string; value: string; hint?: string; icon: DIconName; tone: string }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-medium text-slate-500 sm:text-sm">{label}</p>
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:text-sm">{label}</p>
         <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 sm:rounded-xl ${tone}`}>
           <DIcon name={icon} className="h-4 w-4 sm:h-[1.15rem] sm:w-[1.15rem]" />
         </span>
       </div>
-      <p className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:mt-3 sm:text-2xl">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+      <p className="mt-2 text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:mt-3 sm:text-2xl">{value}</p>
+      {hint && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
     </div>
   );
 }
@@ -248,11 +213,11 @@ function Kpi({ label, value, hint, icon, tone }: { label: string; value: string;
 function Panel({ id, title, hint, right, children }: { id?: string; title: string; hint?: string; right?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section id={id} className="scroll-mt-20 lg:scroll-mt-6">
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-            {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+            {hint && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
           </div>
           {right}
         </div>
@@ -263,11 +228,11 @@ function Panel({ id, title, hint, right, children }: { id?: string; title: strin
 }
 
 const inputCls =
-  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
+  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500';
 const btnPrimary =
   'inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
 const btnSmall =
-  'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
+  'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700';
 
 const INFO: Record<string, { tone: 'ok' | 'err'; text: string }> = {
   invitat: { tone: 'ok', text: 'Operatorul a fost adăugat. Când își face cont cu acest email, intră automat în ferma ta.' },
@@ -281,11 +246,6 @@ const INFO: Record<string, { tone: 'ok' | 'err'; text: string }> = {
   cui_duplicat: { tone: 'err', text: 'Există deja o firmă cu acest CUI.' },
 };
 
-/**
- * Meniul lateral de pe telefon / tabletă se deschide cu #meniu-mobil în adresă (pseudo-clasa :target),
- * deci merge fără JavaScript, se închide singur când apeși un link și butonul „înapoi” îl închide.
- * „#inchis” nu există în pagină, deci închiderea nu face derulare.
- */
 const DRAWER_CSS = `
 #meniu-mobil { visibility: hidden; }
 #meniu-mobil:target { visibility: visible; }
@@ -298,9 +258,7 @@ body:has(#meniu-mobil:target) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { #meniu-mobil .vm-scrim, #meniu-mobil .vm-panel { transition: none; } }
 `;
 
-/* ================================================================== */
-/* Tipuri pentru afișare                                                */
-/* ================================================================== */
+/* ---------- Tipuri ---------- */
 type DeviceRow = {
   id: string; publicName: string; serialNumber: string; city: string | null; status: Status;
   temp: number | null; levelL: number | null; capacity: number; door: boolean;
@@ -321,9 +279,7 @@ type ViewProps = {
   mapDevices: MapDevice[]; info: string | null; filter: Filter;
 };
 
-/* ================================================================== */
-/* Pagina                                                               */
-/* ================================================================== */
+/* ---------- View ---------- */
 function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, sales, team, mapDevices, info, filter }: ViewProps) {
   const online = devices.filter((d) => d.status === 'ONLINE').length;
   const offline = devices.filter((d) => d.status === 'OFFLINE').length;
@@ -356,29 +312,31 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
   ];
   const sevDot: Record<Severity, string> = { CRITICAL: 'bg-red-500', WARNING: 'bg-amber-500', INFO: 'bg-blue-500' };
 
-  /** Conținutul meniului lateral: același pe desktop și în sertarul de pe telefon. */
   const sidebarBody = (
     <>
-      <div className="border-b border-slate-100 px-5 py-5">
+      <div className="border-b border-slate-100 px-5 py-5 dark:border-slate-800">
         <Link href="/" aria-label="Site public"><Logo /></Link>
-        <p className="mt-3 truncate rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600">{orgName}</p>
+        <p className="mt-3 truncate rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{orgName}</p>
       </div>
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-5" aria-label="Secțiuni">
         {nav.map((n) => (
-          <a key={n.href} href={n.href} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:bg-slate-100 lg:py-2.5">
+          <a key={n.href} href={n.href} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100 lg:py-2.5">
             <DIcon name={n.icon} className="h-[1.15rem] w-[1.15rem] text-slate-400" />
             <span className="flex-1">{n.label}</span>
             {n.badge ? <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">{n.badge}</span> : null}
           </a>
         ))}
       </nav>
-      <div className="space-y-3 border-t border-slate-100 p-4">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-slate-900">{fullName}</p>
-          <p className="truncate text-xs text-slate-500">{isOwner ? 'Proprietar fermă' : 'Operator teren'}</p>
+      <div className="space-y-3 border-t border-slate-100 p-4 dark:border-slate-800">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{fullName}</p>
+            <p className="truncate text-xs text-slate-500 dark:text-slate-400">{isOwner ? 'Proprietar fermă' : 'Operator teren'}</p>
+          </div>
+          <ThemeToggle />
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/" className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-medium text-slate-600 hover:bg-slate-50">Site public</Link>
+          <Link href="/" className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">Site public</Link>
           <LogoutButton />
         </div>
       </div>
@@ -386,32 +344,33 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 lg:pl-64">
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:pl-64">
+      <NotificationSound alertCount={alerts.length} />
       <style dangerouslySetInnerHTML={{ __html: DRAWER_CSS }} />
 
-      {/* ---------- Desktop: meniu lateral fix ---------- */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">{sidebarBody}</aside>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:flex">{sidebarBody}</aside>
 
-      {/* ---------- Tabletă / telefon: bară de sus ---------- */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-3 backdrop-blur sm:px-5 lg:hidden">
-        <a href="#meniu-mobil" aria-label="Deschide meniul" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition active:scale-90">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 sm:px-5 lg:hidden">
+        <a href="#meniu-mobil" aria-label="Deschide meniul" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition active:scale-90 dark:bg-slate-800 dark:text-slate-200">
           <DIcon name="menu" />
         </a>
         <div className="min-w-0 flex-1 text-center">
           <p className="truncate text-sm font-bold">{orgName}</p>
-          <p className="truncate text-[11px] text-slate-500">{isOwner ? 'Proprietar' : 'Operator'}</p>
+          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{isOwner ? 'Proprietar' : 'Operator'}</p>
         </div>
-        <a href="#alerte" aria-label={`Alerte active: ${alerts.length}`} className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 transition active:scale-90">
-          <DIcon name="bell" className="h-5 w-5" />
-          {alerts.length > 0 && <span className="absolute right-1 top-1 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-4 text-white">{alerts.length > 99 ? '99+' : alerts.length}</span>}
-        </a>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <a href="#alerte" aria-label={`Alerte active: ${alerts.length}`} className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 transition active:scale-90 dark:bg-slate-800 dark:text-slate-300">
+            <DIcon name="bell" className="h-5 w-5" />
+            {alerts.length > 0 && <span className="absolute right-1 top-1 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-4 text-white">{alerts.length > 99 ? '99+' : alerts.length}</span>}
+          </a>
+        </div>
       </header>
 
-      {/* ---------- Tabletă / telefon: meniu lateral (sertar din stânga) ---------- */}
       <div id="meniu-mobil" role="dialog" aria-label="Meniu" className="fixed inset-0 z-50 lg:hidden">
         <a href="#inchis" aria-label="Închide meniul" className="vm-scrim absolute inset-0 bg-black/45 backdrop-blur-sm" />
-        <aside className="vm-panel absolute inset-y-0 left-0 flex w-[85%] max-w-xs flex-col bg-white shadow-2xl">
-          <a href="#inchis" aria-label="Închide meniul" className="absolute right-3 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+        <aside className="vm-panel absolute inset-y-0 left-0 flex w-[85%] max-w-xs flex-col bg-white shadow-2xl dark:bg-slate-900">
+          <a href="#inchis" aria-label="Închide meniul" className="absolute right-3 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             <DIcon name="x" className="h-4 w-4" />
           </a>
           {sidebarBody}
@@ -420,43 +379,41 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
 
       <main className="mx-auto w-full max-w-6xl space-y-8 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {msg && (
-          <p role="status" className={`rounded-xl border px-4 py-3 text-sm ${msg.tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>{msg.text}</p>
+          <p role="status" className={`rounded-xl border px-4 py-3 text-sm ${msg.tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-200'}`}>{msg.text}</p>
         )}
 
-        {/* ---------- Prezentare ---------- */}
         <section id="prezentare" className="scroll-mt-20 lg:scroll-mt-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight sm:text-[1.7rem]">Bună, {firstName}</h1>
-              <p className="mt-1 text-sm text-slate-500"><span className="capitalize">{today}</span> · {orgName}</p>
+              <h1 className="text-2xl font-bold tracking-tight dark:text-slate-100 sm:text-[1.7rem]">Bună, {firstName}</h1>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400"><span className="capitalize">{today}</span> · {orgName}</p>
             </div>
             <div className="flex flex-col items-start gap-0.5 sm:items-end">
               <AutoRefresh seconds={15} />
-              <span className="text-[11px] text-slate-400">Actualizat la {clock(now)}</span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">Actualizat la {clock(now)}</span>
             </div>
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <Kpi label="Automate online" value={`${online} / ${devices.length}`} icon="machine" tone={online === devices.length ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'} hint={devices.length - online > 0 ? `${offline} offline · ${problems} cu probleme` : 'Toate funcționează'} />
-            <Kpi label="Alerte active" value={String(alerts.length)} icon="bell" tone={alerts.length ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'} hint={alerts.length ? 'Vezi secțiunea Alerte' : 'Nicio problemă'} />
+            <Kpi label="Automate online" value={`${online} / ${devices.length}`} icon="machine" tone={online === devices.length ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400' : 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400'} hint={devices.length - online > 0 ? `${offline} offline · ${problems} cu probleme` : 'Toate funcționează'} />
+            <Kpi label="Alerte active" value={String(alerts.length)} icon="bell" tone={alerts.length ? 'bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400'} hint={alerts.length ? 'Vezi secțiunea Alerte' : 'Nicio problemă'} />
             {isOwner && sales ? (
               <>
-                <Kpi label="Venit, 14 zile" value={money(sales.revenue)} icon="chart" tone="bg-emerald-50 text-emerald-600" hint={`${int(sales.count)} vânzări`} />
-                <Kpi label="Litri vânduți" value={`${int(sales.liters)} L`} icon="drop" tone="bg-blue-50 text-blue-600" hint="Ultimele 14 zile" />
+                <Kpi label="Venit, 14 zile" value={money(sales.revenue)} icon="chart" tone="bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400" hint={`${int(sales.count)} vânzări`} />
+                <Kpi label="Litri vânduți" value={`${int(sales.liters)} L`} icon="drop" tone="bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400" hint="Ultimele 14 zile" />
               </>
             ) : (
               <>
-                <Kpi label="Nivel mediu" value={avgLevel != null ? `${avgLevel}%` : '—'} icon="drop" tone={avgLevel != null && avgLevel < 25 ? 'bg-amber-50 text-amber-600' : 'bg-blue-50 text-blue-600'} hint="În toate tancurile" />
-                <Kpi label="Igienizări de făcut" value={String(cleaningDue)} icon="shield" tone={cleaningDue ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'} hint={`Mai vechi de ${CLEAN_WARN_H} h`} />
+                <Kpi label="Nivel mediu" value={avgLevel != null ? `${avgLevel}%` : '—'} icon="drop" tone={avgLevel != null && avgLevel < 25 ? 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' : 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400'} hint="În toate tancurile" />
+                <Kpi label="Igienizări de făcut" value={String(cleaningDue)} icon="shield" tone={cleaningDue ? 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400'} hint={`Mai vechi de ${CLEAN_WARN_H} h`} />
               </>
             )}
           </div>
         </section>
 
-        {/* ---------- Automate ---------- */}
         <section id="automate" className="scroll-mt-20 lg:scroll-mt-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold">Automatele tale</h2>
+            <h2 className="text-base font-semibold dark:text-slate-100">Automatele tale</h2>
             {devices.length > 1 && (
               <nav className="flex gap-1.5 overflow-x-auto" aria-label="Filtrează automatele">
                 {chips.map((c) => (
@@ -464,9 +421,9 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                     key={c.key}
                     href={c.key === 'toate' ? '/cont#automate' : `/cont?stare=${c.key}#automate`}
                     aria-current={filter === c.key ? 'true' : undefined}
-                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${filter === c.key ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'}`}
+                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${filter === c.key ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}
                   >
-                    {c.label} <span className={filter === c.key ? 'text-blue-100' : 'text-slate-400'}>{c.count}</span>
+                    {c.label} <span className={filter === c.key ? 'text-blue-100' : 'text-slate-400 dark:text-slate-500'}>{c.count}</span>
                   </Link>
                 ))}
               </nav>
@@ -474,13 +431,13 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
           </div>
 
           {devices.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-              <p className="text-sm font-semibold text-slate-900">Nu ai încă automate în cont</p>
-              <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">Automatele sunt alocate de echipa Vender-MLK și apar aici imediat, cu starea în timp real.</p>
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center dark:border-slate-700 dark:bg-slate-900">
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Nu ai încă automate în cont</p>
+              <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500 dark:text-slate-400">Automatele sunt alocate de echipa Vender-MLK și apar aici imediat, cu starea în timp real.</p>
               <Link href="/cerere-oferta" className={`${btnPrimary} mt-5`}>Cere o ofertă</Link>
             </div>
           ) : shown.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-500">Niciun automat în această categorie.</p>
+            <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">Niciun automat în această categorie.</p>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {shown.map((d) => {
@@ -489,11 +446,11 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                 const cleanLate = cleanH === null || cleanH > CLEAN_WARN_H;
                 const hot = d.temp != null && d.temp > TEMP_WARN;
                 return (
-                  <article key={d.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <article key={d.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h3 className="truncate text-[0.95rem] font-semibold text-slate-900">{d.publicName}</h3>
-                        <p className="mt-0.5 truncate text-xs text-slate-500">{d.serialNumber}{d.city ? ` · ${d.city}` : ''}</p>
+                        <h3 className="truncate text-[0.95rem] font-semibold text-slate-900 dark:text-slate-100">{d.publicName}</h3>
+                        <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{d.serialNumber}{d.city ? ` · ${d.city}` : ''}</p>
                       </div>
                       <StatusPill status={d.status} />
                     </div>
@@ -502,14 +459,14 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                       <TankGauge level={d.levelL} capacity={d.capacity} className="h-[4.5rem] w-12 shrink-0" />
                       <dl className="grid flex-1 grid-cols-2 gap-3">
                         <div>
-                          <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Temperatură</dt>
-                          <dd className={`mt-0.5 text-xl font-bold tracking-tight ${hot ? 'text-red-600' : 'text-slate-900'}`}>{d.temp != null ? `${num(d.temp)} °C` : '—'}</dd>
+                          <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Temperatură</dt>
+                          <dd className={`mt-0.5 text-xl font-bold tracking-tight ${hot ? 'text-red-600' : 'text-slate-900 dark:text-slate-100'}`}>{d.temp != null ? `${num(d.temp)} °C` : '—'}</dd>
                         </div>
                         <div>
-                          <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Nivel</dt>
-                          <dd className="mt-0.5 text-xl font-bold tracking-tight text-slate-900">
+                          <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Nivel</dt>
+                          <dd className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
                             {pct != null ? `${pct}%` : '—'}
-                            {d.levelL != null && <span className="ml-1 text-xs font-medium text-slate-500">{Math.round(d.levelL)} L</span>}
+                            {d.levelL != null && <span className="ml-1 text-xs font-medium text-slate-500 dark:text-slate-400">{Math.round(d.levelL)} L</span>}
                           </dd>
                         </div>
                       </dl>
@@ -517,9 +474,9 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
 
                     <div className="mt-4"><Spark points={d.spark} /></div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-xs">
-                      <span className="text-slate-500">{d.seen ? `Semnal ${ago(d.seen)}` : 'Fără semnal înregistrat'}</span>
-                      <span className={cleanLate ? 'font-medium text-amber-600' : 'text-slate-500'}>{d.cleaning ? `Igienizat ${ago(d.cleaning)}` : 'Fără igienizare'}</span>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                      <span className="text-slate-500 dark:text-slate-400">{d.seen ? `Semnal ${ago(d.seen)}` : 'Fără semnal înregistrat'}</span>
+                      <span className={cleanLate ? 'font-medium text-amber-600' : 'text-slate-500 dark:text-slate-400'}>{d.cleaning ? `Igienizat ${ago(d.cleaning)}` : 'Fără igienizare'}</span>
                       {d.door && <span className="font-medium text-amber-600">Ușă deschisă</span>}
                     </div>
 
@@ -529,28 +486,28 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                       </form>
                     </div>
 
-                    <details className="group mt-4 border-t border-slate-100 pt-3">
-                      <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-600 hover:text-slate-900 [&::-webkit-details-marker]:hidden">
+                    <details className="group mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+                      <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100 [&::-webkit-details-marker]:hidden">
                         {isOwner ? 'Detalii și setări' : 'Detalii'}
                         <DIcon name="back" className="h-3.5 w-3.5 -rotate-90 transition group-open:rotate-90" />
                       </summary>
                       <dl className="mt-3 space-y-2 text-xs">
-                        <div className="flex justify-between gap-3"><dt className="text-slate-500">Capacitate tanc</dt><dd className="font-medium text-slate-800">{int(d.capacity)} L</dd></div>
-                        <div className="flex justify-between gap-3"><dt className="text-slate-500">Firmware</dt><dd className="font-medium text-slate-800">{d.firmware}</dd></div>
-                        <div className="flex justify-between gap-3"><dt className="text-slate-500">Ultima igienizare</dt><dd className="font-medium text-slate-800">{d.cleaning ? dateTime(d.cleaning) : '—'}</dd></div>
-                        <div className="flex justify-between gap-3"><dt className="text-slate-500">Ultimul semnal</dt><dd className="font-medium text-slate-800">{d.seen ? dateTime(d.seen) : '—'}</dd></div>
-                        {isOwner && <div className="flex justify-between gap-3"><dt className="text-slate-500">Preț pe litru</dt><dd className="font-medium text-slate-800">{d.price != null ? money(d.price) : '—'}</dd></div>}
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Capacitate tanc</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{int(d.capacity)} L</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Firmware</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.firmware}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Ultima igienizare</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.cleaning ? dateTime(d.cleaning) : '—'}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Ultimul semnal</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.seen ? dateTime(d.seen) : '—'}</dd></div>
+                        {isOwner && <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Preț pe litru</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.price != null ? money(d.price) : '—'}</dd></div>}
                       </dl>
 
                       {isOwner && (
-                        <form action={updateDevice.bind(null, d.id)} className="mt-4 space-y-3 border-t border-slate-100 pt-4">
-                          <label className="block text-xs font-medium text-slate-600">Nume afișat<input name="publicName" defaultValue={d.publicName} required maxLength={80} className={`${inputCls} mt-1`} /></label>
+                        <form action={updateDevice.bind(null, d.id)} className="mt-4 space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                          <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Nume afișat<input name="publicName" defaultValue={d.publicName} required maxLength={80} className={`${inputCls} mt-1`} /></label>
                           <div className="grid grid-cols-2 gap-3">
-                            <label className="block text-xs font-medium text-slate-600">Localitate<input name="city" defaultValue={d.city ?? ''} maxLength={60} className={`${inputCls} mt-1`} /></label>
-                            <label className="block text-xs font-medium text-slate-600">Preț / litru (lei)<input name="price" defaultValue={d.price ?? ''} inputMode="decimal" placeholder="5,50" className={`${inputCls} mt-1`} /></label>
+                            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Localitate<input name="city" defaultValue={d.city ?? ''} maxLength={60} className={`${inputCls} mt-1`} /></label>
+                            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Preț / litru (lei)<input name="price" defaultValue={d.price ?? ''} inputMode="decimal" placeholder="5,50" className={`${inputCls} mt-1`} /></label>
                           </div>
-                          <label className="flex items-start gap-2.5 text-xs text-slate-600">
-                            <input type="checkbox" name="isPublic" defaultChecked={d.isPublic} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600" />
+                          <label className="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+                            <input type="checkbox" name="isPublic" defaultChecked={d.isPublic} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 dark:border-slate-600" />
                             <span>Apare pe harta publică, cu prețul pe litru</span>
                           </label>
                           <button type="submit" className={btnPrimary}>Salvează</button>
@@ -564,18 +521,17 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
           )}
         </section>
 
-        {/* ---------- Alerte ---------- */}
-        <Panel id="alerte" title="Alerte active" right={<span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${alerts.length ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>{alerts.length}</span>}>
+        <Panel id="alerte" title="Alerte active" right={<span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${alerts.length ? 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'}`}>{alerts.length}</span>}>
           {alerts.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-slate-500">Nicio alertă. Totul funcționează normal.</p>
+            <p className="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">Nicio alertă. Totul funcționează normal.</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {alerts.map((a) => (
                 <li key={a.id} className="flex items-start gap-3 px-5 py-3.5">
                   <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${sevDot[a.severity]}`} aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-900">{a.message}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">{a.device} · {ago(a.createdAt)}</p>
+                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{a.message}</p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{a.device} · {ago(a.createdAt)}</p>
                   </div>
                   <form action={resolveAlert.bind(null, a.id)}><button type="submit" className={btnSmall}>Rezolvă</button></form>
                 </li>
@@ -584,12 +540,11 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
           )}
         </Panel>
 
-        {/* ---------- Vânzări (doar proprietar) ---------- */}
         {isOwner && sales && (
           <Panel id="vanzari" title="Venit pe zile" hint="Ultimele 14 zile, în lei">
             <div className="p-5">
               {sales.count === 0 ? (
-                <p className="py-8 text-center text-sm text-slate-500">Nicio vânzare în ultimele 14 zile.</p>
+                <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">Nicio vânzare în ultimele 14 zile.</p>
               ) : (
                 <BarChart label="Venit pe zile" valueSuffix=" lei" data={sales.byDay.map((d) => ({ key: d.date, value: Math.round(d.revenue) }))} />
               )}
@@ -597,7 +552,6 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
           </Panel>
         )}
 
-        {/* ---------- Hartă ---------- */}
         {hasGps && (
           <Panel id="harta" title="Locațiile automatelor tale" hint="Apasă pe un pin pentru temperatură și stoc">
             <div className="overflow-hidden rounded-b-2xl">
@@ -606,7 +560,6 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
           </Panel>
         )}
 
-        {/* ---------- Echipă (doar proprietar) ---------- */}
         {isOwner && team && (
           <Panel id="echipa" title={`Echipa fermei (${team.length})`} hint="Operatorii văd starea tehnică și pot marca igienizări, fără acces la încasări">
             <div className="space-y-4 p-5">
@@ -614,19 +567,19 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                 <input type="email" name="email" required placeholder="Email angajat, ex: ion@ferma.ro" className={inputCls} aria-label="Email angajat" />
                 <button type="submit" className={`${btnPrimary} shrink-0`}>Adaugă operator</button>
               </form>
-              <p className="text-xs text-slate-500">Persoana își face cont cu acest email și intră automat în ferma ta.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Persoana își face cont cu acest email și intră automat în ferma ta.</p>
 
-              <ul className="divide-y divide-slate-100 text-sm">
+              <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
                 {team.map((u) => (
                   <li key={u.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-slate-900">{u.fullName ?? u.email}</p>
-                      <p className="truncate text-xs text-slate-500">{u.email}</p>
+                      <p className="truncate font-medium text-slate-900 dark:text-slate-100">{u.fullName ?? u.email}</p>
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">{u.email}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">{u.role === 'ORG_OWNER' ? 'Proprietar' : 'Operator'}</span>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{u.role === 'ORG_OWNER' ? 'Proprietar' : 'Operator'}</span>
                       {u.role === 'ORG_OPERATOR' && (
-                        <form action={removeOperator.bind(null, u.id)}><button type="submit" className={`${btnSmall} text-red-600`}>Scoate</button></form>
+                        <form action={removeOperator.bind(null, u.id)}><button type="submit" className={`${btnSmall} text-red-600 dark:text-red-400`}>Scoate</button></form>
                       )}
                     </div>
                   </li>
@@ -640,9 +593,7 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
   );
 }
 
-/* ================================================================== */
-/* Citirea datelor                                                      */
-/* ================================================================== */
+/* ---------- Data ---------- */
 type SP = { info?: string; stare?: string };
 
 async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
@@ -652,27 +603,26 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireAppUser();
   if (user.role === 'SUPER_ADMIN') redirect('/admin');
 
-  // Fără fermă: proprietarul o configurează, operatorul așteaptă să fie adăugat
   if (!user.organizationId) {
     const msg = info ? INFO[info] : null;
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-        <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+        <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
           {user.role === 'ORG_OWNER' ? (
             <form action={createFarm} className="space-y-4">
               <div>
-                <h1 className="text-xl font-bold text-slate-900">Configurează-ți ferma</h1>
-                <p className="mt-1 text-sm text-slate-500">Ultimul pas înainte să îți vezi automatele.</p>
+                <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Configurează-ți ferma</h1>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Ultimul pas înainte să îți vezi automatele.</p>
               </div>
-              {msg && <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">{msg.text}</p>}
+              {msg && <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-200">{msg.text}</p>}
               <input name="name" required maxLength={120} placeholder="Nume fermă sau firmă *" className={inputCls} aria-label="Nume fermă" />
               <input name="cui" maxLength={20} placeholder="CUI (opțional), ex: RO12345678" className={inputCls} aria-label="CUI" />
               <button type="submit" className={`${btnPrimary} w-full`}>Salvează și continuă</button>
             </form>
           ) : (
             <div className="text-center">
-              <h1 className="text-lg font-bold text-slate-900">Contul nu este asociat unei ferme</h1>
-              <p className="mt-2 text-sm text-slate-500">Cere proprietarului fermei să te adauge în echipă, cu aceeași adresă de email.</p>
+              <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">Contul nu este asociat unei ferme</h1>
+              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Cere proprietarului fermei să te adauge în echipă, cu aceeași adresă de email.</p>
             </div>
           )}
           <div className="flex justify-center"><LogoutButton /></div>
@@ -695,14 +645,12 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
       orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
       take: 30,
     }),
-    // ultimele 24 h de temperatură: pentru graficul mic și pentru „ultimul semnal”
     db.telemetryLog.findMany({
       where: { recordedAt: { gte: since24h }, device: { organizationId: orgId } },
       select: { deviceId: true, tempC: true, recordedAt: true },
       orderBy: { recordedAt: 'desc' },
       take: 6000,
     }),
-    // banii se citesc DOAR pentru proprietar; operatorul nu primește nicio sumă
     isOwner
       ? db.saleLog.findMany({
           where: { soldAt: { gte: since14 }, device: { organizationId: orgId } },
@@ -715,7 +663,6 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
       : Promise.resolve(null),
   ]);
 
-  // telemetrie pe automat: cel mai recent semnal + puncte pentru grafic (maxim 48)
   const lastTelemetry = new Map<string, Date>();
   const tempsByDevice = new Map<string, number[]>();
   for (const t of telemetryRows) {
@@ -725,7 +672,7 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
     tempsByDevice.set(t.deviceId, arr);
   }
   const sparkFor = (id: string) => {
-    const all = (tempsByDevice.get(id) ?? []).slice().reverse(); // vechi → nou
+    const all = (tempsByDevice.get(id) ?? []).slice().reverse();
     if (all.length <= 48) return all;
     const step = all.length / 48;
     return Array.from({ length: 48 }, (_, i) => all[Math.floor(i * step)]);
@@ -808,10 +755,10 @@ export default function ContPage({ searchParams }: { searchParams: Promise<SP> }
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen animate-pulse bg-slate-50 p-6 lg:pl-72" aria-busy="true">
-          <div className="h-8 w-56 rounded-lg bg-slate-200" />
+        <div className="min-h-screen animate-pulse bg-slate-50 p-6 dark:bg-slate-950 lg:pl-72" aria-busy="true">
+          <div className="h-8 w-56 rounded-lg bg-slate-200 dark:bg-slate-800" />
           <div className="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 rounded-2xl bg-slate-200/70" />)}
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />)}
           </div>
         </div>
       }
