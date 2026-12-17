@@ -15,22 +15,38 @@ export function SubmitButton({
   children,
   pendingText,
   className = '',
+  name,
+  value,
+  disabled,
+  pressed,
 }: {
   children: React.ReactNode;
   pendingText?: string;
   className?: string;
+  name?: string;
+  value?: string;
+  disabled?: boolean;
+  pressed?: boolean;
 }) {
-  const { pending } = useFormStatus();
+  const { pending, data } = useFormStatus();
+  // Spinner doar pe butonul apăsat (când sunt mai multe butoane în același formular)
+  const mine = pending && (!name || data?.get(name) === value);
+
   return (
     <button
       type="submit"
-      disabled={pending}
-      aria-busy={pending}
-      className={`${className} transition duration-150 ease-out active:scale-[0.97] active:brightness-95 disabled:cursor-wait disabled:opacity-70`}
+      name={name}
+      value={value}
+      disabled={pending || disabled}
+      aria-busy={mine}
+      aria-pressed={pressed}
+      className={`${className} transition duration-150 ease-out active:scale-[0.97] active:brightness-95 disabled:cursor-not-allowed disabled:opacity-60 ${
+        pending ? 'cursor-wait' : ''
+      }`}
     >
       <span className="inline-flex items-center justify-center gap-2">
-        {pending && <Spinner />}
-        {pending && pendingText ? pendingText : children}
+        {mine && <Spinner />}
+        {mine && pendingText ? pendingText : children}
       </span>
     </button>
   );

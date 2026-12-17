@@ -1,10 +1,16 @@
 /***
- * Detaliu automat (aceeași locație ca fișierul tău actual, ex: src/app/(cont)/cont/automate/[id]/page.tsx)
+ * Detaliu automat (ex: src/app/(cont)/cont/automate/[id]/page.tsx)
  *
  * Vizibilitate pe roluri:
  * - ORG_OPERATOR : telemetrie, status, igienizare, alerte, detalii de bază. Fără date financiare.
- * - ORG_OWNER    : tot ce are operatorul + vânzări, preț/afișare publică, parametri tehnici, cheie API.
- * - SUPER_ADMIN  : tot ce are proprietarul + alocare fermă și detalii interne (terminal Viva, ID).
+ * - ORG_OWNER    : tot ce are operatorul + vânzări, preț/afișare publică, parametri tehnici.
+ * - SUPER_ADMIN  : tot ce are proprietarul + control master, alocare fermă, cheie API, detalii interne.
+ *
+ * Logica de stare (de la cea mai puternică la cea mai slabă):
+ *   1. Oprit (platformă > fermă > automat)  -> automatul nu funcționează, indiferent de status
+ *   2. Fără semnal (heartbeat vechi)
+ *   3. Statusul setat: ONLINE / MAINTENANCE / OUT_OF_STOCK (manual) sau ALERT / OFFLINE (sistem)
+ * Oprirea master NU modifică statusul: la repornire automatul revine la statusul de dinainte.
  */
 
 import type { ReactNode } from 'react';
@@ -16,6 +22,7 @@ import { TankGauge } from '@/components/dashboard/charts';
 import AlertList from '@/components/dashboard/AlertList';
 import { DeviceSettingsForm, RotateKeyPanel } from '@/components/dashboard/forms';
 import AutoRefresh from '@/components/dashboard/AutoRefresh';
+import { SubmitButton } from '@/components/dashboard/submit-button';
 import { Card, CardHeader, PageHeader, StatusPill, btn, inputCls } from '@/components/dashboard/ui';
 import { fmtNum, timeAgo } from '@/lib/format';
 import type { AlertView } from '@/modules/dashboard/types';
@@ -26,13 +33,23 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 // Fără heartbeat de mai mult de atât = considerăm automatul fără semnal
 const STALE_HEARTBEAT_MS = 15 * 60 * 1000;
-// Praguri orientative pentru culoarea temperaturii (doar vizual), ajustează după normele tale
+// Peste acest interval de la ultima igienizare afișăm avertisment (ajustează după norme)
+const CLEAN_WARN_MS = DAY;
+// Praguri orientative pentru culoarea temperaturii (doar vizual)
 const TEMP_WARN_C = 4;
 const TEMP_BAD_C = 6;
 
 // Statusuri pe care un utilizator le poate seta manual (ALERT/OFFLINE le setează doar sistemul)
 const MANUAL_STATUSES = ['ONLINE', 'MAINTENANCE', 'OUT_OF_STOCK'] as const;
 type ManualStatus = (typeof MANUAL_STATUSES)[number];
+
+const STATUS_LABEL: Record<string, string> = {
+  ONLINE: 'Online',
+  MAINTENANCE: 'Mentenanță',
+  OUT_OF_STOCK: 'Stoc epuizat',
+  ALERT: 'Alertă',
+  OFFLINE: 'Offline',
+};
 
 const ROLE_LABEL: Record<string, string> = {
   SUPER_ADMIN: 'Super Admin',
@@ -54,6 +71,12 @@ const STOP_TEXT: Record<Exclude<StopReason, null>, string> = {
   platform: 'Platforma este oprită de administrator',
   farm: 'Ferma este suspendată de administrator',
   device: 'Automat oprit de administrator',
+};
+
+const STOP_FIX: Record<Exclude<StopReason, null>, string> = {
+  platform: 'Pornește platforma din Setări platformă.',
+  farm: 'Reactivează ferma din Ferme și utilizatori.',
+  device: 'Îl poți porni din Control master, mai jos.',
 };
 
 async function getPlatformSettings() {
@@ -129,6 +152,8 @@ async function requireAccess(deviceId: string, need: 'operate' | 'manage' | 'adm
 function refresh(id: string) {
   revalidatePath(`/cont/automate/${id}`);
   revalidatePath(`/admin/automate/${id}`);
+  revalidatePath('/admin');
+  revalidatePath('/retea');
 }
 
 /** Număr în interval; undefined = valoare invalidă (câmpul nu se modifică). null = câmp golit. */
@@ -141,27 +166,34 @@ function parseCoord(raw: FormDataEntryValue | null, limit: number): number | nul
 
 /* ---------- Componente locale de prezentare ---------- */
 
-function Kpi({
-  label,
-  value,
-  hint,
-  tone = 'default',
-}: {
-  label: string;
-  value: ReactNode;
-  hint?: ReactNode;
-  tone?: 'default' | 'good' | 'warn' | 'bad';
-}) {
-  const toneCls = {
-    default: 'text-slate-900',
-    good: 'text-emerald-600',
-    warn: 'text-amber-600',
-    bad: 'text-red-600',
-  }[tone];
+type Tone = 'default' | 'good' | 'warn' | 'bad';
+
+const TONE_TEXT: Record<Tone, string> = {
+  default: 'text-slate-900',
+  good: 'text-emerald-600',
+  warn: 'text-amber-600',
+  bad: 'text-red-600',
+};
+
+const TONE_BOX: Record<Tone, string> = {
+  default: 'border-slate-200 bg-slate-50',
+  good: 'border-emerald-200 bg-emerald-50',
+  warn: 'border-amber-200 bg-amber-50',
+  bad: 'border-red-200 bg-red-50',
+};
+
+const TONE_DOT: Record<Tone, string> = {
+  default: 'bg-slate-400',
+  good: 'bg-emerald-500',
+  warn: 'bg-amber-500',
+  bad: 'bg-red-500',
+};
+
+function Kpi({ label, value, hint, tone = 'default' }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone }) {
   return (
     <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4">
       <p className="truncate text-xs font-medium text-slate-500">{label}</p>
-      <p className={`mt-1.5 truncate text-2xl font-semibold tracking-tight ${toneCls}`}>{value}</p>
+      <p className={`mt-1.5 truncate text-2xl font-semibold tracking-tight ${TONE_TEXT[tone]}`}>{value}</p>
       {hint && <p className="mt-1 truncate text-xs text-slate-500">{hint}</p>}
     </div>
   );
@@ -184,6 +216,18 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
       <label className="mb-1 block text-xs font-medium text-slate-700">{label}</label>
+      {children}
+    </div>
+  );
+}
+
+function Block({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="space-y-3 px-5 py-4">
+      <div>
+        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+        {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+      </div>
       {children}
     </div>
   );
@@ -273,33 +317,33 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
 
   /* ---------- Acțiuni de server ---------- */
 
-  // Operator+: schimbare status
+  // Operator+: schimbare status. Cât timp automatul e oprit, doar Super Admin poate programa un status
+  // (se aplică la repornire, pentru că oprirea master nu atinge statusul).
   async function setDeviceStatus(formData: FormData) {
     'use server';
-    const { stopped, isAdmin: admin } = await requireAccess(id, 'operate');
-    // Cât timp automatul e oprit (automat, fermă sau platformă), doar Super Admin poate schimba statusul
-    if (stopped && !admin) return;
+    const { stopped: stoppedNow, isAdmin: admin, device: current } = await requireAccess(id, 'operate');
+    if (stoppedNow && !admin) return;
     const status = formData.get('status') as ManualStatus;
-    if (!MANUAL_STATUSES.includes(status)) return;
+    if (!MANUAL_STATUSES.includes(status) || current.status === status) return;
     await db.device.update({ where: { id }, data: { status } });
     refresh(id);
   }
 
-  // Operator+: igienizare DSV. Scoate din mentenanță doar dacă era în mentenanță.
+  // Operator+: igienizare DSV. Scoate din mentenanță doar dacă era în mentenanță și automatul nu e oprit.
   async function markCleanedNow() {
     'use server';
-    const { device: current, stopped } = await requireAccess(id, 'operate');
+    const { device: current, stopped: stoppedNow } = await requireAccess(id, 'operate');
     await db.device.update({
       where: { id },
       data: {
         lastCleaningAt: new Date(),
-        ...(current.status === 'MAINTENANCE' && !stopped ? { status: 'ONLINE' as const } : {}),
+        ...(current.status === 'MAINTENANCE' && !stoppedNow ? { status: 'ONLINE' as const } : {}),
       },
     });
     refresh(id);
   }
 
-  // Doar Super Admin: oprire / pornire generală (master) a automatului
+  // Doar Super Admin: oprire / pornire generală (master) a automatului. Nu modifică statusul.
   async function setMasterEnabled(formData: FormData) {
     'use server';
     await requireAccess(id, 'admin');
@@ -343,9 +387,10 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
   const lastHb = device.lastHeartbeatAt ? device.lastHeartbeatAt.toISOString() : null;
   const lastClean = device.lastCleaningAt ? device.lastCleaningAt.toISOString() : null;
   const noSignal = !device.lastHeartbeatAt || now - device.lastHeartbeatAt.getTime() > STALE_HEARTBEAT_MS;
+  const cleanOverdue = !device.lastCleaningAt || now - device.lastCleaningAt.getTime() > CLEAN_WARN_MS;
 
   const temp = device.currentTempC;
-  const tempTone = temp == null ? 'default' : temp > TEMP_BAD_C ? 'bad' : temp > TEMP_WARN_C ? 'warn' : 'good';
+  const tempTone: Tone = temp == null ? 'default' : temp > TEMP_BAD_C ? 'bad' : temp > TEMP_WARN_C ? 'warn' : 'good';
 
   // Maxim ~120 de puncte pentru grafic
   const step = Math.max(1, Math.ceil(telemetry.length / 120));
@@ -372,6 +417,23 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
 
   const location = [device.city, device.address].filter(Boolean).join(', ') || '—';
 
+  /* Starea efectivă: ce vede toată lumea (pill, KPI, card de control) */
+  const effectiveStatus = (stopped ? 'OFFLINE' : device.status) as typeof device.status;
+
+  const state: { title: string; desc: string; tone: Tone } = stopped
+    ? { title: 'Oprit', desc: STOP_TEXT[stopped], tone: 'bad' }
+    : device.status === 'ALERT'
+      ? { title: 'Alertă activă', desc: 'Sistemul a detectat o eroare. Verifică și rezolvă alertele.', tone: 'bad' }
+      : device.status === 'OFFLINE'
+        ? { title: 'Offline', desc: `Fără conexiune. Ultimul semnal: ${timeAgo(lastHb, now)}.`, tone: 'bad' }
+        : device.status === 'MAINTENANCE'
+          ? { title: 'În mentenanță', desc: 'Automatul nu vinde lapte cât timp e în mentenanță.', tone: 'warn' }
+          : device.status === 'OUT_OF_STOCK'
+            ? { title: 'Stoc epuizat', desc: 'Automatul nu vinde până la reumplere.', tone: 'warn' }
+            : noSignal
+              ? { title: 'Fără semnal', desc: `Setat online, dar nu a mai trimis date. Ultimul semnal: ${timeAgo(lastHb, now)}.`, tone: 'warn' }
+              : { title: 'Funcționează', desc: 'Automatul este online și vinde lapte.', tone: 'good' };
+
   const detailRows: [string, ReactNode][] = [
     ['Număr de serie', <span key="sn" className="font-mono text-[13px]">{device.serialNumber}</span>],
     ['Firmware', device.firmwareVersion],
@@ -389,19 +451,21 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
       : []),
   ];
 
+  // Butoanele de status: blocate pentru non-admin cât timp automatul e oprit
   const locked = !!stopped && !isAdmin;
+  const isManual = (MANUAL_STATUSES as readonly string[]).includes(device.status);
 
   const statusBtn = (value: ManualStatus, label: string) => (
-    <button
+    <SubmitButton
       name="status"
       value={value}
-      type="submit"
-      aria-pressed={device.status === value}
+      pressed={device.status === value}
       disabled={locked}
-      className={`${device.status === value ? btn.primary : btn.secondary} w-full justify-center disabled:cursor-not-allowed disabled:opacity-50`}
+      pendingText="Se aplică..."
+      className={`${device.status === value ? btn.primary : btn.secondary} w-full justify-center`}
     >
       {label}
-    </button>
+    </SubmitButton>
   );
 
   return (
@@ -420,88 +484,16 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
               <span className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600">
                 {ROLE_LABEL[dbUser.role] ?? dbUser.role}
               </span>
-              {stopped && (
-                <span className="rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">
-                  {stopped === 'platform' ? 'Platformă oprită' : stopped === 'farm' ? 'Fermă suspendată' : 'Oprit de administrator'}
-                </span>
-              )}
-              <StatusPill status={device.status} />
+              <StatusPill status={effectiveStatus} />
             </div>
           }
         />
-
-        {stopped && (
-          <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            <p className="font-semibold">{STOP_TEXT[stopped]}</p>
-            <p className="mt-0.5">
-              {isAdmin
-                ? stopped === 'device'
-                  ? 'Îl poți porni din bara Control master de mai jos.'
-                  : stopped === 'farm'
-                    ? 'Reactivează ferma din Ferme și utilizatori.'
-                    : 'Pornește platforma din Setări platformă.'
-                : 'Statusul nu poate fi schimbat până când administratorul repornește automatul.'}
-              {stopped === 'device' && device.masterChangedAt ? ` Oprit la ${fmtDateTime(device.masterChangedAt)}.` : ''}
-            </p>
-          </div>
-        )}
-
-        {isAdmin && (
-          <section
-            aria-label="Control master"
-            className={
-              'rounded-2xl border bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-4 ' +
-              (device.masterEnabled ? 'border-slate-200' : 'border-red-200')
-            }
-          >
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900">Control master</p>
-              <p className="mt-0.5 text-sm text-slate-500">
-                {device.masterEnabled
-                  ? 'Automatul funcționează normal. Oprirea îl blochează pentru toți, inclusiv pentru client.'
-                  : `Automatul este oprit${device.masterChangedAt ? ` din ${fmtDateTime(device.masterChangedAt)}` : ''}.`}
-              </p>
-            </div>
-
-            <div className="mt-3 sm:mt-0 sm:shrink-0">
-              {device.masterEnabled ? (
-                <details className="relative">
-                  <summary className="inline-flex w-full cursor-pointer list-none items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 sm:w-auto [&::-webkit-details-marker]:hidden">
-                    Oprește automatul
-                  </summary>
-                  <form
-                    action={setMasterEnabled}
-                    className="mt-3 space-y-3 rounded-xl border border-red-200 bg-white p-4 sm:absolute sm:right-0 sm:z-10 sm:w-80 sm:shadow-lg"
-                  >
-                    <p className="text-sm text-slate-700">
-                      Automatul primește comanda de oprire la următorul semnal. Clientul nu îl poate porni din nou, doar tu.
-                    </p>
-                    <input type="hidden" name="enabled" value="false" />
-                    <button
-                      type="submit"
-                      className="w-full rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
-                    >
-                      Confirmă oprirea
-                    </button>
-                  </form>
-                </details>
-              ) : (
-                <form action={setMasterEnabled}>
-                  <input type="hidden" name="enabled" value="true" />
-                  <button type="submit" className={`${btn.primary} w-full justify-center sm:w-auto`}>
-                    Pornește automatul
-                  </button>
-                </form>
-              )}
-            </div>
-          </section>
-        )}
 
         {openAlerts > 0 && (
           <a
             href="#alerte"
             className={
-              'flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm font-medium ' +
+              'flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm font-medium transition active:scale-[0.99] ' +
               (hasCritical
                 ? 'border-red-200 bg-red-50 text-red-800'
                 : 'border-amber-200 bg-amber-50 text-amber-800')
@@ -525,9 +517,9 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
           />
           <Kpi
             label="Conexiune"
-            value={noSignal ? 'Fără semnal' : 'Conectat'}
-            tone={noSignal ? 'bad' : 'good'}
-            hint={`Ultimul semnal: ${timeAgo(lastHb, now)}`}
+            value={stopped ? 'Oprit' : noSignal ? 'Fără semnal' : 'Conectat'}
+            tone={stopped ? 'bad' : noSignal ? 'bad' : 'good'}
+            hint={stopped ? STOP_TEXT[stopped] : `Ultimul semnal: ${timeAgo(lastHb, now)}`}
           />
           <Kpi
             label="Vândut în 24h"
@@ -539,6 +531,117 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
         <div className="grid gap-6 lg:grid-cols-3">
           {/* ===== Coloana principală ===== */}
           <div className="min-w-0 space-y-6 lg:col-span-2">
+            {/* Control automat: starea + oprire master + mod de funcționare + igienizare */}
+            <Card>
+              <CardHeader title="Control automat" hint="Modificările ajung la automat la următorul semnal" />
+              <div className="divide-y divide-slate-100">
+                {/* 1. Starea curentă */}
+                <div className="px-5 py-4">
+                  <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 ${TONE_BOX[state.tone]}`}>
+                    <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT[state.tone]}`} aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className={`text-sm font-semibold ${TONE_TEXT[state.tone]}`}>{state.title}</p>
+                      <p className="mt-0.5 text-sm text-slate-700">{state.desc}</p>
+                      {stopped && (
+                        <p className="mt-1 text-xs text-slate-600">
+                          {isAdmin ? STOP_FIX[stopped] : 'Statusul nu poate fi schimbat până când administratorul repornește automatul.'}
+                          {stopped === 'device' && device.masterChangedAt ? ` Oprit la ${fmtDateTime(device.masterChangedAt)}.` : ''}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Control master (doar Super Admin) */}
+                {isAdmin && (
+                  <Block
+                    title="Control master"
+                    hint="Oprirea blochează automatul pentru toți, inclusiv pentru client. Statusul de mai jos nu se pierde: la pornire automatul revine la el."
+                  >
+                    {device.masterEnabled ? (
+                      <details className="relative">
+                        <summary className="inline-flex w-full cursor-pointer list-none items-center justify-center rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 transition duration-150 hover:bg-red-100 active:scale-[0.97] sm:w-auto [&::-webkit-details-marker]:hidden">
+                          Oprește automatul
+                        </summary>
+                        <form
+                          action={setMasterEnabled}
+                          className="mt-3 space-y-3 rounded-xl border border-red-200 bg-white p-4 sm:absolute sm:left-0 sm:z-10 sm:w-80 sm:shadow-lg"
+                        >
+                          <p className="text-sm text-slate-700">
+                            Automatul primește comanda de oprire la următorul semnal. Clientul nu îl poate porni din nou, doar tu.
+                          </p>
+                          <input type="hidden" name="enabled" value="false" />
+                          <SubmitButton
+                            pendingText="Se oprește..."
+                            className="w-full rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+                          >
+                            Confirmă oprirea
+                          </SubmitButton>
+                        </form>
+                      </details>
+                    ) : (
+                      <form action={setMasterEnabled}>
+                        <input type="hidden" name="enabled" value="true" />
+                        <SubmitButton pendingText="Se pornește..." className={`${btn.primary} w-full justify-center sm:w-auto`}>
+                          Pornește automatul
+                        </SubmitButton>
+                      </form>
+                    )}
+                    {device.masterEnabled && stopped && stopped !== 'device' && (
+                      <p className="text-xs text-slate-500">
+                        Automatul e deja oprit la nivel de {stopped === 'platform' ? 'platformă' : 'fermă'}. Controlul master propriu rămâne pornit.
+                      </p>
+                    )}
+                  </Block>
+                )}
+
+                {/* 3. Mod de funcționare */}
+                <Block
+                  title="Mod de funcționare"
+                  hint={
+                    locked
+                      ? 'Blocat cât timp automatul este oprit de administrator.'
+                      : stopped
+                        ? 'Automatul e oprit: statusul ales se aplică la repornire.'
+                        : undefined
+                  }
+                >
+                  <form action={setDeviceStatus} className="grid gap-2 sm:grid-cols-3">
+                    {statusBtn('ONLINE', 'Online (activ)')}
+                    {statusBtn('MAINTENANCE', 'Mentenanță / service')}
+                    {statusBtn('OUT_OF_STOCK', 'Stoc epuizat')}
+                  </form>
+                  {!isManual && (
+                    <p className="text-xs text-slate-500">
+                      Statusul actual ({STATUS_LABEL[device.status] ?? device.status}) este setat de sistem. Alege un mod de mai sus ca să îl înlocuiești.
+                    </p>
+                  )}
+                </Block>
+
+                {/* 4. Igienizare */}
+                <Block title="Igienizare DSV">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="text-sm text-slate-900">
+                        Ultima igienizare:{' '}
+                        <span className="font-semibold">{lastClean ? timeAgo(lastClean, now) : 'neînregistrată'}</span>
+                      </p>
+                      {cleanOverdue && (
+                        <p className="mt-0.5 text-xs font-medium text-amber-700">
+                          {lastClean ? 'A trecut mai mult de 24 de ore de la ultima igienizare.' : 'Nu există nicio igienizare înregistrată.'}
+                        </p>
+                      )}
+                    </div>
+                    <form action={markCleanedNow} className="sm:shrink-0">
+                      <SubmitButton pendingText="Se salvează..." className={`${btn.secondary} w-full justify-center sm:w-auto`}>
+                        {device.status === 'MAINTENANCE' && !stopped ? 'Marchează igienizat și repune online' : 'Marchează igienizat acum'}
+                      </SubmitButton>
+                    </form>
+                  </div>
+                </Block>
+              </div>
+            </Card>
+
             <Card>
               <CardHeader title="Telemetrie live" hint={`Ultimul semnal: ${timeAgo(lastHb, now)}`} />
               <div className="space-y-5 p-5">
@@ -551,7 +654,7 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
                     </div>
                     <div>
                       <dt className="text-xs text-slate-500">Igienizare DSV</dt>
-                      <dd className="mt-1 text-sm font-semibold text-slate-900">
+                      <dd className={`mt-1 text-sm font-semibold ${cleanOverdue ? 'text-amber-600' : 'text-slate-900'}`}>
                         {lastClean ? timeAgo(lastClean, now) : 'Neînregistrată'}
                       </dd>
                     </div>
@@ -569,22 +672,6 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
                   </div>
                   <Sparkline points={tempPoints} label="Evoluția temperaturii în ultimele 24 de ore" />
                 </div>
-              </div>
-            </Card>
-
-            <Card>
-              <CardHeader title="Operațiuni și igienizare" hint="Modificările ajung la automat la următorul semnal" />
-              <div className="space-y-4 p-5">
-                <form action={setDeviceStatus} className="grid gap-2 sm:grid-cols-3">
-                  {statusBtn('ONLINE', 'Online (activ)')}
-                  {statusBtn('MAINTENANCE', 'Mentenanță / service')}
-                  {statusBtn('OUT_OF_STOCK', 'Stoc epuizat')}
-                </form>
-                <form action={markCleanedNow} className="border-t border-slate-100 pt-4">
-                  <button type="submit" className={`${btn.secondary} w-full justify-center sm:w-auto`}>
-                    Marchează igienizat acum
-                  </button>
-                </form>
               </div>
             </Card>
 
@@ -727,9 +814,9 @@ export default async function AutomatDetailPage({ params }: { params: Promise<{ 
                         />
                       </Field>
                     </div>
-                    <button type="submit" className={`${btn.primary} w-full justify-center sm:w-auto`}>
+                    <SubmitButton pendingText="Se salvează..." className={`${btn.primary} w-full justify-center sm:w-auto`}>
                       Salvează parametrii
-                    </button>
+                    </SubmitButton>
                   </form>
                 </Card>
 
