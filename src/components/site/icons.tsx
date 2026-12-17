@@ -84,4 +84,3 @@ export function DIcon({ name, className = 'h-5 w-5' }: { name: DIconName; classN
     </svg>
   );
 }
-export const Icon = DIcon;
