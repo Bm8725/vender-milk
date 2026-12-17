@@ -22,6 +22,7 @@ import { Card, CardHeader, btn, inputCls } from '@/components/dashboard/ui';
 import LogoutButton from '../cont/LogoutButton';
 import type { OrgOverview } from '@/modules/dashboard/types';
 import LiveNotifications from '@/components/dashboard/LiveNotifications';
+
 /* ---------- Tipuri și constante ---------- */
 
 type Tab = 'prezentare' | 'ferme' | 'setari';
@@ -34,6 +35,14 @@ type NavItem = {
   badge?: number;
   tone?: 'red' | 'blue';
   soon?: boolean;
+};
+
+type StopReason = 'platform' | 'farm' | 'device';
+
+const STOP_LABEL: Record<StopReason, string> = {
+  platform: 'Platformă oprită',
+  farm: 'Fermă suspendată',
+  device: 'Oprit de administrator',
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -67,6 +76,18 @@ function Chip({ className, children }: { className: string; children: React.Reac
       {children}
     </span>
   );
+}
+
+/** Motivul pentru care un automat e oprit (platformă > fermă > automat), sau null dacă funcționează */
+function stopReasonOf(
+  d: { masterEnabled: boolean },
+  org: { isSuspended: boolean } | null | undefined,
+  platformStopped: boolean,
+): StopReason | null {
+  if (platformStopped) return 'platform';
+  if (org?.isSuspended) return 'farm';
+  if (!d.masterEnabled) return 'device';
+  return null;
 }
 
 /* ---------- Acces ---------- */
@@ -146,7 +167,7 @@ async function setPlatformStopped(formData: FormData) {
 
 /* ---------- Secțiunea: Prezentare ---------- */
 
-async function renderPrezentare(firstName: string, orgName: string, role: UserRole) {
+async function renderPrezentare(firstName: string, orgName: string, role: UserRole, platformStopped: boolean) {
   // Luăm TOATE automatele, alertele și vânzările din sistem (fără filtru de fermă)
   const [rawDevices, rawAlerts, rawSales] = await Promise.all([
     db.device.findMany({
@@ -193,13 +214,22 @@ async function renderPrezentare(firstName: string, orgName: string, role: UserRo
 
   const byDay = Array.from(dailyMap.values());
 
+  // Starea efectivă: un automat oprit nu mai apare Online
+  const devicesView = rawDevices.map((d) => {
+    const reason = stopReasonOf(d, d.organization, platformStopped);
+    return { d, reason };
+  });
+  const stoppedDevices = devicesView.filter((x) => x.reason !== null);
+
   const overviewData: OrgOverview = {
-    devices: rawDevices.map((d) => ({
+    devices: devicesView.map(({ d, reason }) => ({
       id: d.id,
       publicName: d.publicName,
       serialNumber: d.serialNumber,
       city: d.city ?? null,
-      status: d.status,
+      status: reason ? 'OFFLINE' : d.status,
+      stopped: reason !== null,
+      stopReason: reason,
       currentTempC: d.currentTempC ?? null,
       currentLevelL: d.currentLevelL ?? null,
       tankCapacityL: d.tankCapacityL ?? 200,
@@ -230,6 +260,50 @@ async function renderPrezentare(firstName: string, orgName: string, role: UserRo
       <div className="mb-4 flex justify-end">
         <AutoRefresh seconds={15} />
       </div>
+
+      {stoppedDevices.length > 0 && (
+        <div className="mb-6">
+          <Card>
+            <CardHeader
+              title={`Automate oprite (${stoppedDevices.length})`}
+              hint="Nu funcționează, indiferent de statusul setat"
+            />
+            <ul className="divide-y divide-slate-100">
+              {stoppedDevices.slice(0, 8).map(({ d, reason }) => (
+                <li key={d.id}>
+                  <Link
+                    href={`/admin/automate/${d.id}`}
+                    className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-slate-50 active:bg-slate-100"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{d.publicName}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {[d.city, d.organization?.name].filter(Boolean).join(' · ') || d.serialNumber}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="hidden text-xs text-slate-500 sm:inline">
+                        {reason ? STOP_LABEL[reason] : ''}
+                      </span>
+                      <Chip className="border-red-200 bg-red-50 text-red-700">Oprit</Chip>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {stoppedDevices.length > 8 && (
+              <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+                și încă {stoppedDevices.length - 8} automate oprite. Vezi lista completă la{' '}
+                <Link href="/admin/automate" className="font-medium underline underline-offset-2">
+                  Automate
+                </Link>
+                .
+              </p>
+            )}
+          </Card>
+        </div>
+      )}
+
       <OrgOverviewView firstName={firstName} orgName={orgName} role={role} data={overviewData} now={now} />
     </>
   );
@@ -347,8 +421,10 @@ async function renderFerme(q: string, platformStopped: boolean) {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {orgs.map((o) => {
-              const online = o.devices.filter((d) => d.status === 'ONLINE').length;
-              const stopped = o.devices.filter((d) => !d.masterEnabled).length;
+              // Oprit = platformă oprită, fermă suspendată sau automat oprit individual
+              const isStopped = (d: { masterEnabled: boolean }) => platformStopped || o.isSuspended || !d.masterEnabled;
+              const online = o.devices.filter((d) => !isStopped(d) && d.status === 'ONLINE').length;
+              const stopped = o.devices.filter(isStopped).length;
               const stats: [string, number][] = [
                 ['Automate', o._count.devices],
                 ['Online', online],
@@ -606,7 +682,7 @@ export default async function ContPage({
       ? await renderFerme(q, platformStopped)
       : tab === 'setari'
         ? await renderSetari(platformStopped, platformRow?.updatedAt ?? null)
-        : await renderPrezentare(firstName, orgName, dbUser.role);
+        : await renderPrezentare(firstName, orgName, dbUser.role, platformStopped);
 
   const adminNav: NavItem[] = [
     { href: '/admin', label: 'Prezentare', icon: 'dashboard', tab: 'prezentare' },
@@ -800,7 +876,8 @@ export default async function ContPage({
           {content}
         </main>
       </div>
-       <LiveNotifications />
+
+      <LiveNotifications />
     </div>
   );
 }
