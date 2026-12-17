@@ -1,7 +1,7 @@
 /**
  * src/app/(cont)/admin/orders/page.tsx
  *
- * Administrare comenzi – UI îmbunătățit + generare documente (proformă, factură, aviz).
+ * Administrare comenzi – UI modernizat
  */
 
 import Link from 'next/link';
@@ -18,26 +18,29 @@ import { SubmitButton } from '@/components/dashboard/submit-button';
 const BASE = '/admin/orders';
 const PAGE_SIZE = 30;
 
-const press = 'transition duration-150 ease-out active:scale-[0.97] active:brightness-95';
+const press = 'transition duration-150 ease-out active:scale-[0.98]';
 
 const ORDER_STATUSES: { value: string; label: string; cls: string }[] = [
+  { value: 'PENDING', label: 'În așteptare', cls: 'border-slate-200 bg-slate-100 text-slate-700' },
   { value: 'PENDING_PAYMENT', label: 'Așteaptă plata', cls: 'border-amber-200 bg-amber-50 text-amber-800' },
-  { value: 'CONFIRMED', label: 'Confirmată', cls: 'border-blue-200 bg-blue-50 text-blue-700' },
+  { value: 'CONFIRMED', label: 'Confirmată', cls: 'border-sky-200 bg-sky-50 text-sky-700' },
+  { value: 'IN_PRODUCTION', label: 'În producție', cls: 'border-indigo-200 bg-indigo-50 text-indigo-700' },
   { value: 'PROCESSING', label: 'În procesare', cls: 'border-indigo-200 bg-indigo-50 text-indigo-700' },
   { value: 'SHIPPED', label: 'Expediată', cls: 'border-violet-200 bg-violet-50 text-violet-700' },
   { value: 'DELIVERED', label: 'Livrată', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
-  { value: 'CANCELLED', label: 'Anulată', cls: 'border-slate-200 bg-slate-100 text-slate-600' },
+  { value: 'CANCELLED', label: 'Anulată', cls: 'border-red-200 bg-red-50 text-red-700' },
 ];
 
 const PAYMENT_STATUSES: { value: string; label: string; cls: string }[] = [
   { value: 'UNPAID', label: 'Neplătită', cls: 'border-amber-200 bg-amber-50 text-amber-800' },
   { value: 'PAID', label: 'Plătită', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+  { value: 'FAILED', label: 'Eșuată', cls: 'border-red-200 bg-red-50 text-red-700' },
   { value: 'REFUNDED', label: 'Rambursată', cls: 'border-slate-200 bg-slate-100 text-slate-600' },
 ];
 
 const METHODS: Record<string, string> = {
   COD: 'Ramburs',
-  CARD: 'Online (Viva)',
+  CARD: 'Card (Viva)',
 };
 
 const FLASH_OK: Record<string, string> = {
@@ -112,47 +115,11 @@ async function updateOrder(formData: FormData) {
   redirect(`${target}${sep}ok=salvat`);
 }
 
-/** Generează proformă (stub – înlocuiește cu logica reală de PDF) */
-async function generateProforma(formData: FormData) {
-  'use server';
-  await requireSuperAdmin();
-  const id = str(formData, 'id');
-  const back = str(formData, 'back');
-  const target = back.startsWith(BASE) ? back : BASE;
-  const sep = target.includes('?') ? '&' : '?';
-
-  if (!id) redirect(`${target}${sep}eroare=date`);
-
-  // TODO: aici apelezi serviciul de generare PDF proformă
-  // ex: await generateProformaPdf(id);
-  // momentan doar revalidăm și redirecționăm cu mesaj de succes
-
-  revalidatePath(BASE);
-  redirect(`${target}${sep}ok=proforma`);
-}
-
-/** Generează factură PDF (stub) */
-async function generateInvoice(formData: FormData) {
-  'use server';
-  await requireSuperAdmin();
-  const id = str(formData, 'id');
-  const back = str(formData, 'back');
-  const target = back.startsWith(BASE) ? back : BASE;
-  const sep = target.includes('?') ? '&' : '?';
-
-  if (!id) redirect(`${target}${sep}eroare=date`);
-
-  // TODO: await generateInvoicePdf(id);
-
-  revalidatePath(BASE);
-  redirect(`${target}${sep}ok=factura`);
-}
-
 /* ---------- Componente locale ---------- */
 
 function Chip({ className, children }: { className: string; children: React.ReactNode }) {
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${className}`}>
+    <span className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${className}`}>
       {children}
     </span>
   );
@@ -176,8 +143,8 @@ function Chevron() {
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</h3>
+    <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm">
+      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{title}</h3>
       <div className="space-y-0.5 text-sm text-slate-700">{children}</div>
     </div>
   );
@@ -190,29 +157,9 @@ function Address({ street, city, county, postal, country }: { street: string; ci
       <p>
         {city}, {county} {postal}
       </p>
-      <p>{country}</p>
+      <p className="text-slate-500">{country}</p>
     </>
   );
-}
-
-function DocButton({
-  label,
-  href,
-  variant = 'secondary',
-}: {
-  label: string;
-  href?: string;
-  variant?: 'primary' | 'secondary';
-}) {
-  const cls = variant === 'primary' ? btn.primary : btn.secondary;
-  if (href) {
-    return (
-      <a href={href} target="_blank" rel="noopener noreferrer" className={`${cls} ${press} text-xs`}>
-        {label}
-      </a>
-    );
-  }
-  return null;
 }
 
 /* ---------- Pagina ---------- */
@@ -284,11 +231,11 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
       ? revenue.map((r) => `${money(Number(r._sum.totalAmount ?? 0))} ${r.currency}`).join(' · ')
       : '—';
 
-  const kpis: [string, string][] = [
-    ['Total comenzi', String(totalOrders)],
-    ['De procesat', String(toProcess)],
-    ['Așteaptă plata', String(awaitingPayment)],
-    ['Livrate', String(delivered)],
+  const kpis: [string, string, string][] = [
+    ['Total comenzi', String(totalOrders), 'text-slate-900'],
+    ['De procesat', String(toProcess), 'text-sky-700'],
+    ['Așteaptă plata', String(awaitingPayment), 'text-amber-700'],
+    ['Livrate', String(delivered), 'text-emerald-700'],
   ];
 
   const qs = (overrides: Record<string, string | number | undefined> = {}) => {
@@ -303,47 +250,48 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
   const currentUrl = qs({ page: page > 1 ? page : undefined });
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100/60">
       <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader
           back={{ href: '/admin', label: 'Înapoi la administrare' }}
           title="Comenzi"
-          subtitle="Gestionează comenzile, generează proforme, facturi și avize"
+          subtitle="Gestionează stările, generează proforme, facturi și avize"
         />
 
         {flashOk && (
-          <p role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          <p role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 shadow-sm">
             {flashOk}
           </p>
         )}
         {flashErr && (
-          <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+          <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 shadow-sm">
             {flashErr}
           </p>
         )}
 
         {/* KPI-uri */}
-        <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:grid-cols-4 sm:divide-x sm:divide-slate-200">
-          {kpis.map(([label, value], i) => (
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {kpis.map(([label, value, color]) => (
             <div
               key={label}
-              className={`px-5 py-4 ${i % 2 === 1 ? 'border-l border-slate-200 sm:border-l-0' : ''} ${i > 1 ? 'border-t border-slate-200 sm:border-t-0' : ''}`}
+              className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-sm"
             >
               <dt className="text-xs font-medium text-slate-500">{label}</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-slate-900">{value}</dd>
+              <dd className={`mt-1 text-2xl font-semibold tabular-nums tracking-tight ${color}`}>{value}</dd>
             </div>
           ))}
         </dl>
-        <p className="-mt-3 text-xs text-slate-500">
-          Încasat (comenzi plătite): <span className="font-semibold tabular-nums text-slate-700">{revenueText}</span>
+        <p className="text-xs text-slate-500">
+          Încasat (comenzi plătite):{' '}
+          <span className="font-semibold tabular-nums text-slate-800">{revenueText}</span>
         </p>
 
         {/* Filtre */}
-        <form method="get" className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
+        <form method="get" className="grid gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto]">
           <input
             name="q"
             defaultValue={q}
-            placeholder="Caută după număr, client, email, telefon sau firmă"
+            placeholder="Caută număr, client, email, telefon sau firmă"
             aria-label="Caută"
             className={inputCls}
           />
@@ -387,8 +335,8 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
         </form>
 
         {/* Listă comenzi */}
-        <section aria-label="Comenzi" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_8rem_9rem_7rem_1rem] gap-4 border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-xs font-medium text-slate-500 md:grid">
+        <section aria-label="Comenzi" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+          <div className="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_8rem_9rem_7rem_1rem] gap-4 border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 text-xs font-medium text-slate-500 md:grid">
             <span>Comandă</span>
             <span>Client</span>
             <span className="text-right">Total</span>
@@ -398,7 +346,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
           </div>
 
           {orders.length === 0 ? (
-            <p className="p-8 text-center text-sm text-slate-500">
+            <p className="p-10 text-center text-sm text-slate-500">
               {hasFilters ? 'Nicio comandă nu se potrivește filtrelor.' : 'Nu există comenzi încă.'}
             </p>
           ) : (
@@ -410,7 +358,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                 return (
                   <li key={o.id}>
                     <details className="group">
-                      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-slate-50 active:bg-slate-100 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_8rem_9rem_7rem_1rem] md:gap-4 [&::-webkit-details-marker]:hidden">
+                      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5 transition-colors hover:bg-slate-50/80 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_8rem_9rem_7rem_1rem] md:gap-4 [&::-webkit-details-marker]:hidden">
                         <div className="min-w-0 flex-1 md:flex-none">
                           <p className="truncate font-mono text-sm font-semibold text-slate-900">{o.orderNumber}</p>
                           <p className="truncate text-xs text-slate-500">{fmtDate(o.createdAt)}</p>
@@ -434,13 +382,13 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                         <Chevron />
                       </summary>
 
-                      <div className="space-y-5 border-t border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+                      <div className="space-y-5 border-t border-slate-100 bg-slate-50/50 p-4 sm:p-5">
                         {/* Schimbare stări */}
-                        <form action={updateOrder} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                        <form action={updateOrder} className="grid gap-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                           <input type="hidden" name="id" value={o.id} />
                           <input type="hidden" name="back" value={currentUrl} />
                           <div>
-                            <label className="mb-1 block text-xs font-medium text-slate-700">Stare comandă</label>
+                            <label className="mb-1 block text-xs font-medium text-slate-600">Stare comandă</label>
                             <select name="status" defaultValue={String(o.status)} className={inputCls}>
                               {ORDER_STATUSES.map((s) => (
                                 <option key={s.value} value={s.value}>
@@ -450,7 +398,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                             </select>
                           </div>
                           <div>
-                            <label className="mb-1 block text-xs font-medium text-slate-700">Stare plată</label>
+                            <label className="mb-1 block text-xs font-medium text-slate-600">Stare plată</label>
                             <select name="paymentStatus" defaultValue={String(o.paymentStatus)} className={inputCls}>
                               {PAYMENT_STATUSES.map((s) => (
                                 <option key={s.value} value={s.value}>
@@ -465,41 +413,24 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                         </form>
 
                         {/* Documente */}
-                        <div className="rounded-xl border border-slate-200 bg-white p-4">
-                          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Documente</h3>
+                        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm">
+                          <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Documente</h3>
                           <div className="flex flex-wrap gap-2">
-                            <form action={generateProforma}>
-                              <input type="hidden" name="id" value={o.id} />
-                              <input type="hidden" name="back" value={currentUrl} />
-                              <SubmitButton pendingText="Se generează..." className={`${btn.secondary} ${press} text-xs`}>
-                                Proformă PDF
-                              </SubmitButton>
-                            </form>
-
-                            <form action={generateInvoice}>
-                              <input type="hidden" name="id" value={o.id} />
-                              <input type="hidden" name="back" value={currentUrl} />
-                              <SubmitButton pendingText="Se generează..." className={`${btn.secondary} ${press} text-xs`}>
-                                Factură PDF
-                              </SubmitButton>
-                            </form>
-
-                            {/* Link-uri directe (dacă ai rute de download) */}
                             <a
                               href={`/api/orders/${o.id}/proforma`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className={`${btn.secondary} ${press} text-xs`}
+                              className={`${btn.primary} ${press} text-xs`}
                             >
-                              Descarcă proformă
+                              Proformă PDF
                             </a>
                             <a
                               href={`/api/orders/${o.id}/invoice`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className={`${btn.secondary} ${press} text-xs`}
+                              className={`${btn.primary} ${press} text-xs`}
                             >
-                              Descarcă factură
+                              Factură PDF
                             </a>
                             <a
                               href={`/api/orders/${o.id}/packing-slip`}
@@ -507,25 +438,22 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                               rel="noopener noreferrer"
                               className={`${btn.secondary} ${press} text-xs`}
                             >
-                              Aviz / packing slip
+                              Aviz livrare
                             </a>
                           </div>
-                          <p className="mt-2 text-xs text-slate-500">
-                            Butoanele de generare salvează documentul. Link-urile de descărcare deschid PDF-ul direct (necesită rute API).
-                          </p>
                         </div>
 
                         {/* Detalii client și adrese */}
-                        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                           <Block title="Client">
                             <p className="font-medium text-slate-900">{o.contactName}</p>
                             <p>
-                              <a href={`mailto:${o.contactEmail}`} className="text-blue-700 hover:underline">
+                              <a href={`mailto:${o.contactEmail}`} className="text-sky-700 hover:underline">
                                 {o.contactEmail}
                               </a>
                             </p>
                             <p>
-                              <a href={`tel:${o.contactPhone}`} className="text-blue-700 hover:underline">
+                              <a href={`tel:${o.contactPhone}`} className="text-sky-700 hover:underline">
                                 {o.contactPhone}
                               </a>
                             </p>
@@ -560,8 +488,8 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                         </div>
 
                         {/* Produse */}
-                        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                          <div className="border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
+                          <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                             Produse ({o.items.length}) · {pieces} buc.
                           </div>
                           <ul className="divide-y divide-slate-100">
@@ -580,7 +508,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                             ))}
                           </ul>
 
-                          <dl className="space-y-1.5 border-t border-slate-100 bg-slate-50/60 px-4 py-3 text-sm">
+                          <dl className="space-y-1.5 border-t border-slate-100 bg-slate-50/40 px-4 py-3 text-sm">
                             <div className="flex justify-between">
                               <dt className="text-slate-500">Subtotal</dt>
                               <dd className="tabular-nums text-slate-800">
@@ -613,10 +541,10 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                         </div>
 
                         {/* Plată + note */}
-                        <div className="grid gap-4 md:grid-cols-2">
+                        <div className="grid gap-3 md:grid-cols-2">
                           <Block title="Plată">
                             <p>{METHODS[String(o.paymentMethod)] ?? String(o.paymentMethod)}</p>
-                            <p className="flex items-center gap-2">
+                            <p className="mt-1 flex items-center gap-2">
                               <Chip className={ps.cls}>{ps.label}</Chip>
                             </p>
                           </Block>
@@ -625,7 +553,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                           </Block>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">
+                        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-4">
                           <Link
                             href={`/comanda/${o.accessToken}`}
                             target="_blank"
