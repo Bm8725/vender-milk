@@ -31,18 +31,15 @@ async function saveX2PaySettings(formData: FormData) {
   const webhookSecret = String(formData.get('webhookSecret') ?? '').trim();
   const baseUrl = String(formData.get('baseUrl') ?? '').trim();
 
-  // Salvează în PlatformSetting (adaugă câmpurile în schema dacă nu există)
   await db.platformSetting.upsert({
     where: { id: 'global' },
     update: {
-      // @ts-expect-error – adaugă câmpurile în schema Prisma
       x2payApiKey: apiKey || null,
       x2payWebhookSecret: webhookSecret || null,
       x2payBaseUrl: baseUrl || null,
     },
     create: {
       id: 'global',
-      // @ts-expect-error
       x2payApiKey: apiKey || null,
       x2payWebhookSecret: webhookSecret || null,
       x2payBaseUrl: baseUrl || null,
@@ -62,12 +59,10 @@ export default async function X2PaySettingsPage({
   const sp = await searchParams;
 
   const setting = await db.platformSetting.findUnique({ where: { id: 'global' } });
-  // @ts-expect-error – câmpuri care trebuie adăugate în schema
-  const apiKey = (setting as any)?.x2payApiKey ?? '';
-  // @ts-expect-error
-  const webhookSecret = (setting as any)?.x2payWebhookSecret ?? '';
-  // @ts-expect-error
-  const baseUrl = (setting as any)?.x2payBaseUrl ?? 'https://x2pay.online';
+
+  const apiKey = setting?.x2payApiKey ?? '';
+  const webhookSecret = setting?.x2payWebhookSecret ?? '';
+  const baseUrl = setting?.x2payBaseUrl ?? 'https://x2pay.online';
 
   const connected = Boolean(apiKey);
 
