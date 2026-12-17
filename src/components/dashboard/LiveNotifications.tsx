@@ -92,9 +92,9 @@ export default function LiveNotifications() {
     if (busy.current) return;
     busy.current = true;
     try {
-      const url = since.current
-        ? `/api/admin/notifications?since=${encodeURIComponent(since.current)}`
-        : '/api/admin/notifications';
+      const url = `/api/admin/notifications?since=${encodeURIComponent(
+        since.current ?? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+      )}`;
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) return;
       const data: { now: string; items: Item[] } = await res.json();
