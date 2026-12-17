@@ -1,11 +1,15 @@
 /**
- * src/components/dashboard/icons.tsx
- * Iconițe pentru panouri (SVG inline, fără bibliotecă).
+ * src/components/site/icons.tsx
+ * Iconițe pentru site și panouri (SVG inline, fără bibliotecă).
  */
 export type DIconName =
+
   | 'dashboard' | 'machine' | 'bell' | 'chart' | 'users' | 'building' | 'file' | 'receipt'
   | 'settings' | 'shield' | 'pulse' | 'thermo' | 'drop' | 'clock' | 'check' | 'x' | 'menu'
-  | 'logout' | 'back' | 'plus' | 'refresh' | 'key' | 'copy' | 'alert' | 'pin' | 'box' | 'globe' | 'wifi' | 'cart' | 'vendormilk' | 'x2pay';
+  | 'logout' | 'back' | 'plus' | 'refresh' | 'key' | 'copy' | 'alert' | 'pin' | 'box' | 'globe'
+  | 'wifi' | 'cart' | 'vendormilk' | 'x2pay' | 'arrow' | 'map' | 'wrench' | 'card';
+
+export type IconName = DIconName;
 
 const paths: Record<DIconName, React.ReactNode> = {
   dashboard: (<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>),
@@ -37,6 +41,10 @@ const paths: Record<DIconName, React.ReactNode> = {
   globe: (<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></>),
   wifi: (<><path d="M3 9a14 14 0 0 1 18 0M6 12.5a9.5 9.5 0 0 1 12 0M9 16a5 5 0 0 1 6 0" /><circle cx="12" cy="19" r="1" /></>),
   cart: (<><circle cx="9" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" /><path d="M2.5 4h2.5l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.8a1.5 1.5 0 0 0 1.4-1.1L21 7.5H6" /></>),
+  arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
+  map: (<><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" /><line x1="9" y1="3" x2="9" y2="18" /><line x1="15" y1="6" x2="15" y2="21" /></>),
+  wrench: <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />,
+  card: (<><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></>),
   vendormilk: (
     <>
       <defs>
@@ -60,7 +68,6 @@ const paths: Record<DIconName, React.ReactNode> = {
           <stop offset="100%" stopColor="#e11d2e" />
         </linearGradient>
       </defs>
-      {/* Stylized x2 mark matching the logo */}
       <path
         fill="url(#x2pay-grad)"
         stroke="none"
@@ -71,7 +78,6 @@ const paths: Record<DIconName, React.ReactNode> = {
         stroke="none"
         d="M9.8 5.8c1.8 0 3.2 1.1 3.2 2.6 0 1.2-0.7 2.1-1.8 2.4l2.6 2.4h-2.4l-2.1-2h-0.9v2h-2.1V5.8h3.5zm-1.4 3.3h1.3c0.7 0 1.1-0.3 1.1-0.8s-0.4-0.8-1.1-0.8h-1.3v1.6z"
       />
-      {/* Small red accent dot */}
       <circle cx="19.4" cy="6.1" r="1.05" fill="#ff3b30" stroke="none" />
     </>
   ),
@@ -85,6 +91,4 @@ export function DIcon({ name, className = 'h-5 w-5' }: { name: DIconName; classN
   );
 }
 
-// Adaugă această linie la final:
-export { DIcon as Icon };
-
+export const Icon = DIcon;
