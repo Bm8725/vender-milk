@@ -1,4 +1,4 @@
-// src/app/api/orders/[id]/proforma/route.ts
+// src/app/api/orders/[id]/proforma/route.tsx
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
@@ -32,22 +32,6 @@ async function requireSuperAdmin() {
   return user;
 }
 
-async function getSellerInfo() {
-  const setting = await db.platformSetting.findUnique({ where: { id: 'global' } });
-  return {
-    name: (setting as any)?.companyName ?? 'VendorMilk',
-    cui: (setting as any)?.companyCui ?? '',
-    reg: (setting as any)?.companyReg ?? '',
-    address: (setting as any)?.companyAddress ?? '',
-    city: (setting as any)?.companyCity ?? '',
-    county: (setting as any)?.companyCounty ?? '',
-    email: (setting as any)?.companyEmail ?? 'contact@vendormilk.online',
-    phone: (setting as any)?.companyPhone ?? '',
-    bank: (setting as any)?.companyBank ?? '',
-    iban: (setting as any)?.companyIban ?? '',
-  };
-}
-
 function ProformaDoc({ order, seller }: { order: any; seller: any }) {
   const money = (n: number) =>
     Number(n).toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -62,25 +46,19 @@ function ProformaDoc({ order, seller }: { order: any; seller: any }) {
             <Text>Data: {new Date(order.createdAt).toLocaleDateString('ro-RO')}</Text>
           </View>
           <View style={{ textAlign: 'right' }}>
-            <Text style={{ fontWeight: 'bold' }}>{seller.name}</Text>
-            {seller.cui && <Text>CUI: {seller.cui}</Text>}
-            {seller.reg && <Text>Reg. com.: {seller.reg}</Text>}
-            {seller.address && <Text>{seller.address}</Text>}
-            {(seller.city || seller.county) && (
-              <Text>
-                {[seller.city, seller.county].filter(Boolean).join(', ')}
-              </Text>
-            )}
-            {seller.email && <Text>{seller.email}</Text>}
-            {seller.phone && <Text>{seller.phone}</Text>}
+            <Text style={{ fontWeight: 'bold', fontSize: 12 }}>{seller.name}</Text>
+            {seller.cui ? <Text>CUI: {seller.cui}</Text> : null}
+            {seller.email ? <Text>{seller.email}</Text> : null}
+            {seller.phone ? <Text>{seller.phone}</Text> : null}
+            {seller.website ? <Text>{seller.website}</Text> : null}
           </View>
         </View>
 
         <View style={styles.section}>
           <Text style={styles.label}>CLIENT</Text>
           <Text style={styles.value}>{order.contactName}</Text>
-          {order.companyName && <Text>{order.companyName}</Text>}
-          {order.companyCui && <Text>CUI: {order.companyCui}</Text>}
+          {order.companyName ? <Text>{order.companyName}</Text> : null}
+          {order.companyCui ? <Text>CUI: {order.companyCui}</Text> : null}
           <Text>{order.contactEmail}</Text>
           <Text>{order.contactPhone}</Text>
         </View>
@@ -132,14 +110,6 @@ function ProformaDoc({ order, seller }: { order: any; seller: any }) {
           </Text>
         </View>
 
-        {(seller.iban || seller.bank) && (
-          <View style={{ marginTop: 16 }}>
-            <Text style={styles.label}>DATE BANCARE</Text>
-            {seller.bank && <Text>{seller.bank}</Text>}
-            {seller.iban && <Text>IBAN: {seller.iban}</Text>}
-          </View>
-        )}
-
         <Text style={styles.footer}>
           Aceasta este o proformă și nu reprezintă o factură fiscală. Document generat automat din {seller.name}.
         </Text>
@@ -153,14 +123,32 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { id } = await params;
+
   const order = await db.order.findUnique({
     where: { id },
-    include: { items: true },
+    include: {
+      items: {
+        include: {
+          product: {
+            include: { vendor: true },
+          },
+        },
+      },
+    },
   });
 
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
-  const seller = await getSellerInfo();
+  // Ia vendor-ul de pe primul produs care are vendor
+  const vendor = order.items.find((it) => it.product?.vendor)?.product?.vendor;
+
+  const seller = {
+    name: vendor?.name || 'VendorMilk',
+    cui: vendor?.cui || '',
+    email: vendor?.email || '',
+    phone: vendor?.phone || '',
+    website: vendor?.website || '',
+  };
 
   try {
     const buffer = await renderToBuffer(<ProformaDoc order={order} seller={seller} />);

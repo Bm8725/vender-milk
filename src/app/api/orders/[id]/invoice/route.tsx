@@ -1,4 +1,4 @@
-// src/app/api/orders/[id]/invoice/route.ts
+// src/app/api/orders/[id]/invoice/route.tsx
 import { NextResponse } from 'next/server';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
@@ -33,17 +33,20 @@ async function requireSuperAdmin() {
 
 async function getSellerInfo() {
   const setting = await db.platformSetting.findUnique({ where: { id: 'global' } });
+  const s = setting as any;
+
   return {
-    name: (setting as any)?.companyName ?? 'VendorMilk',
-    cui: (setting as any)?.companyCui ?? '',
-    reg: (setting as any)?.companyReg ?? '',
-    address: (setting as any)?.companyAddress ?? '',
-    city: (setting as any)?.companyCity ?? '',
-    county: (setting as any)?.companyCounty ?? '',
-    email: (setting as any)?.companyEmail ?? 'contact@vendormilk.online',
-    phone: (setting as any)?.companyPhone ?? '',
-    bank: (setting as any)?.companyBank ?? '',
-    iban: (setting as any)?.companyIban ?? '',
+    name: s?.companyName || 'VendorMilk SRL',
+    cui: s?.companyCui || '',
+    reg: s?.companyReg || '',
+    address: s?.companyAddress || '',
+    city: s?.companyCity || '',
+    county: s?.companyCounty || '',
+    postal: s?.companyPostal || '',
+    email: s?.companyEmail || 'contact@vendormilk.online',
+    phone: s?.companyPhone || '',
+    bank: s?.companyBank || '',
+    iban: s?.companyIban || '',
   };
 }
 
@@ -61,24 +64,22 @@ function InvoiceDoc({ order, seller }: { order: any; seller: any }) {
             <Text>Data: {new Date().toLocaleDateString('ro-RO')}</Text>
           </View>
           <View style={{ textAlign: 'right' }}>
-            <Text style={{ fontWeight: 'bold' }}>{seller.name}</Text>
-            {seller.cui && <Text>CUI: {seller.cui}</Text>}
-            {seller.reg && <Text>Reg. com.: {seller.reg}</Text>}
-            {seller.address && <Text>{seller.address}</Text>}
-            {(seller.city || seller.county) && (
-              <Text>
-                {[seller.city, seller.county].filter(Boolean).join(', ')}
-              </Text>
-            )}
-            {seller.email && <Text>{seller.email}</Text>}
+            <Text style={{ fontWeight: 'bold', fontSize: 12 }}>{seller.name}</Text>
+            {seller.cui ? <Text>CUI: {seller.cui}</Text> : null}
+            {seller.reg ? <Text>Reg. com.: {seller.reg}</Text> : null}
+            {seller.address ? <Text>{seller.address}</Text> : null}
+            {(seller.city || seller.county) ? (
+              <Text>{[seller.city, seller.county].filter(Boolean).join(', ')}</Text>
+            ) : null}
+            {seller.email ? <Text>{seller.email}</Text> : null}
           </View>
         </View>
 
         <View style={styles.section}>
           <Text style={styles.label}>CLIENT</Text>
           <Text>{order.contactName}</Text>
-          {order.companyName && <Text>{order.companyName}</Text>}
-          {order.companyCui && <Text>CUI: {order.companyCui}</Text>}
+          {order.companyName ? <Text>{order.companyName}</Text> : null}
+          {order.companyCui ? <Text>CUI: {order.companyCui}</Text> : null}
           <Text>{order.contactEmail}</Text>
         </View>
 
@@ -108,8 +109,8 @@ function InvoiceDoc({ order, seller }: { order: any; seller: any }) {
         {(seller.iban || seller.bank) && (
           <View style={{ marginTop: 16 }}>
             <Text style={styles.label}>DATE BANCARE</Text>
-            {seller.bank && <Text>{seller.bank}</Text>}
-            {seller.iban && <Text>IBAN: {seller.iban}</Text>}
+            {seller.bank ? <Text>{seller.bank}</Text> : null}
+            {seller.iban ? <Text>IBAN: {seller.iban}</Text> : null}
           </View>
         )}
 
