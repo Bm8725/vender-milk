@@ -5,7 +5,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Icon } from './icons';
+import { DIcon as Icon } from './icons';
+
 
 const EVENTS = [
   { text: 'Vânzare 2 L', sub: 'Plată cu cardul', liters: 2 },

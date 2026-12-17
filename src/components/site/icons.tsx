@@ -84,3 +84,7 @@ export function DIcon({ name, className = 'h-5 w-5' }: { name: DIconName; classN
     </svg>
   );
 }
+
+// Adaugă această linie la final:
+export { DIcon as Icon };
+
