@@ -614,7 +614,7 @@ const adminNav: NavItem[] = [
     { href: '/admin/vanzari', label: 'Vânzări', icon: 'chart' },
     { href: '/admin/automate/adauga', label: 'Adaugă automat', icon: 'plus' },
     { href: '/admin/oferte', label: 'Cereri ofertă', icon: 'receipt' },
-    { href: '#', label: 'Comenzi și facturi', icon: 'receipt', soon: true },
+    { href: '/admin/orders', label: 'Comenzi și facturi', icon: 'receipt'},
     { href: '/admin?tab=ferme', label: 'Ferme și utilizatori', icon: 'building', tab: 'ferme', badge: pendingCount || undefined },
     { href: '/admin?tab=setari', label: 'Setări platformă', icon: 'settings', tab: 'setari' },
   ];
