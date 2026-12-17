@@ -1,6 +1,6 @@
 /**
  * src/app/(cont)/cont/page.tsx
- * Panoul fermei – dark mode + notificări cu sunet.
+ * Panoul fermei – dark mode + profil (nume, email, avatar).
  */
 import { Suspense } from 'react';
 import Link from 'next/link';
@@ -18,7 +18,6 @@ import ThemeToggle from '@/components/dashboard/ThemeToggle';
 import NotificationSound from '@/components/dashboard/NotificationSound';
 
 const TZ = 'Europe/Bucharest';
-
 const OFFLINE_AFTER_MIN = 15;
 const CLEAN_WARN_H = 24;
 const TEMP_WARN = 6;
@@ -28,6 +27,17 @@ async function currentMember() {
   const user = await requireAppUser();
   if (!user.organizationId) throw new Error('Contul nu este asociat unei ferme.');
   return { user, orgId: user.organizationId, isOwner: user.role === 'ORG_OWNER' };
+}
+
+async function updateProfile(fd: FormData) {
+  'use server';
+  const user = await requireAppUser();
+  const fullName = String(fd.get('fullName') ?? '').trim().slice(0, 80);
+  const avatarUrl = String(fd.get('avatarUrl') ?? '').trim().slice(0, 500) || null;
+  if (fullName.length < 2) redirect('/cont?info=nume_lipsa');
+  await db.user.update({ where: { id: user.id }, data: { fullName, avatarUrl } });
+  revalidatePath('/cont');
+  redirect('/cont?info=profil_salvat');
 }
 
 async function createFarm(fd: FormData) {
@@ -84,12 +94,7 @@ async function updateDevice(deviceId: string, fd: FormData) {
   }
   await db.device.update({
     where: { id: deviceId },
-    data: {
-      publicName,
-      city: String(fd.get('city') ?? '').trim().slice(0, 60) || null,
-      milkPricePerLiter: price,
-      isPublicOnMap: fd.get('isPublic') === 'on',
-    },
+    data: { publicName, city: String(fd.get('city') ?? '').trim().slice(0, 60) || null, milkPricePerLiter: price, isPublicOnMap: fd.get('isPublic') === 'on' },
   });
   revalidatePath('/cont');
   redirect('/cont?info=salvat#automate');
@@ -227,17 +232,15 @@ function Panel({ id, title, hint, right, children }: { id?: string; title: strin
   );
 }
 
-const inputCls =
-  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500';
-const btnPrimary =
-  'inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
-const btnSmall =
-  'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700';
+const inputCls = 'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500';
+const btnPrimary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
+const btnSmall = 'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700';
 
 const INFO: Record<string, { tone: 'ok' | 'err'; text: string }> = {
   invitat: { tone: 'ok', text: 'Operatorul a fost adăugat. Când își face cont cu acest email, intră automat în ferma ta.' },
   scos: { tone: 'ok', text: 'Operatorul a fost scos din echipă.' },
   salvat: { tone: 'ok', text: 'Setările automatului au fost salvate.' },
+  profil_salvat: { tone: 'ok', text: 'Profilul a fost actualizat.' },
   email_invalid: { tone: 'err', text: 'Adresa de email nu este validă.' },
   email_ocupat: { tone: 'err', text: 'Acest email aparține deja altui cont și nu poate fi adăugat de aici.' },
   deja_in_echipa: { tone: 'err', text: 'Persoana este deja în echipa ta.' },
@@ -274,13 +277,13 @@ type MapDevice = {
 type Filter = 'toate' | 'online' | 'probleme' | 'offline';
 
 type ViewProps = {
-  orgName: string; firstName: string; fullName: string; email: string; isOwner: boolean;
+  orgName: string; firstName: string; fullName: string; email: string; avatarUrl: string | null; isOwner: boolean;
   devices: DeviceRow[]; alerts: AlertRow[]; sales: SalesData | null; team: Member[] | null;
   mapDevices: MapDevice[]; info: string | null; filter: Filter;
 };
 
 /* ---------- View ---------- */
-function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, sales, team, mapDevices, info, filter }: ViewProps) {
+function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices, alerts, sales, team, mapDevices, info, filter }: ViewProps) {
   const online = devices.filter((d) => d.status === 'ONLINE').length;
   const offline = devices.filter((d) => d.status === 'OFFLINE').length;
   const problems = devices.filter((d) => d.status === 'ALERT' || d.status === 'OUT_OF_STOCK').length;
@@ -328,13 +331,32 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
         ))}
       </nav>
       <div className="space-y-3 border-t border-slate-100 p-4 dark:border-slate-800">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{fullName}</p>
-            <p className="truncate text-xs text-slate-500 dark:text-slate-400">{isOwner ? 'Proprietar fermă' : 'Operator teren'}</p>
+        <div className="flex items-center gap-3">
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="" className="h-10 w-10 rounded-full object-cover" />
+          ) : (
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">
+              {(fullName || email)[0]?.toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{fullName || 'Fără nume'}</p>
+            <p className="truncate text-xs text-slate-500 dark:text-slate-400">{email}</p>
           </div>
           <ThemeToggle />
         </div>
+
+        <details className="group">
+          <summary className="cursor-pointer list-none text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 [&::-webkit-details-marker]:hidden">
+            Editează profilul
+          </summary>
+          <form action={updateProfile} className="mt-2 space-y-2">
+            <input name="fullName" defaultValue={fullName} placeholder="Nume complet" maxLength={80} required className={inputCls} />
+            <input name="avatarUrl" defaultValue={avatarUrl ?? ''} placeholder="URL poză (opțional)" maxLength={500} className={inputCls} />
+            <button type="submit" className={`${btnPrimary} w-full text-xs`}>Salvează</button>
+          </form>
+        </details>
+
         <div className="flex items-center gap-2">
           <Link href="/" className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">Site public</Link>
           <LogoutButton />
@@ -417,12 +439,7 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
             {devices.length > 1 && (
               <nav className="flex gap-1.5 overflow-x-auto" aria-label="Filtrează automatele">
                 {chips.map((c) => (
-                  <Link
-                    key={c.key}
-                    href={c.key === 'toate' ? '/cont#automate' : `/cont?stare=${c.key}#automate`}
-                    aria-current={filter === c.key ? 'true' : undefined}
-                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${filter === c.key ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}
-                  >
+                  <Link key={c.key} href={c.key === 'toate' ? '/cont#automate' : `/cont?stare=${c.key}#automate`} aria-current={filter === c.key ? 'true' : undefined} className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${filter === c.key ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>
                     {c.label} <span className={filter === c.key ? 'text-blue-100' : 'text-slate-400 dark:text-slate-500'}>{c.count}</span>
                   </Link>
                 ))}
@@ -454,7 +471,6 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                       </div>
                       <StatusPill status={d.status} />
                     </div>
-
                     <div className={`mt-4 flex items-center gap-4 ${d.status === 'OFFLINE' ? 'opacity-60' : ''}`}>
                       <TankGauge level={d.levelL} capacity={d.capacity} className="h-[4.5rem] w-12 shrink-0" />
                       <dl className="grid flex-1 grid-cols-2 gap-3">
@@ -471,21 +487,15 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                         </div>
                       </dl>
                     </div>
-
                     <div className="mt-4"><Spark points={d.spark} /></div>
-
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
                       <span className="text-slate-500 dark:text-slate-400">{d.seen ? `Semnal ${ago(d.seen)}` : 'Fără semnal înregistrat'}</span>
                       <span className={cleanLate ? 'font-medium text-amber-600' : 'text-slate-500 dark:text-slate-400'}>{d.cleaning ? `Igienizat ${ago(d.cleaning)}` : 'Fără igienizare'}</span>
                       {d.door && <span className="font-medium text-amber-600">Ușă deschisă</span>}
                     </div>
-
                     <div className="mt-4 flex flex-wrap items-center gap-2">
-                      <form action={markCleaned.bind(null, d.id)}>
-                        <button type="submit" className={btnSmall}>Marchează igienizat</button>
-                      </form>
+                      <form action={markCleaned.bind(null, d.id)}><button type="submit" className={btnSmall}>Marchează igienizat</button></form>
                     </div>
-
                     <details className="group mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
                       <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100 [&::-webkit-details-marker]:hidden">
                         {isOwner ? 'Detalii și setări' : 'Detalii'}
@@ -498,7 +508,6 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                         <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Ultimul semnal</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.seen ? dateTime(d.seen) : '—'}</dd></div>
                         {isOwner && <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Preț pe litru</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.price != null ? money(d.price) : '—'}</dd></div>}
                       </dl>
-
                       {isOwner && (
                         <form action={updateDevice.bind(null, d.id)} className="mt-4 space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
                           <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">Nume afișat<input name="publicName" defaultValue={d.publicName} required maxLength={80} className={`${inputCls} mt-1`} /></label>
@@ -554,9 +563,7 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
 
         {hasGps && (
           <Panel id="harta" title="Locațiile automatelor tale" hint="Apasă pe un pin pentru temperatură și stoc">
-            <div className="overflow-hidden rounded-b-2xl">
-              <DevicesMap devices={mapDevices} />
-            </div>
+            <div className="overflow-hidden rounded-b-2xl"><DevicesMap devices={mapDevices} /></div>
           </Panel>
         )}
 
@@ -568,7 +575,6 @@ function View({ orgName, firstName, fullName, email, isOwner, devices, alerts, s
                 <button type="submit" className={`${btnPrimary} shrink-0`}>Adaugă operator</button>
               </form>
               <p className="text-xs text-slate-500 dark:text-slate-400">Persoana își face cont cu acest email și intră automat în ferma ta.</p>
-
               <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
                 {team.map((u) => (
                   <li key={u.id} className="flex items-center justify-between gap-3 py-3">
@@ -639,28 +645,10 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
   const [org, deviceRows, alertRows, telemetryRows, saleRows, members] = await Promise.all([
     db.organization.findUnique({ where: { id: orgId }, select: { name: true } }),
     db.device.findMany({ where: { organizationId: orgId }, orderBy: { publicName: 'asc' } }),
-    db.deviceAlert.findMany({
-      where: { isResolved: false, device: { organizationId: orgId } },
-      include: { device: { select: { publicName: true } } },
-      orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
-      take: 30,
-    }),
-    db.telemetryLog.findMany({
-      where: { recordedAt: { gte: since24h }, device: { organizationId: orgId } },
-      select: { deviceId: true, tempC: true, recordedAt: true },
-      orderBy: { recordedAt: 'desc' },
-      take: 6000,
-    }),
-    isOwner
-      ? db.saleLog.findMany({
-          where: { soldAt: { gte: since14 }, device: { organizationId: orgId } },
-          select: { litersDispensed: true, amountPaid: true, soldAt: true },
-          take: 50000,
-        })
-      : Promise.resolve(null),
-    isOwner
-      ? db.user.findMany({ where: { organizationId: orgId }, select: { id: true, email: true, fullName: true, role: true }, orderBy: { createdAt: 'asc' } })
-      : Promise.resolve(null),
+    db.deviceAlert.findMany({ where: { isResolved: false, device: { organizationId: orgId } }, include: { device: { select: { publicName: true } } }, orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }], take: 30 }),
+    db.telemetryLog.findMany({ where: { recordedAt: { gte: since24h }, device: { organizationId: orgId } }, select: { deviceId: true, tempC: true, recordedAt: true }, orderBy: { recordedAt: 'desc' }, take: 6000 }),
+    isOwner ? db.saleLog.findMany({ where: { soldAt: { gte: since14 }, device: { organizationId: orgId } }, select: { litersDispensed: true, amountPaid: true, soldAt: true }, take: 50000 }) : Promise.resolve(null),
+    isOwner ? db.user.findMany({ where: { organizationId: orgId }, select: { id: true, email: true, fullName: true, role: true }, orderBy: { createdAt: 'asc' } }) : Promise.resolve(null),
   ]);
 
   const lastTelemetry = new Map<string, Date>();
@@ -686,21 +674,11 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
   const devices: DeviceRow[] = deviceRows.map((d) => {
     const seen = seenOf(d);
     return {
-      id: d.id,
-      publicName: d.publicName,
-      serialNumber: d.serialNumber,
-      city: d.city,
-      status: effectiveStatus(d.status, seen),
-      temp: d.currentTempC,
-      levelL: d.currentLevelL,
-      capacity: d.tankCapacityL,
-      door: d.doorOpen,
-      seen,
-      cleaning: d.lastCleaningAt,
-      firmware: d.firmwareVersion,
-      price: isOwner && d.milkPricePerLiter != null ? Number(d.milkPricePerLiter) : null,
-      isPublic: d.isPublicOnMap,
-      spark: sparkFor(d.id),
+      id: d.id, publicName: d.publicName, serialNumber: d.serialNumber, city: d.city,
+      status: effectiveStatus(d.status, seen), temp: d.currentTempC, levelL: d.currentLevelL,
+      capacity: d.tankCapacityL, door: d.doorOpen, seen, cleaning: d.lastCleaningAt,
+      firmware: d.firmwareVersion, price: isOwner && d.milkPricePerLiter != null ? Number(d.milkPricePerLiter) : null,
+      isPublic: d.isPublicOnMap, spark: sparkFor(d.id),
     };
   });
 
@@ -708,8 +686,7 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
   if (saleRows) {
     const byDay = new Map<string, number>();
     for (let i = 13; i >= 0; i--) byDay.set(dayKey(new Date(Date.now() - i * 86_400_000)), 0);
-    let revenue = 0;
-    let liters = 0;
+    let revenue = 0, liters = 0;
     for (const s of saleRows) {
       const r = Number(s.amountPaid);
       revenue += r;
@@ -721,16 +698,9 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
   }
 
   const mapDevices: MapDevice[] = deviceRows.map((d) => ({
-    id: d.id,
-    publicName: d.publicName,
-    serialNumber: d.serialNumber,
-    city: d.city,
-    status: effectiveStatus(d.status, seenOf(d)),
-    latitude: d.latitude,
-    longitude: d.longitude,
-    currentTempC: d.currentTempC,
-    currentLevelL: d.currentLevelL,
-    tankCapacityL: d.tankCapacityL,
+    id: d.id, publicName: d.publicName, serialNumber: d.serialNumber, city: d.city,
+    status: effectiveStatus(d.status, seenOf(d)), latitude: d.latitude, longitude: d.longitude,
+    currentTempC: d.currentTempC, currentLevelL: d.currentLevelL, tankCapacityL: d.tankCapacityL,
   }));
 
   return (
@@ -739,6 +709,7 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
       firstName={(user.fullName || user.email).split(/[\s@]/)[0]}
       fullName={user.fullName || user.email}
       email={user.email}
+      avatarUrl={user.avatarUrl ?? null}
       isOwner={isOwner}
       devices={devices}
       alerts={alertRows.map((a) => ({ id: a.id, severity: a.severity, message: a.message, device: a.device?.publicName ?? 'Automat', createdAt: a.createdAt }))}
@@ -753,16 +724,14 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
 
 export default function ContPage({ searchParams }: { searchParams: Promise<SP> }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen animate-pulse bg-slate-50 p-6 dark:bg-slate-950 lg:pl-72" aria-busy="true">
-          <div className="h-8 w-56 rounded-lg bg-slate-200 dark:bg-slate-800" />
-          <div className="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />)}
-          </div>
+    <Suspense fallback={
+      <div className="min-h-screen animate-pulse bg-slate-50 p-6 dark:bg-slate-950 lg:pl-72" aria-busy="true">
+        <div className="h-8 w-56 rounded-lg bg-slate-200 dark:bg-slate-800" />
+        <div className="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />)}
         </div>
-      }
-    >
+      </div>
+    }>
       <ContData searchParams={searchParams} />
     </Suspense>
   );
