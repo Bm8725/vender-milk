@@ -471,4 +471,8 @@ model PlatformSetting {
   companyPhone       String?
   companyBank        String?
   companyIban        String?
+   // Date x2pay solutions 17.12.26
+  x2payApiKey         String?
+  x2payWebhookSecret  String?
+  x2payBaseUrl        String?
 }
