@@ -17,7 +17,7 @@ import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./globals.css";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { brand } from "@/lib/brand";
-
+import { PwaRegister } from "@/components/pwa/PwaRegister";
 const display = Bricolage_Grotesque({
   subsets: ["latin", "latin-ext"],
   variable: "--font-display",
@@ -123,6 +123,7 @@ export default function RootLayout({
   return (
     <html lang="ro" className={`${display.variable} ${body.variable}`}>
       <body>
+        <PwaRegister />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{

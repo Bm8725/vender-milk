@@ -1,11 +1,11 @@
-self.addEventListener("install", () => {
+self.addEventListener("install", (event) => {
   self.skipWaiting();
 });
 
-self.addEventListener("activate", () => {
-  self.clients.claim();
+self.addEventListener("activate", (event) => {
+  event.waitUntil(clients.claim());
 });
 
-self.addEventListener("fetch", () => {
-  // Necesar pentru ca Chrome să recunoască aplicația ca PWA instalabilă
+self.addEventListener("fetch", (event) => {
+  // Necesar ca browserul să permită instalarea aplicației
 });

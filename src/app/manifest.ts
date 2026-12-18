@@ -1,22 +1,25 @@
-import type { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Vender-MLK Dozator Lapte',
-    short_name: 'Vender-MLK',
-    description: 'Sistem de vânzare și plată automată lapte proaspăt',
+    name: 'Numele Complet al Aplicației',
+    short_name: 'NumeScurt',
+    description: 'Descrierea aplicației tale PWA',
     start_url: '/',
-    display: 'standalone', // Ascunde complet bara de adrese Chrome (arată ca o aplicație nativă)
-    orientation: 'portrait', // Blochează ecranul pe verticală (sau schimbă în 'landscape' dacă telefonul e montat culcat)
-    background_color: '#0f172a',
-    theme_color: '#0f172a',
+    display: 'standalone',
+    background_color: '#ffffff',
+    theme_color: '#000000',
     icons: [
       {
-        src: '/favicon.png', // Va folosi iconița ta de 512x512 px
+        src: '/icon-192x192.png',
+        sizes: '192x192',
+        type: 'image/png',
+      },
+      {
+        src: '/icon-512x512.png',
         sizes: '512x512',
         type: 'image/png',
-        purpose: 'maskable',
       },
     ],
-  };
+  }
 }
