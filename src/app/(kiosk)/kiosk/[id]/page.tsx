@@ -2,15 +2,29 @@
 
 /**
  * src/components/marketing/KioskPromo.tsx
- * Clip animat (buclă) care prezintă kiosk-ul VendorMilk, în aceleași clase Tailwind ca pagina de kiosk.
- * Canvas fix 1280x720, scalat automat la lățimea containerului.
+ * Clip animat în buclă: ecranul kiosk (date reale ale aparatelor) intercalat cu prezentări
+ * ale soluțiilor vendormilk.online. Canvas fix 1280x720, scalat la containerul părinte.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { TankGauge } from '@/components/dashboard/charts';
 import KioskQR from '@/components/kiosk/KioskQR';
 
-type St = 'ONLINE' | 'ALERT' | 'MAINTENANCE' | 'OUT_OF_STOCK' | 'OFFLINE';
+export type St = 'ONLINE' | 'ALERT' | 'MAINTENANCE' | 'OUT_OF_STOCK' | 'OFFLINE';
+
+export type PromoDevice = {
+  id: string;
+  name: string;
+  city?: string | null;
+  address?: string | null;
+  price: number | null;
+  status: St;
+  levelL: number | null;
+  capacityL: number;
+  tempC: number | null;
+  door?: boolean;
+  serial?: string | null;
+};
 
 const STATUS: Record<St, { label: string; ring: string; text: string }> = {
   ONLINE: { label: 'Disponibil', ring: 'ring-emerald-200', text: 'text-emerald-700' },
@@ -20,61 +34,59 @@ const STATUS: Record<St, { label: string; ring: string; text: string }> = {
   ALERT: { label: 'Alertă', ring: 'ring-red-200', text: 'text-red-700' },
 };
 
-type Dev = {
-  name: string;
-  city: string;
-  price: number;
-  status: St;
-  level: number;
-  temp: number | null;
-  door?: boolean;
-};
-
-const CAPACITY = 200;
-
-// Nume, adrese, prețuri și stări Disponibil / Stoc epuizat / Indisponibil: din /retea.
-// Alertă și Igienizare sunt stări demonstrative. Nivelurile și temperaturile sunt orientative.
-const DEVICES: Dev[] = [
-  { name: 'Piața Centrală Târgoviște', city: 'Târgoviște · Priseaca cartier, nr. 6, Crângului', price: 5, status: 'ONLINE', level: 142, temp: 3.8 },
-  { name: 'Vendor Milk SRL Rom', city: 'Târgoviște · Revoluției nr. 13', price: 7, status: 'ONLINE', level: 128, temp: 3.9 },
-  { name: 'Piața Obor din București', city: 'București', price: 8, status: 'ALERT', level: 96, temp: 7.2, door: true },
-  { name: 'Piața Obor din București', city: 'București', price: 8, status: 'MAINTENANCE', level: 96, temp: 4.1 },
-  { name: 'Piața Obor București 2', city: 'București · Strada Obor', price: 8, status: 'OUT_OF_STOCK', level: 0, temp: 4.0 },
-  { name: 'Piața Centrală Zimnicea', city: 'Zimnicea · Priseaca cartier, nr. 6, Crângului', price: 4, status: 'OFFLINE', level: 62, temp: null },
+/** Folosit doar dacă nu primești `devices`. Nume, adrese, prețuri: din /retea. Nivelurile și temperaturile sunt orientative. */
+export const DEMO_DEVICES: PromoDevice[] = [
+  { id: 'demo-0', name: 'Piața Centrală Târgoviște', city: 'Târgoviște', address: 'Priseaca cartier, nr. 6, Crângului', price: 5, status: 'ONLINE', levelL: 142, capacityL: 200, tempC: 3.8 },
+  { id: 'demo-1', name: 'Piața Obor din București', city: 'București', price: 8, status: 'ALERT', levelL: 96, capacityL: 200, tempC: 7.2, door: true },
+  { id: 'demo-2', name: 'Piața Obor din București', city: 'București', price: 8, status: 'MAINTENANCE', levelL: 96, capacityL: 200, tempC: 4.1 },
+  { id: 'demo-3', name: 'Piața Obor București 2', city: 'București', address: 'Strada Obor', price: 8, status: 'OUT_OF_STOCK', levelL: 0, capacityL: 200, tempC: 4.0 },
+  { id: 'demo-4', name: 'Piața Centrală Zimnicea', city: 'Zimnicea', address: 'Priseaca cartier, nr. 6, Crângului', price: 4, status: 'OFFLINE', levelL: 62, capacityL: 200, tempC: null },
+  { id: 'demo-5', name: 'Vendor Milk SRL Rom', city: 'Târgoviște', address: 'Revoluției nr. 13', price: 7, status: 'ONLINE', levelL: 128, capacityL: 200, tempC: 3.9 },
 ];
 
-type Scene = {
-  ms: number;
-  kind: 'intro' | 'kiosk' | 'features' | 'outro';
-  dev?: number;
-  pay?: boolean;
-  tag?: string;
-  title?: string;
-  text?: string;
-};
+type Slide = { tag: string; title: string; text?: string; pts: string[]; ordered?: boolean };
 
-const SCENES: Scene[] = [
-  { ms: 2300, kind: 'intro' },
-  { ms: 3000, kind: 'kiosk', dev: 0, tag: 'Ecran kiosk', title: 'Disponibilitate și stoc, în timp real', text: 'Nivelul rezervorului, prețul pe litru și starea automatului, actualizate automat la câteva secunde.' },
-  { ms: 4400, kind: 'kiosk', dev: 1, pay: true, tag: 'Plată', title: 'Scanează codul QR sau plătește cu cardul', text: 'Plata este confirmată instant, iar laptele se toarnă imediat. Stocul scade în timp real.' },
-  { ms: 3000, kind: 'kiosk', dev: 2, tag: 'Monitorizare', title: 'Alerte înainte să devină probleme', text: 'Temperatură peste prag, ușă deschisă sau stoc scăzut sunt semnalate imediat.' },
-  { ms: 2600, kind: 'kiosk', dev: 3, tag: 'Igienizare', title: 'Igienizarea, evidențiată în sistem', text: 'Automatul nu vinde până la finalizare, iar clienții văd starea pe ecran și în rețea.' },
-  { ms: 2600, kind: 'kiosk', dev: 4, tag: 'Stoc', title: 'Stoc epuizat, afișat imediat', text: 'Când rezervorul se golește, kiosk-ul anunță clienții, iar fermierul primește alertă.' },
-  { ms: 2800, kind: 'kiosk', dev: 5, tag: 'Conectivitate', title: 'Automatele offline sunt detectate singure', text: 'Dacă un automat nu mai trimite date timp de 15 minute, este marcat indisponibil.' },
-  { ms: 3200, kind: 'features', dev: 0, tag: 'Platformă integrată', title: 'Totul într-un singur sistem' },
-  { ms: 2800, kind: 'outro' },
+// Conținut preluat de pe vendormilk.online
+const SLIDES: Slide[] = [
+  { tag: 'Plată', title: 'Plată simplă, direct la automat', text: 'Clienții plătesc cu cardul, în numerar sau cu vouchere. Vânzările apar în contul tău, pe fiecare aparat.', pts: ['Card', 'Numerar', 'Vouchere'] },
+  { tag: 'Monitorizare în timp real', title: 'Vezi tot ce se întâmplă, fără să fii acolo', text: 'Fiecare automat trimite continuu date către portalul tău, de pe telefon sau calculator.', pts: ['Temperatura, măsurată continuu', 'Nivelul din tanc', 'Alerte când ceva nu e în regulă'] },
+  { tag: 'Igienizare și trasabilitate', title: 'Fii pregătit oricând vine un control', text: 'Igienizarea și temperatura sunt păstrate într-un singur loc, nu pe hârtii risipite.', pts: ['Evidența ultimei igienizări', 'Istoricul temperaturii', 'Alerte când valorile ies din parametri'] },
+  { tag: 'Rețeaua Vender-MLK', title: 'Găsește lapte proaspăt lângă tine', text: 'Harta automatelor din rețea, cu prețul pe litru și starea lor în timp real.', pts: ['Locații și disponibilitate', 'Preț pe litru', 'Navigare GPS până la automat'] },
+  { tag: 'Contul tău', title: 'Toate automatele fermei, într-un singur loc', text: 'Îți configurezi ferma și îți inviți angajații. Fiecare vede doar ce are nevoie.', pts: ['Proprietar: aparate, vânzări, facturi', 'Angajat: doar partea tehnică', 'Portal pentru fermieri'] },
+  { tag: 'De la cerere la prima vânzare', title: 'Trei pași până la prima vânzare', pts: ['Ne spui ce ai nevoie', 'Instalăm și conectăm', 'Vinzi și urmărești'], ordered: true },
 ];
 
-const FEATURES = ['Nivel și stoc live', 'Plată QR și card', 'Alerte temperatură', 'Detecție offline', 'Mod service', 'Reîmprospătare automată'];
+const CAPTIONS: Record<St, { tag: string; title: string; text: string }> = {
+  ONLINE: { tag: 'Ecran kiosk', title: 'Disponibil, cu stocul la zi', text: 'Nivelul rezervorului, prețul pe litru și starea automatului se actualizează singure.' },
+  ALERT: { tag: 'Alertă', title: 'Problema apare pe ecran și în portal', text: 'Temperatură peste prag, ușă deschisă sau stoc scăzut: afli imediat.' },
+  MAINTENANCE: { tag: 'Igienizare', title: 'Igienizarea, evidențiată în sistem', text: 'Automatul nu vinde până la finalizare, iar clienții văd starea pe ecran.' },
+  OUT_OF_STOCK: { tag: 'Stoc', title: 'Stoc epuizat, afișat imediat', text: 'Clienții sunt anunțați, iar fermierul primește alertă să reumple.' },
+  OFFLINE: { tag: 'Conectivitate', title: 'Automatele offline sunt detectate singure', text: 'Fără semnal timp de 15 minute, automatul este marcat indisponibil.' },
+};
+const PAY_CAPTION = { tag: 'Plată', title: 'Scanează codul QR sau plătește cu cardul', text: 'Plata se confirmă instant, laptele se toarnă, iar stocul scade în timp real.' };
 
-function KioskScreen({ d, deviceId, level, scanning, paid }: { d: Dev; deviceId: string; level: number; scanning: boolean; paid: boolean }) {
+type Scene = { ms: number; kind: 'intro' | 'slide' | 'kiosk' | 'outro'; slide?: Slide; dev?: PromoDevice; pay?: boolean };
+
+function buildScenes(devices: PromoDevice[]): Scene[] {
+  const payIdx = devices.findIndex((d) => d.status === 'ONLINE');
+  const out: Scene[] = [{ ms: 3500, kind: 'intro' }];
+  const n = Math.max(SLIDES.length, devices.length);
+  for (let k = 0; k < n; k++) {
+    if (SLIDES[k]) out.push({ ms: 5200, kind: 'slide', slide: SLIDES[k] });
+    if (devices[k]) out.push({ ms: k === payIdx ? 9000 : 6000, kind: 'kiosk', dev: devices[k], pay: k === payIdx });
+  }
+  out.push({ ms: 5500, kind: 'outro' });
+  return out;
+}
+
+function KioskScreen({ d, level, scanning, paid }: { d: PromoDevice; level: number; scanning: boolean; paid: boolean }) {
   const st = STATUS[d.status];
-  const pct = Math.round((level / CAPACITY) * 100);
-  const isHot = d.temp != null && d.temp > 6;
+  const pct = d.capacityL > 0 ? Math.round((level / d.capacityL) * 100) : 0;
+  const isHot = d.tempC != null && d.tempC > 6;
   const isLow = pct < 20;
   const isOnline = d.status === 'ONLINE';
   const dim = d.status === 'OFFLINE' ? 'opacity-45 grayscale' : '';
-  const qrDim = isOnline || d.status === 'ALERT' ? '' : 'opacity-20';
+  const place = [d.city, d.address].filter(Boolean).join(' · ');
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-gradient-to-b from-slate-50 to-white text-slate-900 shadow-2xl">
@@ -83,37 +95,41 @@ function KioskScreen({ d, deviceId, level, scanning, paid }: { d: Dev; deviceId:
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">VendorMilk</p>
           <h1 className="text-2xl font-bold tracking-tight">{d.name}</h1>
           <p className="mt-0.5 flex items-center gap-2 text-sm text-slate-500">
-            {d.city}
-            {d.door && (
-              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Ușă deschisă</span>
-            )}
+            {place}
+            {d.serial && <span className="font-mono text-xs">{d.serial}</span>}
+            {d.door && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Ușă deschisă</span>}
           </p>
         </div>
-        <div className={`rounded-full bg-white px-4 py-2 text-sm font-semibold ring-2 transition-colors duration-500 ${st.ring} ${st.text}`}>
-          {st.label}
-        </div>
+        <div className={`rounded-full bg-white px-4 py-2 text-sm font-semibold ring-2 transition-colors duration-500 ${st.ring} ${st.text}`}>{st.label}</div>
       </header>
 
       <main className="flex flex-1 flex-col items-center justify-center gap-6 px-6">
-        <div className={`flex items-center justify-center gap-14 transition-all duration-500 ${dim}`}>
-          <div className="relative">
+        <div className="flex items-center justify-center gap-14">
+          <div className={`relative transition-all duration-500 ${dim}`}>
             <div className="absolute -inset-6 rounded-full bg-blue-100/40 blur-2xl" />
-            <TankGauge level={level} capacity={CAPACITY} className="relative h-48 w-36 drop-shadow-xl" />
+            <TankGauge level={level} capacity={d.capacityL} className="relative h-48 w-36 drop-shadow-xl" />
             <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-white px-4 py-1 text-sm font-semibold text-slate-700 shadow-md ring-1 ring-slate-200">
               {pct}% · {Math.round(level)} L
             </div>
           </div>
 
           <div className="flex flex-col items-center gap-4">
-            <div className="text-center">
+            <div className={`text-center transition-all duration-500 ${dim}`}>
               <p className="text-xs font-medium uppercase tracking-widest text-slate-400">Preț pe litru</p>
               <div className="mt-1 flex items-baseline justify-center gap-1">
-                <span className="text-6xl font-black tracking-tight">{d.price.toFixed(2).replace('.', ',')}</span>
-                <span className="text-2xl font-semibold text-slate-400">lei</span>
+                {d.price != null ? (
+                  <>
+                    <span className="text-6xl font-black tracking-tight">{d.price.toFixed(2).replace('.', ',')}</span>
+                    <span className="text-2xl font-semibold text-slate-400">lei</span>
+                  </>
+                ) : (
+                  <span className="text-5xl font-bold text-slate-300">—</span>
+                )}
               </div>
             </div>
-            <div className={`relative overflow-hidden rounded-3xl bg-white p-3 shadow-lg ring-1 ring-slate-200/80 transition-opacity duration-500 ${qrDim}`}>
-              <KioskQR deviceId={deviceId} publicName={d.name} />
+            {/* QR mereu vizibil, în orice stare */}
+            <div className="relative overflow-hidden rounded-3xl bg-white p-3 shadow-lg ring-1 ring-slate-200/80">
+              <KioskQR deviceId={d.id} publicName={d.name} />
               {scanning && (
                 <span
                   className="absolute inset-x-3 top-3 h-1 bg-emerald-500 shadow-[0_0_10px_#10b981]"
@@ -127,16 +143,13 @@ function KioskScreen({ d, deviceId, level, scanning, paid }: { d: Dev; deviceId:
         <div className="grid w-full max-w-sm grid-cols-2 gap-4">
           <div className={`rounded-2xl bg-white p-4 text-center shadow-sm ring-1 transition-all duration-500 ${isHot ? 'ring-red-200' : 'ring-slate-200'}`}>
             <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Temperatură</p>
-            <p className={`mt-1 text-3xl font-bold ${isHot ? 'text-red-600' : 'text-slate-900'}`}>
-              {d.temp != null ? `${d.temp.toFixed(1)}°` : '—'}
-            </p>
+            <p className={`mt-1 text-3xl font-bold ${isHot ? 'text-red-600' : 'text-slate-900'}`}>{d.tempC != null ? `${d.tempC.toFixed(1)}°` : '—'}</p>
           </div>
           <div className={`rounded-2xl bg-white p-4 text-center shadow-sm ring-1 transition-all duration-500 ${isLow ? 'ring-amber-200' : 'ring-slate-200'}`}>
             <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Nivel lapte</p>
             <p className={`mt-1 text-3xl font-bold ${isLow ? 'text-amber-600' : 'text-slate-900'}`}>{pct}%</p>
           </div>
         </div>
-
       </main>
 
       <footer className="border-t border-slate-200 bg-white/80 px-6 py-3 text-center text-sm text-slate-500">
@@ -147,9 +160,7 @@ function KioskScreen({ d, deviceId, level, scanning, paid }: { d: Dev; deviceId:
             : 'Automatul nu este disponibil momentan'}
       </footer>
 
-      <div
-        className={`absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/95 transition-opacity duration-300 ${paid ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-      >
+      <div className={`absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/95 transition-opacity duration-300 ${paid ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
         <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500 text-4xl text-white">✓</div>
         <p className="text-2xl font-bold">Plată confirmată</p>
         <p className="text-slate-500">Se toarnă laptele…</p>
@@ -158,7 +169,10 @@ function KioskScreen({ d, deviceId, level, scanning, paid }: { d: Dev; deviceId:
   );
 }
 
-export default function KioskPromo({ className = '' }: { className?: string }) {
+export default function KioskPromo({ devices, className = '' }: { devices?: PromoDevice[]; className?: string }) {
+  const list = devices && devices.length > 0 ? devices : DEMO_DEVICES;
+  const scenes = useMemo(() => buildScenes(list), [list]);
+
   const [i, setI] = useState(0);
   const [scanning, setScanning] = useState(false);
   const [paid, setPaid] = useState(false);
@@ -166,6 +180,12 @@ export default function KioskPromo({ className = '' }: { className?: string }) {
   const [fit, setFit] = useState({ s: 1, x: 0, y: 0 });
   const [isFs, setIsFs] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+
+  const idx = i % scenes.length;
+  const scene = scenes[idx];
+  const dev = scene.dev;
+  const isKiosk = scene.kind === 'kiosk' && !!dev;
+  const cap = dev ? (scene.pay ? PAY_CAPTION : CAPTIONS[dev.status]) : null;
 
   async function toggleFullscreen() {
     try {
@@ -176,11 +196,6 @@ export default function KioskPromo({ className = '' }: { className?: string }) {
     }
   }
 
-  const scene = SCENES[i];
-  const dev = DEVICES[scene.dev ?? 0];
-  const showKiosk = scene.kind === 'kiosk' || scene.kind === 'features';
-
-  // scalare canvas 1280x720 la lățimea containerului
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
@@ -198,24 +213,26 @@ export default function KioskPromo({ className = '' }: { className?: string }) {
     };
   }, []);
 
-  // buclă: următoarea scenă după durata curentă
+  // buclă
   useEffect(() => {
-    const t = setTimeout(() => setI((n) => (n + 1) % SCENES.length), scene.ms);
+    const t = setTimeout(() => setI((n) => (n + 1) % scenes.length), scene.ms);
     return () => clearTimeout(t);
-  }, [i, scene.ms]);
+  }, [idx, scene.ms, scenes.length]);
 
-  // secvența de plată (scanare, confirmare, nivelul scade)
+  // secvența de plată: scanare, confirmare, nivelul scade
   useEffect(() => {
     setScanning(false);
     setPaid(false);
     setPoured(0);
     if (!scene.pay) return;
     setScanning(true);
-    const t1 = setTimeout(() => { setScanning(false); setPaid(true); }, 2100);
-    const t2 = setTimeout(() => setPoured(18), 2900);
-    const t3 = setTimeout(() => setPaid(false), 3900);
+    const t1 = setTimeout(() => { setScanning(false); setPaid(true); }, 2200);
+    const t2 = setTimeout(() => setPoured(Math.min(18, dev?.levelL ?? 0)), 3200);
+    const t3 = setTimeout(() => setPaid(false), 5200);
     return () => [t1, t2, t3].forEach(clearTimeout);
-  }, [i, scene.pay]);
+  }, [idx, scene.pay, dev?.levelL]);
+
+  const level = Math.max(0, (dev?.levelL ?? 0) - poured);
 
   return (
     <div
@@ -232,27 +249,37 @@ export default function KioskPromo({ className = '' }: { className?: string }) {
         className="absolute left-0 top-0 bg-gradient-to-br from-[#0b1f38] to-[#123a63] text-white"
         style={{ width: 1280, height: 720, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.s})`, transformOrigin: 'top left' }}
       >
-        {/* Caption */}
-        {showKiosk && (
-          <div key={i} className="absolute left-16 top-1/2 w-[470px] -translate-y-1/2" style={{ animation: 'vm-in .6s ease both' }}>
-            <p className="text-lg font-medium text-sky-300">{scene.tag}</p>
-            <h2 className="mt-3 text-5xl font-extrabold leading-tight">{scene.title}</h2>
-            {scene.text && <p className="mt-5 text-xl leading-relaxed text-slate-300">{scene.text}</p>}
-            {scene.kind === 'features' && (
-              <div className="mt-6 flex flex-wrap gap-3">
-                {FEATURES.map((f) => (
-                  <span key={f} className="rounded-full border border-sky-300/50 bg-white/5 px-5 py-2 text-lg">{f}</span>
-                ))}
-              </div>
-            )}
+        {/* Prezentare */}
+        {scene.kind === 'slide' && scene.slide && (
+          <div key={idx} className="absolute inset-0 flex items-center gap-20 px-24" style={{ animation: 'vm-in .7s ease both' }}>
+            <div className="w-[600px]">
+              <p className="text-lg font-medium text-sky-300">{scene.slide.tag}</p>
+              <h2 className="mt-3 text-6xl font-extrabold leading-[1.1]">{scene.slide.title}</h2>
+              {scene.slide.text && <p className="mt-6 text-2xl leading-relaxed text-slate-300">{scene.slide.text}</p>}
+            </div>
+            <ul className="flex flex-1 flex-col gap-4">
+              {scene.slide.pts.map((p, n) => (
+                <li key={p} className="flex items-center gap-5 rounded-r-2xl border-l-4 border-sky-400 bg-white/5 px-7 py-5 text-3xl">
+                  <span className="w-8 text-sky-300">{scene.slide?.ordered ? n + 1 : '✓'}</span>
+                  {p}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Caption kiosk */}
+        {isKiosk && cap && (
+          <div key={`c-${idx}`} className="absolute left-16 top-1/2 w-[470px] -translate-y-1/2" style={{ animation: 'vm-in .6s ease both' }}>
+            <p className="text-lg font-medium text-sky-300">{cap.tag}</p>
+            <h2 className="mt-3 text-5xl font-extrabold leading-tight">{cap.title}</h2>
+            <p className="mt-5 text-xl leading-relaxed text-slate-300">{cap.text}</p>
           </div>
         )}
 
         {/* Kiosk */}
-        <div
-          className={`absolute bottom-8 right-16 top-8 w-[660px] transition-all duration-700 ${showKiosk ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'}`}
-        >
-          <KioskScreen d={dev} deviceId={`demo-${scene.dev ?? 0}`} level={Math.max(0, dev.level - poured)} scanning={scanning} paid={paid} />
+        <div className={`absolute bottom-8 right-16 top-8 w-[660px] transition-all duration-700 ${isKiosk ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-8 opacity-0'}`}>
+          {dev && <KioskScreen d={dev} level={level} scanning={scanning} paid={paid} />}
         </div>
 
         {/* Intro / Outro */}
@@ -261,13 +288,13 @@ export default function KioskPromo({ className = '' }: { className?: string }) {
           <p className="text-3xl text-slate-300">Platformă integrată pentru automate de lapte</p>
         </div>
         <div className={`absolute inset-0 flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-[#0b1f38] to-[#123a63] text-center transition-opacity duration-700 ${scene.kind === 'outro' ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-          <h1 className="text-7xl font-extrabold tracking-tight">Vinde lapte inteligent</h1>
-          <p className="text-3xl text-slate-300">Automatizare completă, de la plată la monitorizare</p>
+          <h1 className="text-7xl font-extrabold tracking-tight">Tu produci, noi ne ocupăm de tehnologie</h1>
+          <p className="text-3xl text-slate-300">Cere o ofertă pentru automatul tău de lapte</p>
           <span className="mt-6 rounded-2xl bg-blue-600 px-10 py-4 text-4xl font-bold">vendormilk.online</span>
+          <p className="text-2xl text-slate-300">+40 765 332 178</p>
         </div>
 
-        {/* Progres scenă */}
-        <div key={`bar-${i}`} className="absolute bottom-0 left-0 h-1 bg-sky-400" style={{ animation: `vm-bar ${scene.ms}ms linear forwards` }} />
+        <div key={`bar-${idx}`} className="absolute bottom-0 left-0 h-1 bg-sky-400" style={{ animation: `vm-bar ${scene.ms}ms linear forwards` }} />
       </div>
 
       <button
