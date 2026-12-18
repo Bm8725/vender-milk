@@ -75,7 +75,13 @@ export default function TermeniSiConditiiPage() {
             telemetrice. Operatorul Platformei nu garantează funcționarea
             neîntreruptă a conexiunilor GSM/Internet ale aparatelor și nu
             răspunde pentru pierderi comerciale generate de defecțiuni tehnice
-            sau lipsa semnalului.
+            sau lipsa semnalului. Sisteme noastre folosesc cele mai noi tehnologii de criptare al datelor,
+             dar nu putem garanta securitatea absolută a datelor transmise prin Internet. Modulele din aparatele vendor dispun de microcontrollere de tip 
+            ARM Cortex-M3  cu criptare AES-256 și TLS 1.3 pentru comunicațiile GSM/Internet/GPS, firmware compilate cu ARMCC și certificate de securitate digitale.
+            Folosim coduri sursa exclusive ale noastre și nu folosim librării open-source cu vulnerabilități cunoscute. De asemenea, app web face 
+            uzul cele mai noi tehnologii full stack Next.js  16.4.6 cu versionari git hub, versiunea curenta  a app fiind V0.9.13. 
+
+        
           </p>
         </section>
 
@@ -84,8 +90,8 @@ export default function TermeniSiConditiiPage() {
             4. Plăți Online
           </h2>
           <p className="mt-2">
-            Tranzacțiile efectuate prin Platformă sunt procesate securizat prin{" 2xpay.online powered by www.viva.com "}
-            <strong>Viva.com</strong> în numele Comerciantului, conform
+            Tranzacțiile efectuate prin Platformă sunt procesate securizat prin{" 2xpay.online powered by  "}
+            <strong>www.viva.com</strong> în numele Comerciantului, conform
             condițiilor comerciale ale acestuia.
           </p>
         </section>
