@@ -201,6 +201,7 @@ export default function KioskPromo({ devices, className = '' }: { devices?: Prom
     if (!el) return;
     const ro = new ResizeObserver(([e]) => {
       const { width: w, height: h } = e.contentRect;
+      if (w === 0 || h === 0) return;
       const s = Math.min(w / 1280, h / 720);
       setFit({ s, x: (w - 1280 * s) / 2, y: (h - 720 * s) / 2 });
     });
