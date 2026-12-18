@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Digitalizarea afacerilor cu automate de vending.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#ffffff',
-    theme_color: '#000000',
+    background_color: '#e0f2fe',
+    theme_color: '#ffffff',
     icons: [
       {
         src: '/icon-192x192.png',
