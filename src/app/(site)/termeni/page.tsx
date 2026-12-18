@@ -25,16 +25,16 @@ export default function TermeniSiConditiiPage() {
             1. Rolul și Operatorul Platformei
           </h2>
           <p className="mt-2">
-            Site-ul <strong>vendormilk.online</strong> („Platforma”) este o
+            Site-ul <strong>vendormilk.online</strong> („Platforma/app web”) este o
             infrastructură digitală operată de{" "}
-            <strong>BM • Vendor Milk Ltd.</strong>, cu sediul în [Adresa completă],
-            CUI [Cod Fiscal], Nr. Reg. Com. [Nr. Reg. Com.], e-mail{" "}
+            <strong>BM • Vendor Milk tech</strong>, cu sediul în Romania,
+        
             [contact@vendormilk.online].
           </p>
           <p className="mt-2">
             <strong>Important:</strong> Platforma oferă exclusiv infrastructura
             tehnică (magazin online, sistem de monitorizare IoT și hartă
-            interactivă). <strong>BM • Vendor Milk Ltd. nu are calitatea de
+            interactivă). <strong>BM • Vendor Milk tech. nu are calitatea de
             vânzător sau comerciant</strong> al produselor și echipamentelor
             listate.
           </p>
@@ -49,8 +49,7 @@ export default function TermeniSiConditiiPage() {
               <strong>Achiziții și Închirieri (B2B/B2C):</strong> Echipamentele
               (automate de lapte, tancuri de răcire) și consumabilele sunt
               comercializate direct de către <strong>Comerciantul Partener</strong>{" "}
-              [Numele firmei comerciante sau „menționat în pagina produsului / pe
-              factură”].
+              
             </li>
             <li>
               <strong>Facturare, Livrare și Garanție:</strong> Contractul de
@@ -85,7 +84,7 @@ export default function TermeniSiConditiiPage() {
             4. Plăți Online
           </h2>
           <p className="mt-2">
-            Tranzacțiile efectuate prin Platformă sunt procesate securizat prin{" "}
+            Tranzacțiile efectuate prin Platformă sunt procesate securizat prin{" 2xpay.online powered by www.viva.com "}
             <strong>Viva.com</strong> în numele Comerciantului, conform
             condițiilor comerciale ale acestuia.
           </p>
@@ -97,7 +96,7 @@ export default function TermeniSiConditiiPage() {
           </h2>
           <p className="mt-2">
             Software-ul, designul și marca <strong>VENDORMILK</strong> aparțin
-            operatorului Platformei. Datele cu caracter personal sunt prelucrate
+            operatorului Platformei BM. Datele cu caracter personal sunt prelucrate
             conform GDPR, detalii disponibile în{" "}
             <Link href="/confidentialitate" className="text-emerald-700 underline">
               Politica de Confidențialitate
