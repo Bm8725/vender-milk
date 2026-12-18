@@ -95,10 +95,10 @@ export default function TermeniSiConditiiPage() {
             5. Proprietate Intelectuală și Date Personale
           </h2>
           <p className="mt-2">
-            Software-ul, designul și marca <strong>VENDORMILK</strong> aparțin
+            Software-ul, designul și marca <strong>VENDORMILK.online</strong> aparțin
             operatorului Platformei BM. Datele cu caracter personal sunt prelucrate
             conform GDPR, detalii disponibile în{" "}
-            <Link href="/confidentialitate" className="text-emerald-700 underline">
+            <Link href="/politica-confidentialitate" className="text-emerald-700 underline">
               Politica de Confidențialitate
             </Link>{" "}
             și{" "}

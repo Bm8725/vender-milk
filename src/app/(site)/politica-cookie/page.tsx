@@ -1,6 +1,6 @@
 /**
  * src/app/(site)/politica-cookie/page.tsx
- * Cookie Policy. Doar cookie-uri esențiale. Dacă adaugi analytics/publicitate, actualizează
+ * Politica Cookie. Doar cookie-uri esențiale. Dacă adaugi analytics/publicitate, actualizează
  * pagina și înlocuiește CookieNotice cu un banner de consimțământ.
  */
 import type { Metadata } from 'next';
@@ -8,46 +8,48 @@ import LegalPage, { LegalSection } from '@/components/site/LegalPage';
 import { LEGAL } from '@/lib/legal';
 
 export const metadata: Metadata = {
-  title: 'Cookie Policy | vendormilk.online',
-  description: 'Which cookies vendormilk.online uses and why.',
+  title: 'Politica Cookie | vendormilk.online',
+  description: 'Ce module cookie utilizează vendormilk.online și în ce scop.',
 };
 
 const COOKIES: { name: string; purpose: string; duration: string }[] = [
   {
     name: 'vm_cart',
-    purpose: 'Remembers the products in your shopping cart.',
-    duration: '30 days',
+    purpose: 'Reține produsele adăugate în coșul dumneavoastră de cumpărături.',
+    duration: '30 de zile',
   },
   {
-    name: 'Sign-in session cookie',
-    purpose: 'Keeps you signed in after you log in. Set by our authentication provider.',
-    duration: 'Session or as set by the provider',
+    name: 'Cookie de sesiune (autentificare)',
+    purpose: 'Vă menține autentificat în cont. Setat de furnizorul nostru de autentificare.',
+    duration: 'Pe durata sesiunii sau conform setărilor furnizorului',
   },
 ];
 
 export default function CookiePolicyPage() {
   return (
-    <LegalPage title="Cookie Policy" updated={LEGAL.updated}>
+    <LegalPage title="Politica Cookie" updated={LEGAL.updated}>
       <p>
-        Cookies are small files stored on your device. {LEGAL.brand} uses only the cookies that are
-        strictly necessary for the site to work. We do not use advertising, profiling or analytics
-        cookies.
+        Modulele cookie sunt fișiere de mici dimensiuni stocate pe dispozitivul dumneavoastră.{' '}
+        {LEGAL.brand} utilizează exclusiv cookie-uri strict necesare pentru funcționarea site-ului.
+        Nu folosim cookie-uri de publicitate, profilare sau analiză (analytics).
       </p>
 
-      <LegalSection title="Essential cookies">
+      <LegalSection title="Cookie-uri esențiale">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[32rem] border-collapse text-left text-xs">
             <thead>
               <tr className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                 <th className="border border-slate-200 px-3 py-2 font-semibold">Cookie</th>
-                <th className="border border-slate-200 px-3 py-2 font-semibold">Purpose</th>
-                <th className="border border-slate-200 px-3 py-2 font-semibold">Duration</th>
+                <th className="border border-slate-200 px-3 py-2 font-semibold">Scop</th>
+                <th className="border border-slate-200 px-3 py-2 font-semibold">Durată</th>
               </tr>
             </thead>
             <tbody>
               {COOKIES.map((c) => (
                 <tr key={c.name} className="align-top">
-                  <td className="border border-slate-200 px-3 py-2 font-mono text-slate-900">{c.name}</td>
+                  <td className="border border-slate-200 px-3 py-2 font-mono text-slate-900">
+                    {c.name}
+                  </td>
                   <td className="border border-slate-200 px-3 py-2">{c.purpose}</td>
                   <td className="border border-slate-200 px-3 py-2">{c.duration}</td>
                 </tr>
@@ -56,30 +58,37 @@ export default function CookiePolicyPage() {
           </table>
         </div>
         <p>
-          Essential cookies do not require your consent. Without them the cart and sign-in cannot
-          work. We also store a small browser setting (<span className="font-mono">vm_notice_v1</span>)
-          to remember that you dismissed the cookie notice. It is not sent to our servers.
+          Cookie-urile esențiale nu necesită consimțământul dumneavoastră, deoarece fără ele coșul
+          de cumpărături și autentificarea nu pot funcționa. De asemenea, salvăm o mică setare locală
+          în browser (<span className="font-mono">vm_notice_v1</span>) pentru a reține că ați
+          închis notificarea privind cookie-urile. Aceasta nu este trimisă către serverele noastre.
         </p>
       </LegalSection>
 
-      <LegalSection title="Payments">
+      <LegalSection title="Plăți online">
         <p>
-          When you pay by card, you are redirected to the payment page of Viva.com. That page is
-          operated by Viva.com and may set its own cookies, governed by its own policies.
+          Atunci când plătiți cu cardul, sunteți redirecționat către pagina securizată a{' '}
+          <strong>Viva.com</strong>. Acea pagină este operată de Viva.com și poate seta propriile
+          cookie-uri, guvernate de politicile lor de confidențialitate.
         </p>
       </LegalSection>
 
-      <LegalSection title="Managing cookies">
+      <LegalSection title="Gestionarea cookie-urilor">
         <p>
-          You can delete or block cookies in your browser settings. If you block essential cookies,
-          the cart and sign-in will not work.
+          Puteți șterge sau bloca modulele cookie din setările browserului dumneavoastră. Dacă
+          blocați cookie-urile esențiale, coșul de cumpărături și autentificarea în cont nu vor
+          funcționa.
         </p>
       </LegalSection>
 
       <LegalSection title="Contact">
         <p>
-          Questions about this policy: <a href={`mailto:${LEGAL.privacyEmail}`}>{LEGAL.privacyEmail}</a>. See also
-          our <a href="/politica-confidentialitate">Privacy Policy</a>.
+          Întrebări legate de această politică:{' '}
+          <a href={`mailto:${LEGAL.privacyEmail}`}>{LEGAL.privacyEmail}</a>. Consultați și{' '}
+          <a href="/politica-confidentialitate" className="underline">
+            Politica de Confidențialitate
+          </a>
+          .
         </p>
       </LegalSection>
     </LegalPage>
