@@ -278,7 +278,7 @@ export default function Footer() {
               <p>
                 © <CurrentYear />{' '}
                 <strong className="font-medium text-neutral-300">{brand.name}</strong>.
-                All rights reserved BM • Vendor Milk Ltd.
+                All rights reserved & crafted by BM • Vendor Milk Ltd.
               </p>
               <p className="text-[11px] text-neutral-600">
                 Sisteme automate de distribuție lapte proaspăt
