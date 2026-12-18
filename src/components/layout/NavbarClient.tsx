@@ -393,11 +393,11 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
         </div>
       </header>
 
-      {/* ================= MOBIL ================= */}
+         {/* ================= MOBIL ================= */}
       <header
-        className={`sticky top-0 w-full transition-transform duration-300 lg:hidden ${mobileOpen ? 'z-[70]' : 'z-50'} ${
+        className={`sticky top-0 w-full transition-transform duration-300 lg:hidden ${mobileOpen ? 'z-[70]' : 'z-50'} translate-y-0 /* ${
           hiddenTop && !mobileOpen ? '-translate-y-full' : 'translate-y-0'
-        }`}
+        } */`}
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div
@@ -472,6 +472,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
           </div>
         </div>
       </header>
+
 
       <MobileMenu
         open={mobileOpen}
