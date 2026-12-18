@@ -2,9 +2,9 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Numele Complet al Aplicației',
-    short_name: 'NumeScurt',
-    description: 'Descrierea aplicației tale PWA',
+    name: 'vendormilk.online',
+    short_name: 'vendormilk',
+    description: 'Digitalizarea afacerilor cu automate de vending.',
     start_url: '/',
     display: 'standalone',
     background_color: '#ffffff',
