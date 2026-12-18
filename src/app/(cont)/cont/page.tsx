@@ -490,6 +490,14 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
                     </div>
                     <div className="mt-4 flex flex-wrap items-center gap-2">
                       <form action={markCleaned.bind(null, d.id)}><button type="submit" className={btnSmall}>Marchează igienizat</button></form>
+                      <a
+                        href={`/kiosk/${d.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={btnSmall}
+                      >
+                        Deschide kiosk
+                      </a>
                     </div>
                     <details className="group mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
                       <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100 [&::-webkit-details-marker]:hidden">
