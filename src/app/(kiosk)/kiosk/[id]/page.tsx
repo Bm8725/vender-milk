@@ -160,10 +160,10 @@ function KioskScreen({ d, level, scanning, paid }: { d: PromoDevice; level: numb
             : 'Automatul nu este disponibil momentan'}
       </footer>
 
-      <div className={`absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/95 transition-opacity duration-300 ${paid ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500 text-4xl text-white">✓</div>
-        <p className="text-2xl font-bold">Plată confirmată</p>
-        <p className="text-slate-500">Se toarnă laptele…</p>
+      {/* confirmare plată: bandă jos, QR-ul rămâne vizibil */}
+      <div className={`absolute inset-x-0 bottom-0 flex h-12 items-center justify-center gap-3 bg-emerald-500 text-lg text-white transition-opacity duration-300 ${paid ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+        <span className="font-bold">✓ Plată confirmată</span>
+        <span>Se toarnă laptele…</span>
       </div>
     </div>
   );
@@ -179,13 +179,19 @@ export default function KioskPromo({ devices, className = '' }: { devices?: Prom
   const [poured, setPoured] = useState(0);
   const [fit, setFit] = useState({ s: 1, x: 0, y: 0 });
   const [isFs, setIsFs] = useState(false);
+  const [portrait, setPortrait] = useState(false); // telefon: layout vertical 9:16
   const wrap = useRef<HTMLDivElement>(null);
 
   const idx = i % scenes.length;
   const scene = scenes[idx];
-  const dev = scene.dev;
-  const isKiosk = scene.kind === 'kiosk' && !!dev;
-  const cap = dev ? (scene.pay ? PAY_CAPTION : CAPTIONS[dev.status]) : null;
+  // kiosk-ul rămâne mereu pe ecran: aparatul scenei, sau cel care urmează (ori ultimul)
+  const dev: PromoDevice =
+    scene.dev ??
+    scenes.slice(idx + 1).find((x) => x.dev)?.dev ??
+    [...scenes.slice(0, idx)].reverse().find((x) => x.dev)?.dev ??
+    list[0];
+  const isKiosk = scene.kind === 'kiosk';
+  const cap = isKiosk ? (scene.pay ? PAY_CAPTION : CAPTIONS[dev.status]) : null;
 
   async function toggleFullscreen() {
     try {
@@ -201,9 +207,12 @@ export default function KioskPromo({ devices, className = '' }: { devices?: Prom
     if (!el) return;
     const ro = new ResizeObserver(([e]) => {
       const { width: w, height: h } = e.contentRect;
-      if (w === 0 || h === 0) return;
-      const s = Math.min(w / 1280, h / 720);
-      setFit({ s, x: (w - 1280 * s) / 2, y: (h - 720 * s) / 2 });
+      const p = w < 640;
+      setPortrait(p);
+      const cw = p ? 720 : 1280;
+      const ch = p ? 1280 : 720;
+      const s = Math.min(w / cw, h / ch);
+      setFit({ s, x: (w - cw * s) / 2, y: (h - ch * s) / 2 });
     });
     ro.observe(el);
     const onFs = () => setIsFs(document.fullscreenElement === el);
@@ -234,11 +243,16 @@ export default function KioskPromo({ devices, className = '' }: { devices?: Prom
   }, [idx, scene.pay, dev?.levelL]);
 
   const level = Math.max(0, (dev?.levelL ?? 0) - poured);
+  const CW = portrait ? 720 : 1280;
+  const CH = portrait ? 1280 : 720;
+  // coloana de conținut (stânga pe desktop, sus pe telefon)
+  const left = portrait ? 'absolute left-12 right-12 top-12' : 'absolute left-16 top-1/2 w-[470px] -translate-y-1/2';
+  const anim = { animation: 'vm-in .6s ease both' };
 
   return (
     <div
       ref={wrap}
-      className={`relative aspect-video w-full overflow-hidden rounded-2xl bg-[#0b1f38] shadow-2xl [&:fullscreen]:aspect-auto [&:fullscreen]:h-screen [&:fullscreen]:rounded-none ${className}`}
+      className={`relative ${portrait ? 'aspect-[9/16]' : 'aspect-video'} w-full overflow-hidden rounded-2xl bg-[#0b1f38] shadow-2xl [&:fullscreen]:aspect-auto [&:fullscreen]:h-screen [&:fullscreen]:rounded-none ${className}`}
     >
       <style>{`
         @keyframes vm-scan { to { top: calc(100% - 4.5rem); } }
@@ -248,51 +262,52 @@ export default function KioskPromo({ devices, className = '' }: { devices?: Prom
 
       <div
         className="absolute left-0 top-0 bg-gradient-to-br from-[#0b1f38] to-[#123a63] text-white"
-        style={{ width: 1280, height: 720, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.s})`, transformOrigin: 'top left' }}
+        style={{ width: CW, height: CH, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.s})`, transformOrigin: 'top left' }}
       >
-        {/* Prezentare */}
+        {/* Conținut lateral: intro, prezentări, descrieri, final */}
+        {scene.kind === 'intro' && (
+          <div key={idx} className={left} style={anim}>
+            <h1 className={`font-extrabold tracking-tight ${portrait ? 'text-6xl' : 'text-7xl'}`}>VendorMilk</h1>
+            <p className="mt-5 text-2xl leading-relaxed text-slate-300">Platformă integrată pentru automate de lapte</p>
+          </div>
+        )}
+
         {scene.kind === 'slide' && scene.slide && (
-          <div key={idx} className="absolute inset-0 flex items-center gap-20 px-24" style={{ animation: 'vm-in .7s ease both' }}>
-            <div className="w-[600px]">
-              <p className="text-lg font-medium text-sky-300">{scene.slide.tag}</p>
-              <h2 className="mt-3 text-6xl font-extrabold leading-[1.1]">{scene.slide.title}</h2>
-              {scene.slide.text && <p className="mt-6 text-2xl leading-relaxed text-slate-300">{scene.slide.text}</p>}
-            </div>
-            <ul className="flex flex-1 flex-col gap-4">
-              {scene.slide.pts.map((p, n) => (
-                <li key={p} className="flex items-center gap-5 rounded-r-2xl border-l-4 border-sky-400 bg-white/5 px-7 py-5 text-3xl">
-                  <span className="w-8 text-sky-300">{scene.slide?.ordered ? n + 1 : '✓'}</span>
-                  {p}
+          <div key={idx} className={left} style={anim}>
+            <p className="text-lg font-medium text-sky-300">{scene.slide.tag}</p>
+            <h2 className={`mt-3 font-extrabold leading-[1.12] ${portrait ? 'text-3xl' : 'text-4xl'}`}>{scene.slide.title}</h2>
+            {scene.slide.text && <p className={`mt-4 leading-relaxed text-slate-300 ${portrait ? 'text-base' : 'text-lg'}`}>{scene.slide.text}</p>}
+            <ul className="mt-5 flex flex-col gap-3">
+              {scene.slide.pts.map((pt, n) => (
+                <li key={pt} className={`flex items-center gap-4 rounded-r-xl border-l-4 border-sky-400 bg-white/5 px-5 ${portrait ? 'py-2 text-lg' : 'py-3 text-xl'}`}>
+                  <span className="w-6 text-sky-300">{scene.slide?.ordered ? n + 1 : '✓'}</span>
+                  {pt}
                 </li>
               ))}
             </ul>
           </div>
         )}
 
-        {/* Caption kiosk */}
         {isKiosk && cap && (
-          <div key={`c-${idx}`} className="absolute left-16 top-1/2 w-[470px] -translate-y-1/2" style={{ animation: 'vm-in .6s ease both' }}>
+          <div key={`c-${idx}`} className={left} style={anim}>
             <p className="text-lg font-medium text-sky-300">{cap.tag}</p>
-            <h2 className="mt-3 text-5xl font-extrabold leading-tight">{cap.title}</h2>
-            <p className="mt-5 text-xl leading-relaxed text-slate-300">{cap.text}</p>
+            <h2 className={`mt-3 font-extrabold leading-tight ${portrait ? 'text-3xl' : 'text-4xl'}`}>{cap.title}</h2>
+            <p className={`mt-4 leading-relaxed text-slate-300 ${portrait ? 'text-base' : 'text-xl'}`}>{cap.text}</p>
           </div>
         )}
 
-        {/* Kiosk */}
-        <div className={`absolute bottom-8 right-16 top-8 w-[660px] transition-all duration-700 ${isKiosk ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-8 opacity-0'}`}>
-          {dev && <KioskScreen d={dev} level={level} scanning={scanning} paid={paid} />}
-        </div>
+        {scene.kind === 'outro' && (
+          <div key={idx} className={left} style={anim}>
+            <h1 className={`font-extrabold leading-tight ${portrait ? 'text-4xl' : 'text-5xl'}`}>Tu produci, noi ne ocupăm de tehnologie</h1>
+            <p className="mt-4 text-xl text-slate-300">Cere o ofertă pentru automatul tău de lapte</p>
+            <span className="mt-6 inline-block rounded-2xl bg-blue-600 px-8 py-3 text-3xl font-bold">vendormilk.online</span>
+            <p className="mt-3 text-xl text-slate-300">+40 765 332 178</p>
+          </div>
+        )}
 
-        {/* Intro / Outro */}
-        <div className={`absolute inset-0 flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-[#0b1f38] to-[#123a63] text-center transition-opacity duration-700 ${scene.kind === 'intro' ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-          <h1 className="text-8xl font-extrabold tracking-tight">VendorMilk</h1>
-          <p className="text-3xl text-slate-300">Platformă integrată pentru automate de lapte</p>
-        </div>
-        <div className={`absolute inset-0 flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-[#0b1f38] to-[#123a63] text-center transition-opacity duration-700 ${scene.kind === 'outro' ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-          <h1 className="text-7xl font-extrabold tracking-tight">Tu produci, noi ne ocupăm de tehnologie</h1>
-          <p className="text-3xl text-slate-300">Cere o ofertă pentru automatul tău de lapte</p>
-          <span className="mt-6 rounded-2xl bg-blue-600 px-10 py-4 text-4xl font-bold">vendormilk.online</span>
-          <p className="text-2xl text-slate-300">+40 765 332 178</p>
+        {/* Kiosk: mereu vizibil, cu QR, adresă, preț și stare */}
+        <div className={`absolute ${portrait ? 'inset-x-8 bottom-8 h-[700px]' : 'bottom-8 right-16 top-8 w-[660px]'}`}>
+          <KioskScreen d={dev} level={level} scanning={scanning} paid={paid} />
         </div>
 
         <div key={`bar-${idx}`} className="absolute bottom-0 left-0 h-1 bg-sky-400" style={{ animation: `vm-bar ${scene.ms}ms linear forwards` }} />
