@@ -600,7 +600,7 @@ export default function ContactFab() {
         aria-label="Contact VendorMilk"
         aria-hidden={!open}
         tabIndex={-1}
-        className={`fixed inset-0 z-50 flex h-[100dvh] flex-col overflow-hidden bg-[#FBFAF6] outline-none transition-all duration-300 ease-out sm:inset-auto sm:bottom-[6.25rem] sm:right-6 sm:h-auto sm:max-h-[min(80dvh,46rem)] sm:w-[420px] sm:origin-bottom-right sm:rounded-2xl sm:shadow-2xl sm:shadow-[#0d1f17]/30 sm:ring-1 sm:ring-[#1E4D3B]/10 lg:w-[460px] ${
+        className={`fixed inset-0 z-50 flex h-[100dvh] flex-col overflow-hidden bg-[#FBFAF6] outline-none transition-all duration-300 ease-out sm:inset-auto sm:bottom-[6.25rem] sm:right-6 sm:h-[min(80dvh,44rem)] sm:w-[420px] sm:origin-bottom-right sm:rounded-2xl sm:shadow-2xl sm:shadow-[#0d1f17]/30 sm:ring-1 sm:ring-[#1E4D3B]/10 lg:w-[460px] ${
           open
             ? 'visible translate-y-0 opacity-100 sm:scale-100'
             : 'invisible pointer-events-none translate-y-full opacity-0 sm:translate-y-0 sm:scale-95'
