@@ -67,10 +67,12 @@ function CartLink({ count, active, size = 'md' }: { count: number; active: boole
       aria-current={active ? 'page' : undefined}
       className={`relative inline-flex shrink-0 items-center justify-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
         size === 'md'
-          ? `h-10 w-10 rounded-lg border ${
-              active
-                ? 'border-slate-300 bg-slate-50 text-slate-950'
-                : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50'
+          ? `h-10 w-10 rounded-lg ${
+              count > 0
+                ? `text-rose-600 hover:bg-rose-50 ${active ? 'bg-rose-50' : ''}`
+                : active
+                  ? 'bg-slate-100 text-slate-950'
+                  : 'text-slate-800 hover:bg-slate-50'
             }`
           : `h-9 w-9 rounded-lg ${active ? 'bg-slate-900/[0.06] text-slate-950' : 'text-slate-800 hover:bg-slate-100/80'}`
       }`}
@@ -84,7 +86,9 @@ function CartLink({ count, active, size = 'md' }: { count: number; active: boole
         <span
           key={count}
           aria-hidden="true"
-          className="vmnav-pop absolute -right-1 -top-1 flex h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white"
+          className={`vmnav-pop absolute -right-1 -top-1 flex h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white ${
+            size === 'md' ? 'bg-rose-600' : 'bg-blue-600'
+          }`}
         >
           {count > 99 ? '99+' : count}
         </span>
@@ -253,7 +257,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
         >
           <nav
             aria-label="Navigare principală"
-            className={`relative grid grid-cols-[auto_1fr_auto] items-center gap-6 rounded-xl border bg-white/95 backdrop-blur-xl transition-all duration-300 ease-out xl:gap-10 ${
+            className={`relative grid grid-cols-[1fr_auto_1fr] items-center gap-6 rounded-xl border bg-white/95 backdrop-blur-xl transition-all duration-300 ease-out xl:gap-10 ${
               scrolled
                 ? 'h-16 border-slate-300/70 px-5 shadow-lg shadow-slate-900/10 xl:px-6'
                 : 'h-[4.5rem] border-slate-200 px-6 shadow-sm shadow-slate-900/5 xl:px-8'
@@ -267,7 +271,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
             {/* Zona 1: logo */}
             <Link
               href="/"
-              className={`shrink-0 rounded-lg transition-transform duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+              className={`shrink-0 origin-left justify-self-start rounded-lg transition-transform duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
                 scrolled ? 'scale-95' : 'scale-100'
               }`}
               aria-label="Vender-MLK, pagina principală"
@@ -314,7 +318,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
             </ul>
 
             {/* Zona 3: coș, cont, ofertă */}
-            <div className="flex shrink-0 items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-1.5 justify-self-end">
               <CartLink count={cartCount} active={cartActive} />
 
               {user ? (
@@ -325,10 +329,8 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
                     title={user.email}
-                    className={`group flex h-10 items-center gap-2.5 rounded-lg border pl-1.5 pr-2.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
-                      menuOpen
-                        ? 'border-slate-300 bg-slate-50'
-                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                    className={`group flex h-10 items-center gap-2.5 rounded-lg pl-1.5 pr-2.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+                      menuOpen ? 'bg-slate-100' : 'hover:bg-slate-50'
                     }`}
                   >
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-900 text-[11px] font-bold tracking-[0.04em] text-white">
@@ -410,7 +412,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
               ) : (
                 <Link
                   href="/login"
-                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-900 transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg px-3.5 text-sm font-semibold text-slate-900 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                 >
                   <svg viewBox="0 0 16 16" className="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <circle cx="8" cy="5.5" r="2.75" />
