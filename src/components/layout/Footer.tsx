@@ -288,9 +288,10 @@ export default function Footer() {
             <div className="flex flex-col items-start gap-1 sm:items-end">
               <p>
                 © <CurrentYear /> <strong className="font-medium text-neutral-900">{brand.name}</strong>. All rights
-                reserved & crafted by BM • Vendor Milk Ltd.
+                reserved and crafted by BM • Vendor Milk 
               </p>
-              <p className="text-[11px] text-neutral-500">Sisteme automate de distribuție lapte proaspăt</p>
+              <p className="text-[11px] text-neutral-500">Automatic systems for milk fresh delivery for more
+                 eficiency using modern technics. Powered cloud arhitecture vendormilk.online </p>
             </div>
           </div>
         </div>
