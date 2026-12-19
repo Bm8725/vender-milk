@@ -22,7 +22,7 @@ const MAX_QTY = 9999;
 const MAX_ITEMS = 50;
 
 const SHIPPING_THRESHOLD = 200;
-const SHIPPING_COST = 30;
+const SHIPPING_COST = 6;
 
 const press =
   'select-none touch-manipulation transition-all duration-100 ease-out active:scale-[0.96] active:brightness-90 active:shadow-inner disabled:opacity-60 disabled:pointer-events-none';
@@ -382,27 +382,26 @@ export default async function CosPage() {
                       : 'Shipping 30 lei (typical for ~2 kg). Free over 200 lei.'}
                   </p>
 
-                  {/* CHECKOUT */}
-                  <Link
-                    href="/checkout"
-                    className={`mt-5 flex h-12 w-full items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 ${press}`}
-                  >
-                    <svg
-                      className="h-4 w-4"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
-                      />
-                    </svg>
-                    Checkout
-                  </Link>
+         <Link
+  href="/checkout"
+  className="mt-5 flex h-12 w-full items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white transition-all duration-100 ease-out hover:bg-slate-800 active:scale-[0.96] active:bg-slate-700 active:shadow-inner select-none touch-manipulation"
+>
+  <svg
+    className="h-4 w-4"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2}
+    aria-hidden="true"
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
+    />
+  </svg>
+  Checkout
+</Link>
 
                   {/* Request a quote */}
                   <Link
