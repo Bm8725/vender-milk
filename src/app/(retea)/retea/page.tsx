@@ -1,6 +1,6 @@
 /**
  * src/app/retea/page.tsx
- * (sau src/app/(retea)/retea/page.tsx, la fel funcționează)
+ * (sau src/app/(retea)/retea/page.tsx, funcționează la fel)
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -8,8 +8,8 @@ import { db } from '@/lib/db';
 import PublicNetworkMap from '@/components/site/PublicNetworkMap';
 import SiteAnimations from '@/components/site/animations';
 
-// ISR: pagina se regenerează cel mult o dată pe minut, deci Google primește răspuns rapid din cache.
-// Dacă `next build` pică din cauza bazei de date, revino la: export const dynamic = 'force-dynamic';
+// ISR: se regenerează cel mult o dată pe minut. Dacă `next build` pică din cauza bazei de date,
+// revino la: export const dynamic = 'force-dynamic';
 export const revalidate = 60;
 
 const SITE = 'https://www.vendormilk.online';
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   title: { absolute: 'Automate de lapte proaspăt: locații și prețuri | Vendor Milk' },
   description:
     'Găsește cel mai apropiat automat de lapte proaspăt: locații pe orașe, preț pe litru și disponibilitate actualizată în timp real.',
-  alternates: { canonical: '/retea' }, // necesită metadataBase în app/layout.tsx
+  alternates: { canonical: '/retea' }, // cere metadataBase în app/layout.tsx
   openGraph: {
     type: 'website',
     url: '/retea',
@@ -34,16 +34,12 @@ export const metadata: Metadata = {
 
 /* ---------- Constante ---------- */
 
-const STATUS = {
-  ONLINE: { label: 'Disponibil', dot: 'bg-emerald-500', text: 'text-emerald-800' },
-  MAINTENANCE: { label: 'Igienizare în curs', dot: 'bg-amber-500', text: 'text-amber-800' },
-  OUT_OF_STOCK: { label: 'Stoc epuizat', dot: 'bg-orange-500', text: 'text-orange-800' },
-  OFFLINE: { label: 'Indisponibil', dot: 'bg-slate-400', text: 'text-slate-600' },
-  ALERT: { label: 'Indisponibil', dot: 'bg-slate-400', text: 'text-slate-600' },
-} as const;
-type StatusKey = keyof typeof STATUS;
-
-const LEGEND: StatusKey[] = ['ONLINE', 'MAINTENANCE', 'OUT_OF_STOCK', 'OFFLINE'];
+const LEGEND: { label: string; dot: string }[] = [
+  { label: 'Disponibil', dot: 'bg-emerald-500' },
+  { label: 'Igienizare', dot: 'bg-amber-500' },
+  { label: 'Stoc epuizat', dot: 'bg-orange-500' },
+  { label: 'Indisponibil', dot: 'bg-slate-500' },
+];
 
 // Același conținut e afișat în pagină și trimis ca FAQPage în JSON-LD.
 const FAQ: { q: string; a: string }[] = [
@@ -96,27 +92,14 @@ function prettyCity(raw: string) {
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-type PublicDevice = {
-  id: string;
-  publicName: string;
-  city: string | null;
-  address: string | null;
-  farmName: string | null;
-  status: StatusKey;
-  milkPricePerLiter: number | null;
-  latitude: number | null;
-  longitude: number | null;
-};
-
-const anchorOf = (d: PublicDevice) => `automat-${d.id.slice(0, 8)}`;
-
-function directionsUrl(d: PublicDevice) {
-  const dest =
-    d.latitude != null && d.longitude != null
-      ? `${d.latitude},${d.longitude}`
-      : encodeURIComponent([d.address, d.city].filter(Boolean).join(', '));
-  return `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`;
+// ["A"] -> "A"; ["A","B"] -> "A și B"; ["A","B","C"] -> "A, B și C"
+function joinRo(items: string[]) {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} și ${items[items.length - 1]}`;
 }
+
+// Același format ca ancorele din PublicNetworkMap (id pe fiecare automat din listă)
+const anchorOf = (id: string) => `automat-${id.slice(0, 8)}`;
 
 /* ---------- Pagina ---------- */
 
@@ -131,16 +114,16 @@ export default async function ReteaPage() {
   ]);
   const platformStopped = platform?.allDevicesStopped ?? false;
 
-  const devices: PublicDevice[] = raw.map((d) => {
+  const devices = raw.map((d) => {
     // Un automat oprit de administrator (automat, fermă sau platformă) apare public ca indisponibil
     const stopped = platformStopped || d.organization?.isSuspended || !d.masterEnabled;
     return {
       id: d.id,
       publicName: d.publicName,
-      city: d.city?.trim() || null,
+      city: d.city?.trim() ? prettyCity(d.city) : null, // „targoviste” devine „Târgoviște”
       address: d.address ?? null,
       farmName: d.organization?.name ?? null,
-      status: (stopped ? 'OFFLINE' : d.status) as StatusKey,
+      status: stopped ? 'OFFLINE' : d.status,
       milkPricePerLiter: d.milkPricePerLiter ? Number(d.milkPricePerLiter) : null,
       latitude: d.latitude ?? null,
       longitude: d.longitude ?? null,
@@ -151,18 +134,9 @@ export default async function ReteaPage() {
   const online = devices.filter((d) => d.status === 'ONLINE').length;
   const prices = devices.map((d) => d.milkPricePerLiter).filter((p): p is number => p != null);
   const avgPrice = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : null;
-
-  // Grupare pe orașe (server-side, deci vizibilă pentru crawlere)
-  const groupMap = new Map<string, { slug: string; name: string; items: PublicDevice[] }>();
-  for (const d of devices) {
-    const name = d.city ? prettyCity(d.city) : 'Alte locații';
-    const slug = slugify(name) || 'alte-locatii';
-    const g = groupMap.get(slug) ?? { slug, name, items: [] };
-    g.items.push(d);
-    groupMap.set(slug, g);
-  }
-  const groups = [...groupMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'ro'));
-  const cityCount = groups.filter((g) => g.slug !== 'alte-locatii').length;
+  const cityNames = [...new Set(devices.map((d) => d.city).filter((c): c is string => !!c))].sort((a, b) =>
+    a.localeCompare(b, 'ro')
+  );
 
   const now = new Date();
   const updatedLabel = now.toLocaleTimeString('ro-RO', {
@@ -190,15 +164,15 @@ export default async function ReteaPage() {
           position: i + 1,
           item: {
             '@type': 'LocalBusiness',
-            '@id': `${SITE}/retea#${anchorOf(d)}`,
-            url: `${SITE}/retea#${anchorOf(d)}`,
+            '@id': `${SITE}/retea#${anchorOf(d.id)}`,
+            url: `${SITE}/retea#${anchorOf(d.id)}`,
             name: d.publicName,
             ...(d.address || d.city
               ? {
                   address: {
                     '@type': 'PostalAddress',
                     ...(d.address ? { streetAddress: d.address } : {}),
-                    ...(d.city ? { addressLocality: prettyCity(d.city) } : {}),
+                    ...(d.city ? { addressLocality: d.city } : {}),
                     addressCountry: 'RO',
                   },
                 }
@@ -222,7 +196,7 @@ export default async function ReteaPage() {
   };
 
   const focus =
-    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700';
+    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600';
 
   return (
     <>
@@ -234,7 +208,7 @@ export default async function ReteaPage() {
       />
 
       <div className="bg-white">
-        <div className="mx-auto max-w-5xl px-4 pb-20 pt-6 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 pb-20 pt-6 sm:px-6 lg:px-8">
           <nav aria-label="Navigare" className="mb-6 text-sm text-slate-500">
             <ol className="flex items-center gap-2">
               <li>
@@ -251,7 +225,7 @@ export default async function ReteaPage() {
             </ol>
           </nav>
 
-          {/* Antet: o propoziție vie în loc de patru indicatori */}
+          {/* Antet: o propoziție vie în loc de patru casete cu indicatori */}
           <header className="max-w-3xl">
             <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
               Automate de lapte proaspăt, lângă tine
@@ -261,15 +235,11 @@ export default async function ReteaPage() {
                 <strong className="font-semibold text-slate-900">
                   {online} din {total}
                 </strong>{' '}
-                {plural(total, 'automat disponibil', 'automate disponibile')} acum
-                {cityCount > 0 && (
-                  <>
-                    , în {cityCount} {plural(cityCount, 'oraș', 'orașe')}
-                  </>
-                )}
-                .{' '}
+                {plural(total, 'automat disponibil', 'automate disponibile')} acum.
+                {cityNames.length > 0 && <> Găsești lapte proaspăt în {joinRo(cityNames)}.</>}
                 {avgPrice != null && (
                   <>
+                    {' '}
                     Prețul mediu este de{' '}
                     <strong className="font-semibold text-slate-900">{priceFmt.format(avgPrice)} RON</strong> pe litru.
                   </>
@@ -281,100 +251,25 @@ export default async function ReteaPage() {
               </p>
             )}
             <p className="mt-2 text-sm text-slate-500">
-              Date actualizate la{' '}
-              <time dateTime={now.toISOString()}>{updatedLabel}</time>
+              Date actualizate la <time dateTime={now.toISOString()}>{updatedLabel}</time>
             </p>
           </header>
 
-          {/* Hartă */}
-          <section aria-label="Harta automatelor" className="mt-8">
-            <ul className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Legendă">
-              {LEGEND.map((k) => (
-                <li key={k} className="flex items-center gap-2 text-sm text-slate-600">
-                  <span className={`h-2.5 w-2.5 rounded-full ${STATUS[k].dot}`} aria-hidden="true" />
-                  {STATUS[k].label}
+          {/* Harta și lista de automate (filtre, GPS, traseu) */}
+          <section aria-labelledby="gaseste" className="mt-8">
+            <h2 id="gaseste" className="sr-only">
+              Găsește un automat
+            </h2>
+            <ul className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Legenda hărții">
+              {LEGEND.map((l) => (
+                <li key={l.label} className="flex items-center gap-2 text-sm text-slate-600">
+                  <span className={`h-2.5 w-2.5 rounded-full ${l.dot}`} aria-hidden="true" />
+                  {l.label}
                 </li>
               ))}
             </ul>
-            <div className="overflow-hidden rounded-lg border border-slate-200">
-              <PublicNetworkMap devices={devices} />
-            </div>
+            <PublicNetworkMap devices={devices} />
           </section>
-
-          {/* Lista pe orașe, text indexabil, același conținut ca harta */}
-          {total > 0 && (
-            <section aria-labelledby="locatii" className="mt-14">
-              <h2 id="locatii" className="text-2xl font-semibold tracking-tight text-slate-900">
-                Locațiile automatelor
-              </h2>
-
-              {groups.length > 1 && (
-                <nav aria-label="Sari la un oraș" className="mt-4 flex flex-wrap gap-2">
-                  {groups.map((g) => (
-                    <a
-                      key={g.slug}
-                      href={`#${g.slug}`}
-                      className={`rounded-full border border-slate-300 px-3.5 py-1.5 text-sm text-slate-700 transition-colors hover:border-slate-900 hover:text-slate-900 ${focus}`}
-                    >
-                      {g.name} ({g.items.length})
-                    </a>
-                  ))}
-                </nav>
-              )}
-
-              <div className="mt-6 space-y-10">
-                {groups.map((g) => (
-                  <div key={g.slug} id={g.slug} className="scroll-mt-24">
-                    <h3 className="border-b border-slate-200 pb-2 text-lg font-semibold text-slate-900">
-                      {g.slug === 'alte-locatii' ? g.name : `Automate de lapte în ${g.name}`}
-                    </h3>
-                    <ul className="divide-y divide-slate-200">
-                      {g.items.map((d) => {
-                        const st = STATUS[d.status];
-                        return (
-                          <li
-                            key={d.id}
-                            id={anchorOf(d)}
-                            className="grid scroll-mt-24 gap-3 py-4 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-8"
-                          >
-                            <div className="min-w-0">
-                              <h4 className="font-medium text-slate-900">{d.publicName}</h4>
-                              {d.address && <p className="mt-0.5 text-sm text-slate-600">{d.address}</p>}
-                              {d.farmName && <p className="mt-0.5 text-sm text-slate-500">{d.farmName}</p>}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 sm:justify-end">
-                              <span className={`flex items-center gap-2 text-sm font-medium ${st.text}`}>
-                                <span className={`h-2.5 w-2.5 rounded-full ${st.dot}`} aria-hidden="true" />
-                                {st.label}
-                              </span>
-                              <span className="text-sm tabular-nums text-slate-900">
-                                {d.milkPricePerLiter != null ? (
-                                  <>
-                                    <strong className="font-semibold">{priceFmt.format(d.milkPricePerLiter)}</strong> RON/litru
-                                  </>
-                                ) : (
-                                  <span className="text-slate-400">Preț nespecificat</span>
-                                )}
-                              </span>
-                              <a
-                                href={directionsUrl(d)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label={`Navighează la ${d.publicName} (se deschide în Google Maps)`}
-                                className={`rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 transition-colors hover:border-slate-900 ${focus}`}
-                              >
-                                Navighează
-                              </a>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
 
           {/* Text util pentru utilizatori și motoare de căutare */}
           <section aria-labelledby="cum-functioneaza" className="mt-16 max-w-3xl">
@@ -383,8 +278,8 @@ export default async function ReteaPage() {
             </h2>
             <div className="mt-4 space-y-4 leading-relaxed text-slate-700">
               <p>
-                Alegi un automat de pe hartă sau din listă și pornești la drum cu butonul Navighează. Aduci o sticlă sau
-                cumperi una la automat, apoi plătești cu cardul, în numerar sau cu voucher.
+                Alegi un automat de pe hartă sau din listă și pornești la drum cu butonul Navighează. Aduci o sticlă
+                sau cumperi una la automat, apoi plătești cu cardul, în numerar sau cu voucher.
               </p>
               <p>
                 Laptele este păstrat la temperatură controlată până la vânzare, iar fiecare automat își raportează
