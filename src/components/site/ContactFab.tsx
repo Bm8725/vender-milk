@@ -14,7 +14,8 @@
  * - Numărul de telefon nu se afișează; tel:/wa.me se compun la click.
  * - Poziția butonului: caută "bottom-[max(1.75rem" și "sm:bottom-9".
  * - Programul (indicatorul „Online acum") se setează în WORK mai jos.
- * - Sunet + notificări pentru chat: vezi secțiunea „notificări + sunet".
+ * - Sunetele de notificare se definesc în SOUNDS (adaugi/schimbi note acolo).
+ * - Setările (sunet + notificări) se salvează în localStorage: "vm-fab-prefs".
  */
 
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -35,6 +36,16 @@ const TOPICS = [
 
 type View = 'menu' | 'form' | 'done' | 'chat';
 type ChatMsg = { role: 'user' | 'assistant'; content: string };
+
+// ───────── sunete de notificare: [frecvență Hz, întârziere s, durată s] ─────────
+type SoundId = 'ding' | 'chime' | 'pop' | 'off';
+const SOUNDS: { id: SoundId; label: string; wave: OscillatorType; vol: number; tones: [number, number, number][] }[] = [
+  { id: 'ding', label: 'Ding', wave: 'sine', vol: 0.14, tones: [[880, 0, 0.4], [1318.5, 0.09, 0.4]] },
+  { id: 'chime', label: 'Clopoțel', wave: 'triangle', vol: 0.12, tones: [[1046.5, 0, 0.5], [1568, 0.12, 0.5], [2093, 0.24, 0.6]] },
+  { id: 'pop', label: 'Pop', wave: 'sine', vol: 0.18, tones: [[520, 0, 0.14], [780, 0.04, 0.12]] },
+  { id: 'off', label: 'Fără sunet', wave: 'sine', vol: 0, tones: [] },
+];
+const DEFAULT_SOUND: SoundId = 'ding';
 
 const CHAT_GREETING = 'Salut! Sunt asistentul VendorMilk. Te pot ajuta cu automate de lapte, tancuri de răcire și service. Ce te interesează?';
 const CHAT_SUGGESTIONS = ['Ce automat mi se potrivește?', 'Cum funcționează un automat de lapte?', 'Am nevoie de service sau piese', 'Cum cer o ofertă?'];
@@ -63,6 +74,8 @@ const ICON = {
   next: 'M5 12h14M13 6l6 6-6 6',
   check: 'M20 6 9 17l-5-5',
   spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M19 3v4 M21 5h-4 M5 17v4 M7 19H3',
+  clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2',
+  sliders: 'M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6',
   volume: 'M11 5 6 9H2v6h4l5 4V5z M15.54 8.46a5 5 0 0 1 0 7.07 M19.07 4.93a10 10 0 0 1 0 14.14',
   mute: 'M11 5 6 9H2v6h4l5 4V5z M23 9l-6 6 M17 9l6 6',
 };
@@ -87,16 +100,60 @@ function Field({ label, error, children }: { label: string; error?: string; chil
   );
 }
 
-/** true dacă acum, în România, suntem în program */
-function isOnlineNow() {
+const DAY_RO = ['luni', 'marți', 'miercuri', 'joi', 'vineri', 'sâmbătă', 'duminică'];
+
+/** ziua (1 = luni … 7 = duminică) și ora curentă în fusul din WORK.tz */
+function nowParts(): { day: number; hour: number } | null {
   try {
     const parts = new Intl.DateTimeFormat('en-GB', { timeZone: WORK.tz, weekday: 'short', hour: 'numeric', hour12: false }).formatToParts(new Date());
     const wd = parts.find((p) => p.type === 'weekday')?.value ?? '';
     const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24;
     const day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(wd) + 1;
-    return WORK.days.includes(day) && hour >= WORK.from && hour < WORK.to;
+    return day ? { day, hour } : null;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+/** true dacă acum, în România, suntem în program */
+function isOnlineNow() {
+  const n = nowParts();
+  return !!n && WORK.days.includes(n.day) && n.hour >= WORK.from && n.hour < WORK.to;
+}
+
+/** „azi la 8:00", „mâine la 8:00" sau „luni la 8:00" */
+function nextOpening(): string | null {
+  const n = nowParts();
+  if (!n) return null;
+  if (WORK.days.includes(n.day) && n.hour < WORK.from) return `azi la ${WORK.from}:00`;
+  for (let i = 1; i <= 7; i++) {
+    const d = ((n.day - 1 + i) % 7) + 1;
+    if (WORK.days.includes(d)) return `${i === 1 ? 'mâine' : DAY_RO[d - 1]} la ${WORK.from}:00`;
+  }
+  return null;
+}
+
+/** „Luni–Vineri, 8:00–17:00" */
+function scheduleLabel() {
+  const ds = [...WORK.days].sort((a, b) => a - b);
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const contiguous = ds.every((d, i) => i === 0 || d === ds[i - 1] + 1);
+  const days =
+    ds.length === 1
+      ? cap(DAY_RO[ds[0] - 1])
+      : contiguous
+        ? `${cap(DAY_RO[ds[0] - 1])}–${cap(DAY_RO[ds[ds.length - 1] - 1])}`
+        : ds.map((d) => cap(DAY_RO[d - 1])).join(', ');
+  return `${days}, ${WORK.from}:00–${WORK.to}:00`;
+}
+
+/** ce se poate face cu notificările de browser pe dispozitivul ăsta */
+function notifSupport(): 'ok' | 'denied' | 'none' {
+  try {
+    if (!('Notification' in window)) return 'none';
+    return Notification.permission === 'denied' ? 'denied' : 'ok';
+  } catch {
+    return 'none';
   }
 }
 
@@ -117,6 +174,13 @@ export default function ContactFab() {
 
   const set = (k: keyof typeof EMPTY, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
+  // program: calculat doar în browser, ca să nu apară diferențe la hidratare
+  const [next, setNext] = useState<string | null>(null);
+  function refreshOnline() {
+    setOnline(isOnlineNow());
+    setNext(nextOpening());
+  }
+
   // ───────── chat AI (Groq, prin /api/chat) ─────────
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [chatInput, setChatInput] = useState('');
@@ -125,34 +189,40 @@ export default function ContactFab() {
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // ───────── notificări + sunet ─────────
+  // ───────── notificări + sunet + setări ─────────
   const [unread, setUnread] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
-  const [muted, setMuted] = useState(false);
+  const [sound, setSound] = useState<SoundId>(DEFAULT_SOUND);
+  const [notif, setNotif] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
   const audioRef = useRef<AudioContext | null>(null);
   const openRef = useRef(open);
   const viewRef = useRef<View>(view);
-  const mutedRef = useRef(muted);
+  const soundRef = useRef<SoundId>(sound);
+  const notifRef = useRef(notif);
   const titleRef = useRef('');
 
   useEffect(() => { openRef.current = open; }, [open]);
   useEffect(() => { viewRef.current = view; }, [view]);
-  useEffect(() => { mutedRef.current = muted; }, [muted]);
+  useEffect(() => { soundRef.current = sound; }, [sound]);
+  useEffect(() => { notifRef.current = notif; }, [notif]);
 
-  // preferința de mute se păstrează între vizite
+  // setările se păstrează între vizite
   useEffect(() => {
-    try { setMuted(localStorage.getItem('vm-fab-muted') === '1'); } catch { /* ignore */ }
+    try {
+      const raw = localStorage.getItem('vm-fab-prefs');
+      if (!raw) return;
+      const p = JSON.parse(raw) as { sound?: string; notif?: boolean };
+      if (p.sound && SOUNDS.some((s) => s.id === p.sound)) setSound(p.sound as SoundId);
+      if (typeof p.notif === 'boolean') setNotif(p.notif);
+    } catch { /* ignore */ }
   }, []);
 
-  function toggleMute() {
-    setMuted((m) => {
-      const n = !m;
-      try { localStorage.setItem('vm-fab-muted', n ? '1' : '0'); } catch { /* ignore */ }
-      return n;
-    });
+  function savePrefs(s: SoundId, n: boolean) {
+    try { localStorage.setItem('vm-fab-prefs', JSON.stringify({ sound: s, notif: n })); } catch { /* ignore */ }
   }
 
-  // browserele cer un gest al utilizatorului înainte de sunet: apelăm la trimiterea mesajului
+  // browserele cer un gest al utilizatorului înainte de sunet: apelăm la click / trimitere mesaj
   function unlockAudio() {
     try {
       if (!audioRef.current) {
@@ -163,25 +233,33 @@ export default function ContactFab() {
     } catch { /* ignore */ }
   }
 
-  // „ding" scurt, în două note
-  function playDing() {
+  function playSound(id: SoundId) {
+    const def = SOUNDS.find((s) => s.id === id);
     const ctx = audioRef.current;
-    if (!ctx || mutedRef.current) return;
+    if (!def || !ctx || !def.tones.length) return;
     try {
       const now = ctx.currentTime;
-      ([[880, 0], [1318.5, 0.09]] as [number, number][]).forEach(([freq, t]) => {
+      def.tones.forEach(([freq, t, dur]) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
+        osc.type = def.wave;
         osc.frequency.value = freq;
         gain.gain.setValueAtTime(0.0001, now + t);
-        gain.gain.exponentialRampToValueAtTime(0.14, now + t + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.4);
+        gain.gain.exponentialRampToValueAtTime(def.vol, now + t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + t + dur);
         osc.connect(gain).connect(ctx.destination);
         osc.start(now + t);
-        osc.stop(now + t + 0.45);
+        osc.stop(now + t + dur + 0.05);
       });
     } catch { /* ignore */ }
+  }
+
+  // alegi un sunet: se salvează și se aude pe loc
+  function pickSound(id: SoundId) {
+    setSound(id);
+    savePrefs(id, notif);
+    unlockAudio();
+    playSound(id);
   }
 
   function askNotifPermission() {
@@ -190,18 +268,25 @@ export default function ContactFab() {
     } catch { /* ignore */ }
   }
 
+  function toggleNotif() {
+    const n = !notif;
+    setNotif(n);
+    savePrefs(sound, n);
+    if (n) askNotifPermission();
+  }
+
   function openChat() {
     dismissHint();
     setPreview(null);
     setUnread(0);
-    setOnline(isOnlineNow());
+    refreshOnline();
     setView('chat');
     setOpen(true);
   }
 
   // apelată când asistentul a terminat un răspuns
   function notifyReply(text: string) {
-    playDing();
+    if (soundRef.current !== 'off') playSound(soundRef.current);
     const snippet = text.replace(/\s+/g, ' ').trim().slice(0, 90);
     const seen = openRef.current && viewRef.current === 'chat' && !document.hidden;
     if (!seen) {
@@ -212,7 +297,7 @@ export default function ContactFab() {
       if (!titleRef.current) titleRef.current = document.title;
       document.title = `💬 Răspuns nou · ${titleRef.current}`;
       try {
-        if ('Notification' in window && Notification.permission === 'granted') {
+        if (notifRef.current && 'Notification' in window && Notification.permission === 'granted') {
           const n = new Notification('VendorMilk', { body: snippet, tag: 'vm-chat' });
           n.onclick = () => { window.focus(); openChat(); n.close(); };
         }
@@ -224,6 +309,9 @@ export default function ContactFab() {
   useEffect(() => {
     if (open && view === 'chat') { setUnread(0); setPreview(null); }
   }, [open, view]);
+
+  // meniul de setări se închide când schimbi ecranul sau închizi panoul
+  useEffect(() => { setMenuOpen(false); }, [open, view]);
 
   // revenirea în tab readuce titlul normal
   useEffect(() => {
@@ -251,7 +339,8 @@ export default function ContactFab() {
     const text = (raw ?? chatInput).trim();
     if (!text || chatBusy) return;
     unlockAudio();
-    askNotifPermission();
+    if (notifRef.current) askNotifPermission();
+    setMenuOpen(false);
     setChatInput('');
     setChatErr(null);
 
@@ -311,8 +400,8 @@ export default function ContactFab() {
 
   // starea „online" se calculează în browser (evită diferențe la hidratare) și se reîmprospătează
   useEffect(() => {
-    setOnline(isOnlineNow());
-    const t = setInterval(() => setOnline(isOnlineNow()), 60_000);
+    refreshOnline();
+    const t = setInterval(refreshOnline, 60_000);
     return () => clearInterval(t);
   }, []);
 
@@ -332,7 +421,7 @@ export default function ContactFab() {
 
   function openPanel() {
     dismissHint();
-    setOnline(isOnlineNow());
+    refreshOnline();
     setOpen(true);
   }
 
@@ -438,7 +527,7 @@ export default function ContactFab() {
         ? 'Mulțumim pentru mesaj'
         : view === 'form'
           ? `Pasul ${step} din 2`
-          : online ? 'Echipa e disponibilă acum' : 'Alege cum preferi să vorbim';
+          : online ? 'Echipa e disponibilă acum' : next ? `Echipa revine ${next}` : 'Alege cum preferi să vorbim';
 
   return (
     <div ref={root} className="vm-fab">
@@ -450,6 +539,7 @@ export default function ContactFab() {
         @keyframes fab-pulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(2.6);opacity:0}}
         @keyframes fab-wiggle{0%,100%{transform:rotate(0)}20%{transform:rotate(-14deg)}40%{transform:rotate(12deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(5deg)}}
         @keyframes fab-pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+        @keyframes fab-drop{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
         @media (prefers-reduced-motion:reduce){.vm-fab *{animation:none!important;transition:none!important}}
       `}</style>
 
@@ -524,8 +614,15 @@ export default function ContactFab() {
               </p>
             </div>
             {view === 'chat' && (
-              <button type="button" onClick={toggleMute} aria-label={muted ? 'Pornește sunetul' : 'Oprește sunetul'} aria-pressed={muted} className="-mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15">
-                <Stroke d={muted ? ICON.mute : ICON.volume} className="h-5 w-5" />
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-label="Setări chat"
+                aria-expanded={menuOpen}
+                aria-haspopup="true"
+                className={`-mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/10 active:bg-white/15 ${menuOpen ? 'bg-white/15' : ''}`}
+              >
+                <Stroke d={ICON.sliders} className="h-5 w-5" />
               </button>
             )}
             <button type="button" onClick={closePanel} aria-label="Închide" className="-mr-2.5 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15">
@@ -546,13 +643,26 @@ export default function ContactFab() {
         <div
           className={
             view === 'chat'
-              ? 'flex min-h-0 flex-1 flex-col'
+              ? 'relative flex min-h-0 flex-1 flex-col'
               : 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-7 sm:px-7 sm:pb-7'
           }
         >
           {/* ───────── MENIU ───────── */}
           {view === 'menu' && (
             <div className="flex flex-col gap-5">
+              {/* în afara programului: spunem clar când revenim și ce se poate face între timp */}
+              {!online && next && (
+                <div className="flex items-start gap-3 rounded-xl bg-[#EEF2EA] p-3.5" style={enter()} role="status">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[#1E4D3B] ring-1 ring-[#DDE3D7]">
+                    <Stroke d={ICON.clock} className="h-4 w-4" />
+                  </span>
+                  <p className="text-sm leading-snug text-[#17251F]/70">
+                    <span className="block font-semibold text-[#17251F]">Acum suntem offline</span>
+                    Revenim {next}. Până atunci poți întreba asistentul sau lăsa o cerere de ofertă.
+                  </p>
+                </div>
+              )}
+
               <div className="flex flex-col gap-3">
                 <button type="button" onClick={callNow} style={enter(0)} className={`group ${primaryBtn} min-h-16 text-lg sm:min-h-14 sm:text-base`}>
                   <span className="text-[#F4C542] transition group-hover:[animation:fab-wiggle_.6s_ease]">
@@ -617,6 +727,10 @@ export default function ContactFab() {
                   ))}
                 </div>
               </div>
+
+              <p className="flex items-center justify-center gap-1.5 text-xs text-[#17251F]/50" style={enter(7)}>
+                <Stroke d={ICON.clock} className="h-3.5 w-3.5" /> Program: {scheduleLabel()}
+              </p>
             </div>
           )}
 
@@ -713,6 +827,73 @@ export default function ContactFab() {
                   Asistent AI, poate greși. Pentru prețuri și detalii exacte vorbește cu echipa.  Powered by vendormilk.online
                 </p>
               </div>
+
+              {/* ───────── dropdown setări chat ───────── */}
+              {menuOpen && (
+                <>
+                  {/* fundal transparent: click în afară închide meniul */}
+                  <button type="button" aria-label="Închide setările" onClick={() => setMenuOpen(false)} className="absolute inset-0 z-10 cursor-default" />
+                  <div
+                    role="group"
+                    aria-label="Setări chat"
+                    className="absolute right-3 top-2 z-20 w-[min(17rem,calc(100%-1.5rem))] origin-top-right rounded-xl bg-white p-2 shadow-xl shadow-[#1E4D3B]/20 ring-1 ring-[#DDE3D7] sm:right-5"
+                    style={{ animation: 'fab-drop .18s ease-out both' }}
+                  >
+                    <p className="flex items-center gap-1.5 px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[#17251F]/45">
+                      <Stroke d={sound === 'off' ? ICON.mute : ICON.volume} className="h-3.5 w-3.5" /> Sunet notificare
+                    </p>
+                    <div role="radiogroup" aria-label="Sunet notificare">
+                      {SOUNDS.map((s) => {
+                        const active = sound === s.id;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => pickSound(s.id)}
+                            className={`flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-[#EEF2EA] active:bg-[#E4EADF] ${active ? 'font-semibold text-[#1E4D3B]' : 'font-medium text-[#17251F]/80'}`}
+                          >
+                            {s.label}
+                            {active && <Stroke d={ICON.check} className="h-4 w-4 text-[#1E4D3B]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="my-1.5 h-px bg-[#DDE3D7]" />
+
+                    {(() => {
+                      const sup = notifSupport();
+                      const blocked = sup !== 'ok';
+                      return (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={notif && !blocked}
+                          disabled={blocked}
+                          onClick={toggleNotif}
+                          className="flex min-h-12 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition hover:bg-[#EEF2EA] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent"
+                        >
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-[#17251F]/80">Notificări în browser</span>
+                            <span className="block text-xs leading-snug text-[#17251F]/50">
+                              {sup === 'denied'
+                                ? 'Blocate din setările browserului'
+                                : sup === 'none'
+                                  ? 'Indisponibile pe acest dispozitiv'
+                                  : 'Când ești pe alt tab'}
+                            </span>
+                          </span>
+                          <span className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${notif && !blocked ? 'bg-[#1E4D3B]' : 'bg-[#DDE3D7]'}`} aria-hidden>
+                            <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${notif && !blocked ? 'left-[1.125rem]' : 'left-0.5'}`} />
+                          </span>
+                        </button>
+                      );
+                    })()}
+                  </div>
+                </>
+              )}
             </>
           )}
 
