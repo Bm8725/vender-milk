@@ -32,7 +32,11 @@ const TOPICS = [
   { id: 'Altceva', hint: 'Orice altă întrebare' },
 ] as const;
 
-type View = 'menu' | 'form' | 'done';
+type View = 'menu' | 'form' | 'done' | 'chat';
+type ChatMsg = { role: 'user' | 'assistant'; content: string };
+
+const CHAT_GREETING = 'Salut! Sunt asistentul VendorMilk. Te pot ajuta cu automate de lapte, tancuri de răcire și service. Ce te interesează?';
+const CHAT_SUGGESTIONS = ['Ce automat mi se potrivește?', 'Cum funcționează un automat de lapte?', 'Am nevoie de service sau piese', 'Cum cer o ofertă?'];
 
 const EMPTY = { name: '', phone: '', email: '', company: '', topic: '', message: '', website: '' };
 
@@ -57,6 +61,7 @@ const ICON = {
   chevron: 'm9 18 6-6-6-6',
   next: 'M5 12h14M13 6l6 6-6 6',
   check: 'M20 6 9 17l-5-5',
+  spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M19 3v4 M21 5h-4 M5 17v4 M7 19H3',
 };
 
 // câmpuri albe cu bordură fină și inel verde la focus; 16px pe mobil (fără zoom iOS)
@@ -108,6 +113,79 @@ export default function ContactFab() {
   const [pending, start] = useTransition();
 
   const set = (k: keyof typeof EMPTY, v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  // ───────── chat AI (Groq, prin /api/chat) ─────────
+  const [msgs, setMsgs] = useState<ChatMsg[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatErr, setChatErr] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // derulează automat la ultimul mesaj
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [msgs, chatBusy, chatErr, view]);
+
+  async function sendChat(raw?: string) {
+    const text = (raw ?? chatInput).trim();
+    if (!text || chatBusy) return;
+    setChatInput('');
+    setChatErr(null);
+
+    const next: ChatMsg[] = [...msgs, { role: 'user', content: text }];
+    setMsgs([...next, { role: 'assistant', content: '' }]);
+    setChatBusy(true);
+
+    const ac = new AbortController();
+    abortRef.current = ac;
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: next.slice(-12), page: pathname }),
+        signal: ac.signal,
+      });
+      if (!res.ok || !res.body) {
+        let m = 'Nu am putut obține un răspuns. Încearcă din nou sau sună-ne.';
+        try { m = (await res.json()).error ?? m; } catch { /* ignore */ }
+        throw new Error(m);
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let acc = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        acc += dec.decode(value, { stream: true });
+        setMsgs((m) => {
+          const c = [...m];
+          c[c.length - 1] = { role: 'assistant', content: acc };
+          return c;
+        });
+      }
+      if (!acc.trim()) throw new Error('Nu am primit niciun răspuns. Încearcă din nou.');
+    } catch (e) {
+      if (!ac.signal.aborted) setChatErr(e instanceof Error ? e.message : 'Ceva nu a mers. Încearcă din nou.');
+    } finally {
+      // scoatem balonul gol al asistentului dacă n-a venit nimic
+      setMsgs((m) => (m.length && m[m.length - 1].role === 'assistant' && !m[m.length - 1].content ? m.slice(0, -1) : m));
+      setChatBusy(false);
+      abortRef.current = null;
+    }
+  }
+
+  function stopChat() {
+    abortRef.current?.abort();
+  }
+
+  // trece din chat în cererea de ofertă, cu mesajul deja completat din ce a scris omul
+  function chatToForm() {
+    const said = msgs.filter((m) => m.role === 'user').map((m) => m.content).join('\n').slice(0, 900);
+    if (said && !form.message.trim()) set('message', said);
+    openForm();
+  }
 
   // starea „online" se calculează în browser (evită diferențe la hidratare) și se reîmprospătează
   useEffect(() => {
@@ -224,9 +302,21 @@ export default function ContactFab() {
   }
 
   const title =
-    view === 'done' ? 'Mesaj trimis' : view === 'form' ? (step === 1 ? 'Ce te interesează?' : 'Cum te contactăm?') : 'Contactează-ne';
+    view === 'chat'
+      ? 'Asistent VendorMilk'
+      : view === 'done'
+        ? 'Mesaj trimis'
+        : view === 'form'
+          ? step === 1 ? 'Ce te interesează?' : 'Cum te contactăm?'
+          : 'Contactează-ne';
   const sub =
-    view === 'done' ? 'Mulțumim pentru mesaj' : view === 'form' ? `Pasul ${step} din 2` : online ? 'Echipa e disponibilă acum' : 'Alege cum preferi să vorbim';
+    view === 'chat'
+      ? 'Întreabă orice despre automate și tancuri'
+      : view === 'done'
+        ? 'Mulțumim pentru mesaj'
+        : view === 'form'
+          ? `Pasul ${step} din 2`
+          : online ? 'Echipa e disponibilă acum' : 'Alege cum preferi să vorbim';
 
   return (
     <div ref={root} className="vm-fab">
@@ -234,6 +324,7 @@ export default function ContactFab() {
         @keyframes fab-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
         @keyframes fab-ring{from{transform:scale(1);opacity:.9}to{transform:scale(1.8);opacity:0}}
         @keyframes fab-draw{to{stroke-dashoffset:0}}
+        @keyframes fab-dot{0%,80%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-4px);opacity:1}}
         @keyframes fab-pulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(2.6);opacity:0}}
         @keyframes fab-wiggle{0%,100%{transform:rotate(0)}20%{transform:rotate(-14deg)}40%{transform:rotate(12deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(5deg)}}
         @keyframes fab-pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
@@ -276,7 +367,7 @@ export default function ContactFab() {
           <span className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-white/[0.06]" aria-hidden />
           <span className="pointer-events-none absolute -right-2 -top-8 h-24 w-24 rounded-full bg-[#F4C542]/10" aria-hidden />
           <div className="flex items-start gap-2">
-            {view === 'form' && (
+            {(view === 'form' || view === 'chat') && (
               <button type="button" onClick={goBack} aria-label="Înapoi" className="-ml-2.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15">
                 <Stroke d={ICON.back} />
               </button>
@@ -308,7 +399,13 @@ export default function ContactFab() {
           <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#F4C542]" aria-hidden />
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-7 sm:px-7 sm:pb-7">
+        <div
+          className={
+            view === 'chat'
+              ? 'flex min-h-0 flex-1 flex-col'
+              : 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-7 sm:px-7 sm:pb-7'
+          }
+        >
           {/* ───────── MENIU ───────── */}
           {view === 'menu' && (
             <div className="flex flex-col gap-5">
@@ -321,6 +418,19 @@ export default function ContactFab() {
                 </button>
 
                 <div className="divide-y divide-[#DDE3D7] overflow-hidden rounded-xl bg-white ring-1 ring-[#DDE3D7]" style={enter(1)}>
+                  <button type="button" onClick={() => setView('chat')} className="group flex min-h-16 w-full items-center gap-4 px-4 py-3.5 text-left transition active:bg-[#EEF2EA] sm:hover:bg-[#F6F8F3]">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#1E4D3B] text-[#F4C542] transition group-hover:scale-110 group-hover:rotate-12">
+                      <Stroke d={ICON.spark} className="h-5 w-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2 text-[15px] font-semibold text-[#17251F]">
+                        Întreabă asistentul
+                        <span className="rounded-md bg-[#F4C542] px-1.5 py-0.5 text-[10px] font-bold text-[#1E4D3B]">AI</span>
+                      </span>
+                      <span className="block text-sm text-[#17251F]/55">Răspunsuri imediate la întrebările tale</span>
+                    </span>
+                    <Stroke d={ICON.chevron} className="h-4 w-4 shrink-0 text-[#17251F]/30 transition group-hover:translate-x-0.5" />
+                  </button>
                   <button type="button" onClick={openWhatsApp} className="group flex min-h-16 w-full items-center gap-4 px-4 py-3.5 text-left transition active:bg-[#EEF2EA] sm:hover:bg-[#F6F8F3]">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EEF2EA] text-[#128C4A] transition group-hover:scale-110 group-hover:-rotate-6">
                       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden><path d={WA_PATH} /></svg>
@@ -364,6 +474,102 @@ export default function ContactFab() {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* ───────── CHAT AI ───────── */}
+          {view === 'chat' && (
+            <>
+              <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7" aria-live="polite">
+                <div className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-bl-md bg-white px-4 py-3 text-[15px] leading-relaxed text-[#17251F] ring-1 ring-[#DDE3D7]" style={enter()}>
+                  {CHAT_GREETING}
+                </div>
+
+                {msgs.length === 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {CHAT_SUGGESTIONS.map((s, i) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => sendChat(s)}
+                        style={enter(i + 1)}
+                        className="rounded-xl bg-white px-3.5 py-2.5 text-left text-sm font-medium text-[#1E4D3B] ring-1 ring-[#DDE3D7] transition hover:ring-[#1E4D3B]/50 active:scale-95"
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {msgs.map((m, i) =>
+                  m.role === 'user' ? (
+                    <div key={i} className="ml-auto max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-[#1E4D3B] px-4 py-3 text-[15px] leading-relaxed text-white" style={enter()}>
+                      {m.content}
+                    </div>
+                  ) : (
+                    <div key={i} className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-bl-md bg-white px-4 py-3 text-[15px] leading-relaxed text-[#17251F] ring-1 ring-[#DDE3D7]">
+                      {m.content || (
+                        <span className="flex items-center gap-1 py-1" aria-label="Asistentul scrie">
+                          {[0, 1, 2].map((d) => (
+                            <span key={d} className="h-1.5 w-1.5 rounded-full bg-[#1E4D3B]/50" style={{ animation: 'fab-dot 1.1s ease-in-out infinite', animationDelay: `${d * 0.15}s` }} />
+                          ))}
+                        </span>
+                      )}
+                    </div>
+                  ),
+                )}
+
+                {chatErr && (
+                  <p role="alert" className="rounded-lg bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700">
+                    {chatErr}
+                  </p>
+                )}
+              </div>
+
+              <div className="shrink-0 border-t border-[#DDE3D7] bg-[#FBFAF6] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-4">
+                {/* după primul schimb de mesaje, oferim trecerea la om */}
+                {msgs.length >= 2 && !chatBusy && (
+                  <div className="mb-3 flex gap-2" style={enter()}>
+                    <button type="button" onClick={chatToForm} className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#1E4D3B] px-3 text-sm font-semibold text-white transition hover:bg-[#163A2C] active:scale-95">
+                      <Stroke d={ICON.mail} className="h-4 w-4 text-[#F4C542]" /> Cere o ofertă
+                    </button>
+                    <button type="button" onClick={callNow} className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-[#1E4D3B] ring-1 ring-[#DDE3D7] transition hover:bg-[#EEF2EA] active:scale-95">
+                      <Stroke d={ICON.phone} className="h-4 w-4" /> Sună echipa
+                    </button>
+                  </div>
+                )}
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    sendChat();
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    className={`${input} flex-1`}
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder="Scrie întrebarea ta…"
+                    maxLength={500}
+                    enterKeyHint="send"
+                    autoComplete="off"
+                    aria-label="Mesajul tău"
+                  />
+                  {chatBusy ? (
+                    <button type="button" onClick={stopChat} aria-label="Oprește" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#EEF2EA] text-[#1E4D3B] transition active:scale-95 sm:h-11 sm:w-11">
+                      <span className="h-3.5 w-3.5 rounded-sm bg-[#1E4D3B]" />
+                    </button>
+                  ) : (
+                    <button type="submit" disabled={!chatInput.trim()} aria-label="Trimite" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#1E4D3B] text-[#F4C542] transition hover:bg-[#163A2C] active:scale-95 disabled:opacity-40 sm:h-11 sm:w-11">
+                      <Stroke d={ICON.send} className="h-5 w-5" />
+                    </button>
+                  )}
+                </form>
+                <p className="mt-2.5 text-center text-[11px] leading-snug text-[#17251F]/45">
+                  Asistent AI, poate greși. Pentru prețuri și detalii exacte, vorbește cu echipa.
+                </p>
+              </div>
+            </>
           )}
 
           {/* ───────── FORMULAR ÎN 2 PAȘI ───────── */}
