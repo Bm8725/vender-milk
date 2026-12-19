@@ -10,7 +10,7 @@ import { revalidatePath } from 'next/cache';
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { SubmitButton } from '@/components/site/SubmitButton';
-import { SubmitButton } from '@/components/site/CheckoutButton;
+import { CheckoutButton } from '@/components/site/CheckoutButton;
 export const metadata: Metadata = {
   title: 'Cart | vendormilk.online',
   robots: { index: false, follow: false },
