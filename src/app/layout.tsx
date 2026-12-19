@@ -18,6 +18,8 @@ import "./globals.css";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { brand } from "@/lib/brand";
 import { PwaRegister } from "@/components/pwa/PwaRegister";
+import { Analytics } from '@vercel/analytics/next';
+
 const display = Bricolage_Grotesque({
   subsets: ["latin", "latin-ext"],
   variable: "--font-display",
@@ -142,6 +144,7 @@ export default function RootLayout({
             `,
           }}
         />
+        <Analytics />
       </body>
     </html>
   );
