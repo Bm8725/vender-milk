@@ -30,6 +30,43 @@ type LngLat = { lat: number; lng: number };
 type RouteInfo = { km: number; min: number; name: string; to: LngLat };
 type Mapbox = typeof import('mapbox-gl').default;
 
+/* ---------- Aspectul hărții: alb-negru pe alabastru ---------- */
+
+// Stil de bază fără culoare (gri), peste care punem tonul de alabastru
+const MAP_STYLE = 'mapbox://styles/mapbox/light-v11';
+const PAPER = '#F2F0E8'; // alabastru deschis: fundalul hărții
+const PAPER_DEEP = '#E8E5DA'; // parcuri, zone de teren
+const WATER = '#D6D3C8'; // ape: mai închis decât fundalul, tot în gamă caldă
+const INK = '#2B2B27'; // text pe hartă
+
+function applyAlabaster(map: mapboxgl.Map) {
+  const layers = map.getStyle()?.layers ?? [];
+  const paint = (id: string, prop: string, val: string) => {
+    try { map.setPaintProperty(id, prop, val); } catch { /* stratul nu are proprietatea */ }
+  };
+  const hide = (id: string) => {
+    try { map.setLayoutProperty(id, 'visibility', 'none'); } catch { /* ignore */ }
+  };
+
+  for (const l of layers) {
+    const id = l.id;
+    if (l.type === 'background') {
+      paint(id, 'background-color', PAPER);
+    } else if (l.type === 'fill') {
+      if (id.startsWith('water')) paint(id, 'fill-color', WATER);
+      else if (id.startsWith('building')) paint(id, 'fill-color', '#E4E1D6');
+      else if (/^(landcover|landuse|national-park|park|pitch|wetland)/.test(id)) paint(id, 'fill-color', PAPER_DEEP);
+    } else if (l.type === 'symbol') {
+      // ascundem obiectivele și stațiile, ca punctele noastre să fie singurele care iau ochiul
+      if (/^(poi|transit|airport|ferry)/.test(id)) hide(id);
+      else {
+        paint(id, 'text-color', INK);
+        paint(id, 'text-halo-color', PAPER);
+      }
+    }
+  }
+}
+
 function distKm(lat1: number, lon1: number, lat2: number, lon2: number) {
   const r = Math.PI / 180;
   const a = Math.sin(((lat2 - lat1) * r) / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
@@ -139,7 +176,7 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
             type: 'line',
             source: 'route',
             layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: { 'line-color': '#ffffff', 'line-width': 9 },
+            paint: { 'line-color': '#ffffff', 'line-width': 10 },
           });
           map.addLayer({
             id: 'route-line',
@@ -179,12 +216,14 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
       libRef.current = lib;
       map = new lib.Map({
         container: boxRef.current,
-        style: 'mapbox://styles/mapbox/streets-v12',
+        style: MAP_STYLE,
         center: [24.9668, 45.9432],
         zoom: 6.4,
       });
-      map.addControl(new lib.NavigationControl(), 'top-right');
-      mapRef.current = map;
+      const m = map;
+      m.on('style.load', () => applyAlabaster(m));
+      m.addControl(new lib.NavigationControl(), 'top-right');
+      mapRef.current = m;
       setMapReady(true);
     })();
 
@@ -211,10 +250,19 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
       const lat = Number(d.latitude);
       bounds.extend([lng, lat]);
       const st = ST[d.status] ?? ST.OFFLINE;
+
+      // Elementul exterior e poziționat de Mapbox (nu-i punem transform);
+      // punctul din interior e cel pe care îl mărim când automatul e selectat
       const el = document.createElement('div');
-      el.style.cssText = `width:22px;height:22px;border-radius:9999px;background:${st.color};border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.3);cursor:pointer`;
+      el.style.cssText = 'width:38px;height:38px;display:flex;align-items:center;justify-content:center;cursor:pointer';
+      const dot = document.createElement('div');
+      dot.style.cssText =
+        `width:28px;height:28px;border-radius:9999px;background:${st.color};border:4px solid #fff;` +
+        'box-shadow:0 0 0 2px #17171a,0 5px 14px rgba(0,0,0,0.45);transition:transform .15s ease';
+      el.appendChild(dot);
+
       const price = d.milkPricePerLiter != null ? `${d.milkPricePerLiter.toFixed(2)} RON/L` : 'Preț la aparat';
-      const popup = new lib.Popup({ offset: 14 }).setHTML(
+      const popup = new lib.Popup({ offset: 24 }).setHTML(
         `<div style="font-family:sans-serif;min-width:170px"><b>${esc(d.publicName)}</b><br/><small>${esc(d.city ?? '')}</small><br/><b>${price}</b>, ${st.label}<br/><a href="${navUrl(lat, lng)}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;font-weight:600;font-size:12px">Navighează</a></div>`
       );
       markersRef.current.set(d.id, new lib.Marker(el).setLngLat([lng, lat]).setPopup(popup).addTo(map));
@@ -226,6 +274,17 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
       else map.fitBounds(bounds, { padding: 60, maxZoom: 13 });
     }
   }, [list, gps, mapReady]);
+
+  // Punctul automatului selectat se mărește și vine deasupra celorlalte
+  useEffect(() => {
+    markersRef.current.forEach((m, id) => {
+      const el = m.getElement();
+      const dot = el.firstElementChild as HTMLElement | null;
+      const on = id === activeId;
+      el.style.zIndex = on ? '5' : '1';
+      if (dot) dot.style.transform = on ? 'scale(1.4)' : 'scale(1)';
+    });
+  }, [activeId, list, mapReady]);
 
   // Deschide popup-ul automatului selectat (după ce markerele au fost refăcute)
   useEffect(() => {
@@ -249,7 +308,7 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
 
         userPinRef.current?.remove();
         const uEl = document.createElement('div');
-        uEl.style.cssText = 'width:16px;height:16px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,0.25)';
+        uEl.style.cssText = 'width:18px;height:18px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 7px rgba(37,99,235,0.28)';
         userPinRef.current = new lib.Marker(uEl).setLngLat([lng, lat]).addTo(map);
 
         const nearest = devices
@@ -425,7 +484,7 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
         </ul>
 
         {/* Pe mobil harta apare prima, lista sub ea */}
-        <div className="h-[500px] w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50 max-lg:order-first">
+        <div className="h-[500px] w-full overflow-hidden rounded-lg border border-slate-200 bg-[#F2F0E8] max-lg:order-first">
           {token ? (
             <div ref={boxRef} className="h-full w-full" role="region" aria-label="Harta automatelor" />
           ) : (
