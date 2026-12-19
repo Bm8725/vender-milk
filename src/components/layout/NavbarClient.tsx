@@ -1,7 +1,8 @@
 /**
  * src/components/layout/NavbarClient.tsx
  * Navigarea completă:
- *  - Desktop: bară plutitoare din sticlă mată, cu indicator care alunecă, progres de citire, coș și meniu de cont.
+ *  - Desktop: bară lată, în trei zone (logo | linkuri centrate cu subliniere care alunecă | coș, cont, ofertă),
+ *    cu separatoare fine, progres de citire pe muchia de sus și meniu de cont structurat.
  *  - Telefon: bară plutitoare sus (se ascunde la derulare în jos) cu coș și buton care se transformă în X;
  *    meniul se deschide pe tot ecranul, în cerc, din colțul dreapta-sus (vezi MobileMenu).
  */
@@ -65,8 +66,14 @@ function CartLink({ count, active, size = 'md' }: { count: number; active: boole
       title={label}
       aria-current={active ? 'page' : undefined}
       className={`relative inline-flex shrink-0 items-center justify-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
-        size === 'md' ? 'h-10 w-10 rounded-xl' : 'h-9 w-9 rounded-lg'
-      } ${active ? 'bg-slate-900/[0.06] text-slate-950' : 'text-slate-800 hover:bg-slate-100/80'}`}
+        size === 'md'
+          ? `h-10 w-10 rounded-lg border ${
+              active
+                ? 'border-slate-300 bg-slate-50 text-slate-950'
+                : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50'
+            }`
+          : `h-9 w-9 rounded-lg ${active ? 'bg-slate-900/[0.06] text-slate-950' : 'text-slate-800 hover:bg-slate-100/80'}`
+      }`}
     >
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 4h2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.2h8.1a1.5 1.5 0 0 0 1.5-1.1L20 8H6.1" />
@@ -77,7 +84,7 @@ function CartLink({ count, active, size = 'md' }: { count: number; active: boole
         <span
           key={count}
           aria-hidden="true"
-          className="vmnav-pop absolute -right-0.5 -top-0.5 flex h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white"
+          className="vmnav-pop absolute -right-1 -top-1 flex h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white"
         >
           {count > 99 ? '99+' : count}
         </span>
@@ -168,7 +175,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, [pathname]);
 
-  // Indicatorul care alunecă sub linkurile din desktop
+  // Indicatorul (sublinierea) care alunecă sub linkurile din desktop
   useEffect(() => {
     const measure = () => {
       const el = target ? linkRefs.current[target] : null;
@@ -177,7 +184,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [target]);
+  }, [target, scrolled]);
 
   // La schimbarea paginii se închid meniurile
   useEffect(() => {
@@ -240,18 +247,24 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
         <div
           className={`mx-auto transition-all duration-300 ease-out ${
             scrolled
-              ? 'max-w-6xl px-6 pt-2.5 lg:px-8'
-              : 'max-w-[86rem] px-6 pt-5 lg:px-10'
+              ? 'max-w-[90rem] px-6 pt-2 xl:px-8'
+              : 'max-w-[100rem] px-6 pt-4 xl:px-10'
           }`}
         >
           <nav
             aria-label="Navigare principală"
-            className={`relative flex items-center justify-between gap-4 rounded-2xl border backdrop-blur-xl transition-all duration-300 ease-out ${
+            className={`relative grid grid-cols-[auto_1fr_auto] items-center gap-6 rounded-xl border bg-white/95 backdrop-blur-xl transition-all duration-300 ease-out xl:gap-10 ${
               scrolled
-                ? 'h-16 border-slate-900/10 bg-white/90 px-4 shadow-lg shadow-slate-900/10'
-                : 'h-20 border-slate-900/[0.08] bg-white/75 px-6 shadow-sm shadow-slate-900/5'
+                ? 'h-16 border-slate-300/70 px-5 shadow-lg shadow-slate-900/10 xl:px-6'
+                : 'h-[4.5rem] border-slate-200 px-6 shadow-sm shadow-slate-900/5 xl:px-8'
             }`}
           >
+            {/* Progres de citire, pe muchia de sus a barei */}
+            <span className="pointer-events-none absolute inset-x-0 top-0 h-[2px] overflow-hidden rounded-t-xl" aria-hidden="true">
+              <span className="vmnav-progress block h-full origin-left bg-slate-950" />
+            </span>
+
+            {/* Zona 1: logo */}
             <Link
               href="/"
               className={`shrink-0 rounded-lg transition-transform duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
@@ -262,16 +275,24 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
               <Logo />
             </Link>
 
-            <ul className="relative flex items-center gap-1" onMouseLeave={() => setHover(null)}>
+            {/* Zona 2: linkuri, centrate, cu sublinierea care alunecă */}
+            <ul
+              className="relative flex items-center justify-center gap-1 self-stretch"
+              onMouseLeave={() => setHover(null)}
+            >
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 h-9 -translate-y-1/2 rounded-xl bg-slate-900/[0.06] ring-1 ring-slate-900/10 transition-[left,width,opacity] duration-300 ease-[cubic-bezier(0.34,1.3,0.64,1)]"
-                style={{ left: ind?.left ?? 0, width: ind?.width ?? 0, opacity: ind ? 1 : 0 }}
+                className="pointer-events-none absolute bottom-0 h-0.5 rounded-full bg-slate-950 transition-[left,width,opacity] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]"
+                style={{
+                  left: (ind?.left ?? 0) + 16,
+                  width: Math.max((ind?.width ?? 0) - 32, 0),
+                  opacity: ind ? 1 : 0,
+                }}
               />
               {navLinks.map((l) => {
                 const active = pathActive(pathname, l.href);
                 return (
-                  <li key={l.href}>
+                  <li key={l.href} className="flex">
                     <Link
                       href={l.href}
                       ref={(el) => { linkRefs.current[l.href] = el; }}
@@ -279,10 +300,10 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                       onFocus={() => setHover(l.href)}
                       onBlur={() => setHover(null)}
                       aria-current={active ? 'page' : undefined}
-                      className={`relative z-10 block rounded-xl px-3.5 py-2 text-sm tracking-[-0.01em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+                      className={`relative flex items-center px-4 text-[14px] tracking-[-0.005em] transition-colors focus:outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900 ${
                         active
                           ? 'font-semibold text-slate-950'
-                          : 'font-medium text-slate-900 hover:text-black'
+                          : 'font-medium text-slate-600 hover:text-slate-950'
                       }`}
                     >
                       {l.label}
@@ -292,7 +313,8 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
               })}
             </ul>
 
-            <div className="flex shrink-0 items-center gap-2">
+            {/* Zona 3: coș, cont, ofertă */}
+            <div className="flex shrink-0 items-center gap-2.5">
               <CartLink count={cartCount} active={cartActive} />
 
               {user ? (
@@ -303,11 +325,13 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
                     title={user.email}
-                    className={`group flex h-10 items-center gap-2.5 rounded-xl px-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 ${
-                      menuOpen ? 'bg-slate-100/90' : 'hover:bg-slate-100/70'
+                    className={`group flex h-10 items-center gap-2.5 rounded-lg border pl-1.5 pr-2.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+                      menuOpen
+                        ? 'border-slate-300 bg-slate-50'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-indigo-700 text-[11px] font-bold tracking-[0.04em] text-white shadow-sm">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-900 text-[11px] font-bold tracking-[0.04em] text-white">
                       {initials(user)}
                     </span>
 
@@ -326,69 +350,86 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                   {menuOpen && (
                     <div
                       role="menu"
-                      className="vmnav-drop absolute right-0 z-40 mt-2 w-64 origin-top-right overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-xl"
+                      className="vmnav-drop absolute right-0 z-40 mt-2.5 w-72 origin-top-right overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10"
                     >
-                      <div className="px-3 py-2.5">
-                        <p className="truncate text-sm font-semibold text-slate-950">
-                          {user.name || 'Administrator'}
-                        </p>
-                        <p className="truncate text-xs text-slate-500">{user.email}</p>
+                      {/* Antet: cine e conectat */}
+                      <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/80 px-4 py-3.5">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold tracking-[0.04em] text-white">
+                          {initials(user)}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-slate-950">
+                            {user.name || 'Administrator'}
+                          </span>
+                          <span className="block truncate text-xs text-slate-500">{user.email}</span>
+                        </span>
                       </div>
 
-                      <div className="my-1 h-px bg-slate-100" />
+                      {/* Acțiuni */}
+                      <div className="p-1.5">
+                        <Link
+                          href="/admin"
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                          className="group flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 hover:text-slate-950"
+                        >
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-700 transition-colors group-hover:bg-slate-200/70">
+                            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                              <rect x="2.5" y="2.5" width="4.5" height="5.5" rx="1" />
+                              <rect x="9" y="2.5" width="4.5" height="3.5" rx="1" />
+                              <rect x="9" y="8" width="4.5" height="5.5" rx="1" />
+                              <rect x="2.5" y="10" width="4.5" height="3.5" rx="1" />
+                            </svg>
+                          </span>
+                          <span className="flex-1">Panou Administrare</span>
+                          <NavIcon name="chevron" className="h-3.5 w-3.5 -rotate-90 text-slate-300 transition-colors group-hover:text-slate-500" />
+                        </Link>
+                      </div>
 
-                      <Link
-                        href="/admin"
-                        role="menuitem"
-                        onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-violet-50 hover:text-violet-700"
-                      >
-                        <svg viewBox="0 0 16 16" className="h-4 w-4 text-violet-600" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                          <rect x="2.5" y="2.5" width="4.5" height="5.5" rx="1" />
-                          <rect x="9" y="2.5" width="4.5" height="3.5" rx="1" />
-                          <rect x="9" y="8" width="4.5" height="5.5" rx="1" />
-                          <rect x="2.5" y="10" width="4.5" height="3.5" rx="1" />
-                        </svg>
-                        Panou Administrare
-                      </Link>
-
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleSignOut}
-                        disabled={signingOut}
-                        className="mt-0.5 flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50"
-                      >
-                        <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                          <path d="M6.5 3.5H4.25A1.25 1.25 0 0 0 3 4.75v6.5A1.25 1.25 0 0 0 4.25 12.5H6.5" strokeLinecap="round" />
-                          <path d="M7 8h6.25M11 5.75 13.25 8 11 10.25" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                        {signingOut ? 'Se deconectează…' : 'Deconectare'}
-                      </button>
+                      {/* Subsol: deconectare */}
+                      <div className="border-t border-slate-100 p-1.5">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleSignOut}
+                          disabled={signingOut}
+                          className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                        >
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-100">
+                            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                              <path d="M6.5 3.5H4.25A1.25 1.25 0 0 0 3 4.75v6.5A1.25 1.25 0 0 0 4.25 12.5H6.5" strokeLinecap="round" />
+                              <path d="M7 8h6.25M11 5.75 13.25 8 11 10.25" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </span>
+                          {signingOut ? 'Se deconectează…' : 'Deconectare'}
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
               ) : (
                 <Link
                   href="/login"
-                  className="inline-flex h-10 items-center rounded-xl px-3.5 text-sm font-semibold text-slate-900 transition hover:bg-slate-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-900 transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                 >
+                  <svg viewBox="0 0 16 16" className="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="5.5" r="2.75" />
+                    <path d="M2.75 13.5c.6-2.4 2.6-3.75 5.25-3.75s4.65 1.35 5.25 3.75" />
+                  </svg>
                   Autentificare
                 </Link>
               )}
 
+              {/* separator între acțiunile de cont și apelul principal */}
+              <span className="mx-1 h-7 w-px bg-slate-200" aria-hidden="true" />
+
               <Link
                 href={ctaLink.href}
-                className="vmnav-shine inline-flex h-10 items-center rounded-xl bg-slate-950 px-5 text-sm font-semibold text-white shadow-sm shadow-slate-950/20 transition hover:-translate-y-0.5 hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2"
+                className="inline-flex h-10 items-center rounded-lg bg-slate-950 px-5 text-sm font-semibold text-white shadow-sm shadow-slate-950/20 transition hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2"
               >
                 {ctaLink.label}
               </Link>
             </div>
-
-            {/* Progres de citire */}
-            <span className="pointer-events-none absolute inset-x-5 bottom-0 h-[2px] overflow-hidden rounded-full" aria-hidden="true">
-              <span className="vmnav-progress block h-full origin-left bg-slate-950" />
-            </span>
           </nav>
         </div>
       </header>
