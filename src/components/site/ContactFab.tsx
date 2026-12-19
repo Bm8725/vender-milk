@@ -2,12 +2,18 @@
 
 /**
  * src/components/site/ContactFab.tsx
- * Contact dreapta-jos: WhatsApp, apel și mesaj care devine RFQ.
+ * Contact dreapta-jos: apel, WhatsApp și mesaj care devine RFQ.
  *
- * - Mobil: panoul e un "bottom sheet" (lățime completă, scroll intern, safe-area, dvh).
- * - Desktop: card plutitor lângă buton.
- * - Numărul de telefon NU se afișează nicăieri. Butoanele doar deschid apelul / WhatsApp.
- *   Linkurile tel:/wa.me se construiesc la click, deci cifrele nu apar în HTML-ul randat.
+ * Paletă (inspirată din ambalajul de lactate și lapte proaspăt):
+ *   pășune   #1E4D3B  culoarea principală (header, buton apel, trimite)
+ *   pășune+  #163A2C  stări apăsate
+ *   lapte    #FBFAF6  fundalul panoului
+ *   ceață    #EEF2EA  suprafețe / câmpuri
+ *   unt      #F4C542  accentul (butonul plutitor, detalii)
+ *   cerneală #17251F  text
+ *
+ * - Mobil: bottom sheet pe toată lățimea; desktop: card plutitor.
+ * - Numărul de telefon nu se afișează nicăieri; tel:/wa.me se compun la click.
  */
 
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -38,45 +44,20 @@ const ICON = {
   phone: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z',
   send: 'm22 2-7 20-4-9-9-4Z M22 2 11 13',
   back: 'm15 18-6-6 6-6',
-  chevron: 'm9 18 6-6-6-6',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
 };
 
-// text-base pe mobil: iOS nu mai face zoom automat la focus
+// câmpuri „umplute", fără contur, cu inel verde la focus; 16px pe mobil (fără zoom iOS)
 const input =
-  'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-base text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/15 sm:py-2.5 sm:text-sm';
+  'w-full rounded-xl border-0 bg-[#EEF2EA] px-3.5 py-3 text-base text-[#17251F] outline-none ring-1 ring-transparent transition placeholder:text-[#17251F]/40 focus:bg-white focus:ring-2 focus:ring-[#1E4D3B] sm:py-2.5 sm:text-sm';
 
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-slate-600">{label}</span>
+      <span className="mb-1 block text-xs font-semibold text-[#17251F]/70">{label}</span>
       {children}
-      {error && <span className="mt-1 block text-xs text-red-600">{error}</span>}
+      {error && <span className="mt-1 block text-xs font-medium text-red-700">{error}</span>}
     </label>
-  );
-}
-
-type RowProps = {
-  onClick: () => void;
-  icon: React.ReactNode;
-  tone: string;
-  title: string;
-  subtitle: string;
-};
-
-function ActionRow({ onClick, icon, tone, title, subtitle }: RowProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group flex min-h-16 w-full items-center gap-3.5 rounded-2xl bg-white p-3 text-left ring-1 ring-slate-200 transition active:scale-[.985] active:bg-slate-50 sm:hover:bg-slate-50 sm:hover:ring-slate-300"
-    >
-      <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white ${tone}`}>{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-base font-semibold text-slate-900">{title}</span>
-        <span className="block text-sm leading-snug text-slate-500">{subtitle}</span>
-      </span>
-      <Stroke d={ICON.chevron} className="h-5 w-5 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-400" />
-    </button>
   );
 }
 
@@ -116,11 +97,10 @@ export default function ContactFab() {
 
   function closePanel() {
     setOpen(false);
-    // după „mesaj trimis" revenim la meniu; formularul necompletat rămâne ca ciornă
     setTimeout(() => setView((v) => (v === 'done' ? 'menu' : v)), 300);
   }
 
-  // Esc + click/atingere în afara panoului
+  // Esc + atingere/click în afara panoului
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closePanel(); };
@@ -133,7 +113,7 @@ export default function ContactFab() {
     };
   }, [open]);
 
-  // pe mobil blocăm scroll-ul paginii cât timp e deschis sheet-ul + mutăm focusul în panou
+  // pe mobil blocăm scroll-ul paginii cât e deschis sheet-ul + mutăm focusul în panou
   useEffect(() => {
     if (!open) return;
     const mobile = window.matchMedia('(max-width: 639px)').matches;
@@ -175,8 +155,8 @@ export default function ContactFab() {
   }
 
   const enter = { animation: 'fab-in .28s ease both' } as const;
-  const subtitle =
-    view === 'form' ? 'Lasă-ne un mesaj, revenim la tine' : view === 'done' ? 'Mesaj trimis' : 'Cum preferi să vorbim?';
+  const title = view === 'form' ? 'Lasă-ne un mesaj' : view === 'done' ? 'Mesaj trimis' : 'Cum vrei să vorbim?';
+  const sub = view === 'form' ? 'Revenim la tine cu o ofertă' : view === 'done' ? 'Mulțumim!' : 'Alege varianta care ți se potrivește';
 
   return (
     <div ref={root} className="vm-fab">
@@ -187,26 +167,26 @@ export default function ContactFab() {
         @media (prefers-reduced-motion:reduce){.vm-fab *{animation:none!important;transition:none!important}}
       `}</style>
 
-      {/* fundal întunecat, doar pe mobil, în spatele sheet-ului */}
+      {/* fundal în spatele sheet-ului, doar mobil */}
       <div
         aria-hidden
-        className={`fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-[2px] transition-opacity duration-300 sm:hidden ${
+        className={`fixed inset-0 z-40 bg-[#0d1f17]/55 backdrop-blur-[2px] transition-opacity duration-300 sm:hidden ${
           open ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       />
 
-      {/* invitație (ascunsă pe ecrane foarte înguste, ca să nu acopere conținutul) */}
+      {/* invitație */}
       {hint && !open && (
         <div
-          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[4.75rem] z-50 w-[min(13rem,calc(100vw-7rem))] rounded-2xl rounded-br-sm bg-white p-3 text-sm text-slate-700 shadow-xl ring-1 ring-slate-200 sm:bottom-6 sm:right-[5.5rem]"
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[4.75rem] z-50 w-[min(13.5rem,calc(100vw-7rem))] rounded-2xl rounded-br-sm bg-[#FBFAF6] p-3.5 text-sm text-[#17251F]/70 shadow-xl shadow-[#1E4D3B]/20 ring-1 ring-[#1E4D3B]/10 sm:bottom-6 sm:right-[5.5rem]"
           style={enter}
         >
-          <button type="button" onClick={dismissHint} aria-label="Închide" className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-800 text-white">
+          <button type="button" onClick={dismissHint} aria-label="Închide" className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#1E4D3B] text-white">
             <Stroke d={ICON.close} className="h-3.5 w-3.5" />
           </button>
           <button type="button" onClick={openPanel} className="text-left">
-            <span className="block font-semibold text-slate-900">Ai nevoie de ajutor?</span>
-            <span className="text-slate-500">Scrie-ne sau sună-ne, te ajutăm cu un automat.</span>
+            <span className="block font-semibold text-[#1E4D3B]">Te ajutăm cu un automat?</span>
+            <span>Sună-ne sau scrie-ne, răspundem repede.</span>
           </button>
         </div>
       )}
@@ -220,63 +200,92 @@ export default function ContactFab() {
         aria-label="Contact VendorMilk"
         aria-hidden={!open}
         tabIndex={-1}
-        className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90dvh,44rem)] flex-col overflow-hidden rounded-t-[1.75rem] bg-white shadow-2xl outline-none ring-1 ring-slate-200 transition-all duration-300 ease-out sm:inset-x-auto sm:bottom-[5.5rem] sm:right-6 sm:max-h-[min(78dvh,42rem)] sm:w-[380px] sm:origin-bottom-right sm:rounded-3xl ${
+        className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90dvh,44rem)] flex-col overflow-hidden rounded-t-[1.75rem] bg-[#FBFAF6] shadow-2xl shadow-[#0d1f17]/30 outline-none transition-all duration-300 ease-out sm:inset-x-auto sm:bottom-[5.5rem] sm:right-6 sm:max-h-[min(78dvh,42rem)] sm:w-[380px] sm:origin-bottom-right sm:rounded-3xl sm:ring-1 sm:ring-[#1E4D3B]/10 ${
           open
             ? 'visible translate-y-0 opacity-100 sm:scale-100'
             : 'invisible pointer-events-none translate-y-full opacity-0 sm:translate-y-0 sm:scale-90'
         }`}
       >
-        {/* mâner de tragere (vizual, doar mobil) */}
-        <div className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/30 sm:hidden" aria-hidden />
-
-        <div className="shrink-0 bg-gradient-to-br from-[#0b1f38] to-[#123a63] px-4 pb-4 pt-6 text-white sm:px-5 sm:pt-4">
-          <div className="flex items-center gap-2">
+        {/* header verde cu margine ondulată, ca de lapte turnat */}
+        <div className="relative shrink-0 bg-[#1E4D3B] px-4 pb-9 pt-6 text-white sm:px-5 sm:pt-4">
+          <div className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/30 sm:hidden" aria-hidden />
+          <div className="flex items-start gap-2">
             {view === 'form' && (
-              <button type="button" onClick={() => setView('menu')} aria-label="Înapoi" className="-ml-2 flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15">
+              <button type="button" onClick={() => setView('menu')} aria-label="Înapoi" className="-ml-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15">
                 <Stroke d={ICON.back} />
               </button>
             )}
-            <div className="min-w-0 flex-1">
-              <p className="text-lg font-bold leading-tight">VendorMilk</p>
-              <p className="text-sm text-sky-200">{subtitle}</p>
+            <div className="min-w-0 flex-1 pt-0.5">
+              <p className="text-xl font-bold leading-tight tracking-tight">{title}</p>
+              <p className="mt-0.5 text-sm text-emerald-100/80">{sub}</p>
             </div>
-            <button type="button" onClick={closePanel} aria-label="Închide" className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15">
+            <button type="button" onClick={closePanel} aria-label="Închide" className="-mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15">
               <Stroke d={ICON.close} />
             </button>
           </div>
+          <svg viewBox="0 0 400 24" preserveAspectRatio="none" className="absolute inset-x-0 -bottom-px h-6 w-full text-[#FBFAF6]" fill="currentColor" aria-hidden>
+            <path d="M0 24V12c40 14 80 14 120 4s80-18 140-8 90 14 140 2v14z" />
+          </svg>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+        <div className="-mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-1">
           {view === 'menu' && (
             <div className="flex flex-col gap-2.5" style={enter}>
-              <ActionRow
-                onClick={openWhatsApp}
-                tone="bg-emerald-500"
-                icon={<svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden><path d={WA_PATH} /></svg>}
-                title="WhatsApp"
-                subtitle="Scrie-ne direct, răspundem rapid"
-              />
-              <ActionRow
+              {/* acțiunea principală: apelul */}
+              <button
+                type="button"
                 onClick={callNow}
-                tone="bg-blue-600"
-                icon={<Stroke d={ICON.phone} className="h-5 w-5" />}
-                title="Sună acum"
-                subtitle="Vorbești direct cu echipa noastră"
-              />
-              <ActionRow
-                onClick={() => setView('form')}
-                tone="bg-slate-900"
-                icon={<Stroke d={ICON.chat} className="h-5 w-5" />}
-                title="Lasă un mesaj"
-                subtitle="Cerere de ofertă, fără obligații"
-              />
+                className="group flex min-h-[4.5rem] w-full items-center gap-3.5 rounded-2xl bg-[#1E4D3B] p-3.5 text-left text-white shadow-lg shadow-[#1E4D3B]/25 transition active:scale-[.985] active:bg-[#163A2C] sm:hover:bg-[#163A2C]"
+              >
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#F4C542] text-[#1E4D3B]">
+                  <Stroke d={ICON.phone} className="h-5 w-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-lg font-bold leading-tight">Sună acum</span>
+                  <span className="block text-sm text-emerald-100/80">Vorbești direct cu echipa noastră</span>
+                </span>
+                <Stroke d={ICON.arrow} className="h-5 w-5 shrink-0 text-[#F4C542] transition group-hover:translate-x-0.5" />
+              </button>
+
+              {/* variante secundare, una lângă alta */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={openWhatsApp}
+                  className="flex min-h-28 flex-col items-start justify-between rounded-2xl bg-[#EEF2EA] p-3.5 text-left transition active:scale-[.97] active:bg-[#E2E9DD] sm:hover:bg-[#E2E9DD]"
+                >
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#25D366] text-white">
+                    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden><path d={WA_PATH} /></svg>
+                  </span>
+                  <span>
+                    <span className="block font-bold text-[#17251F]">WhatsApp</span>
+                    <span className="block text-xs leading-snug text-[#17251F]/60">Răspundem rapid</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setView('form')}
+                  className="flex min-h-28 flex-col items-start justify-between rounded-2xl bg-[#EEF2EA] p-3.5 text-left transition active:scale-[.97] active:bg-[#E2E9DD] sm:hover:bg-[#E2E9DD]"
+                >
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#17251F] text-[#F4C542]">
+                    <Stroke d={ICON.chat} className="h-5 w-5" />
+                  </span>
+                  <span>
+                    <span className="block font-bold text-[#17251F]">Lasă un mesaj</span>
+                    <span className="block text-xs leading-snug text-[#17251F]/60">Cerere de ofertă</span>
+                  </span>
+                </button>
+              </div>
+
+              <p className="px-1 pt-1 text-center text-xs text-[#17251F]/50">Fără obligații. Te contactăm noi.</p>
             </div>
           )}
 
           {view === 'form' && (
-            <form onSubmit={submit} className="relative flex flex-col gap-3.5" style={enter} noValidate>
+            <form onSubmit={submit} className="relative flex flex-col gap-3.5 pt-2" style={enter} noValidate>
               <div>
-                <span className="mb-1.5 block text-xs font-medium text-slate-600">Despre ce este vorba?</span>
+                <span className="mb-1.5 block text-xs font-semibold text-[#17251F]/70">Despre ce este vorba?</span>
                 <div className="flex flex-wrap gap-2">
                   {TOPICS.map((t) => (
                     <button
@@ -284,8 +293,8 @@ export default function ContactFab() {
                       type="button"
                       onClick={() => set('topic', form.topic === t ? '' : t)}
                       aria-pressed={form.topic === t}
-                      className={`min-h-9 rounded-full px-3.5 py-1.5 text-sm font-medium ring-1 transition active:scale-95 ${
-                        form.topic === t ? 'bg-blue-600 text-white ring-blue-600' : 'bg-white text-slate-600 ring-slate-200 hover:ring-slate-300'
+                      className={`min-h-9 rounded-full px-3.5 py-1.5 text-sm font-medium transition active:scale-95 ${
+                        form.topic === t ? 'bg-[#1E4D3B] text-white' : 'bg-[#EEF2EA] text-[#17251F]/75 hover:bg-[#E2E9DD]'
                       }`}
                     >
                       {t}
@@ -297,7 +306,6 @@ export default function ContactFab() {
               <Field label="Nume" error={errors.name}>
                 <input className={input} value={form.name} onChange={(e) => set('name', e.target.value)} autoComplete="name" required maxLength={100} />
               </Field>
-              {/* pe mobil câmpurile sunt pe un rând, ca să nu înghesuim telefonul și emailul */}
               <div className="grid grid-cols-1 gap-3.5 min-[420px]:grid-cols-2 min-[420px]:gap-2.5">
                 <Field label="Telefon" error={errors.phone}>
                   <input className={input} type="tel" inputMode="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} autoComplete="tel" required />
@@ -323,18 +331,18 @@ export default function ContactFab() {
               {/* honeypot */}
               <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden value={form.website} onChange={(e) => set('website', e.target.value)} className="absolute -left-[9999px] h-0 w-0 opacity-0" />
 
-              {formError && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
+              {formError && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{formError}</p>}
 
               {/* butonul rămâne vizibil în josul panoului cât derulezi formularul */}
-              <div className="sticky bottom-0 -mx-4 -mb-1 flex flex-col gap-2 bg-gradient-to-t from-white via-white to-white/0 px-4 pb-1 pt-3">
+              <div className="sticky bottom-0 -mx-4 -mb-1 flex flex-col gap-2 bg-gradient-to-t from-[#FBFAF6] via-[#FBFAF6] to-[#FBFAF6]/0 px-4 pb-1 pt-4">
                 <button
                   type="submit"
                   disabled={pending}
-                  className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 px-4 py-3 text-base font-semibold text-white shadow-lg shadow-blue-600/30 transition hover:brightness-110 active:scale-[.98] disabled:opacity-60 sm:text-sm"
+                  className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#1E4D3B] px-4 py-3 text-base font-bold text-white shadow-lg shadow-[#1E4D3B]/25 transition hover:bg-[#163A2C] active:scale-[.98] disabled:opacity-60 sm:text-sm"
                 >
-                  {pending ? 'Se trimite…' : (<>Trimite mesajul <Stroke d={ICON.send} className="h-4 w-4" /></>)}
+                  {pending ? 'Se trimite…' : (<>Trimite mesajul <Stroke d={ICON.send} className="h-4 w-4 text-[#F4C542]" /></>)}
                 </button>
-                <p className="text-center text-[11px] leading-snug text-slate-400">
+                <p className="text-center text-[11px] leading-snug text-[#17251F]/45">
                   Prin trimitere ești de acord ca datele tale să fie folosite pentru a-ți răspunde la cerere.
                 </p>
               </div>
@@ -344,30 +352,30 @@ export default function ContactFab() {
           {view === 'done' && (
             <div className="flex flex-col items-center gap-3 py-6 text-center" style={enter}>
               <svg viewBox="0 0 64 64" className="h-16 w-16" fill="none" aria-hidden>
-                <circle cx="32" cy="32" r="28" fill="#10b981" />
-                <path d="M20 33l8 8 16-17" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" style={{ strokeDasharray: 40, strokeDashoffset: 40, animation: 'fab-draw .5s .2s ease forwards' }} />
+                <circle cx="32" cy="32" r="28" fill="#1E4D3B" />
+                <path d="M20 33l8 8 16-17" stroke="#F4C542" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" style={{ strokeDasharray: 40, strokeDashoffset: 40, animation: 'fab-draw .5s .2s ease forwards' }} />
               </svg>
-              <p className="text-lg font-bold text-slate-900">Am primit mesajul tău</p>
-              <p className="text-sm text-slate-500">Te contactăm cât de curând. Păstrează codul cererii:</p>
-              <span className="select-all rounded-xl bg-slate-100 px-4 py-2 font-mono text-sm font-semibold text-slate-800">{code}</span>
-              <button type="button" onClick={closePanel} className="mt-1 min-h-11 rounded-xl px-5 text-sm font-semibold text-blue-600 hover:bg-blue-50">Închide</button>
+              <p className="text-lg font-bold text-[#17251F]">Am primit mesajul tău</p>
+              <p className="text-sm text-[#17251F]/60">Te contactăm cât de curând. Păstrează codul cererii:</p>
+              <span className="select-all rounded-xl bg-[#EEF2EA] px-4 py-2 font-mono text-sm font-semibold text-[#1E4D3B]">{code}</span>
+              <button type="button" onClick={closePanel} className="mt-1 min-h-11 rounded-xl px-5 text-sm font-bold text-[#1E4D3B] hover:bg-[#EEF2EA]">Închide</button>
             </div>
           )}
         </div>
       </div>
 
-      {/* butonul principal: pe mobil dispare cât timp sheet-ul e deschis (are propriul X) */}
+      {/* butonul principal: unt galben pe verde, se vede pe orice pagină; pe mobil dispare cât e deschis sheet-ul */}
       <button
         type="button"
         onClick={() => (open ? closePanel() : openPanel())}
         aria-expanded={open}
         aria-controls="vm-fab-panel"
         aria-label={open ? 'Închide contactul' : 'Deschide contactul'}
-        className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 text-white shadow-lg shadow-blue-600/40 ring-1 ring-white/20 transition active:scale-95 sm:bottom-6 sm:right-6 sm:hover:scale-105 ${
+        className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#F4C542] text-[#1E4D3B] shadow-lg shadow-[#1E4D3B]/35 ring-2 ring-[#1E4D3B] transition active:scale-95 sm:bottom-6 sm:right-6 sm:hover:scale-105 ${
           open ? 'max-sm:pointer-events-none max-sm:scale-75 max-sm:opacity-0' : ''
         }`}
       >
-        {hint && !open && <span className="absolute inset-0 rounded-full ring-4 ring-blue-400/50" style={{ animation: 'fab-ring 1.6s ease-out 2' }} />}
+        {hint && !open && <span className="absolute inset-0 rounded-full ring-4 ring-[#F4C542]/60" style={{ animation: 'fab-ring 1.6s ease-out 2' }} />}
         <span className={`absolute transition-all duration-300 ${open ? 'rotate-90 scale-50 opacity-0' : 'rotate-0 scale-100 opacity-100'}`}>
           <Stroke d={ICON.chat} className="h-6 w-6" />
         </span>
