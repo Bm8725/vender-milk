@@ -14,6 +14,7 @@
  * - Numărul de telefon nu se afișează; tel:/wa.me se compun la click.
  * - Poziția butonului: caută "bottom-[max(1.75rem" și "sm:bottom-9".
  * - Programul (indicatorul „Online acum") se setează în WORK mai jos.
+ * - Sunet + notificări pentru chat: vezi secțiunea „notificări + sunet".
  */
 
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -62,6 +63,8 @@ const ICON = {
   next: 'M5 12h14M13 6l6 6-6 6',
   check: 'M20 6 9 17l-5-5',
   spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M19 3v4 M21 5h-4 M5 17v4 M7 19H3',
+  volume: 'M11 5 6 9H2v6h4l5 4V5z M15.54 8.46a5 5 0 0 1 0 7.07 M19.07 4.93a10 10 0 0 1 0 14.14',
+  mute: 'M11 5 6 9H2v6h4l5 4V5z M23 9l-6 6 M17 9l6 6',
 };
 
 // câmpuri albe cu bordură fină și inel verde la focus; 16px pe mobil (fără zoom iOS)
@@ -122,6 +125,122 @@ export default function ContactFab() {
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  // ───────── notificări + sunet ─────────
+  const [unread, setUnread] = useState(0);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [muted, setMuted] = useState(false);
+  const audioRef = useRef<AudioContext | null>(null);
+  const openRef = useRef(open);
+  const viewRef = useRef<View>(view);
+  const mutedRef = useRef(muted);
+  const titleRef = useRef('');
+
+  useEffect(() => { openRef.current = open; }, [open]);
+  useEffect(() => { viewRef.current = view; }, [view]);
+  useEffect(() => { mutedRef.current = muted; }, [muted]);
+
+  // preferința de mute se păstrează între vizite
+  useEffect(() => {
+    try { setMuted(localStorage.getItem('vm-fab-muted') === '1'); } catch { /* ignore */ }
+  }, []);
+
+  function toggleMute() {
+    setMuted((m) => {
+      const n = !m;
+      try { localStorage.setItem('vm-fab-muted', n ? '1' : '0'); } catch { /* ignore */ }
+      return n;
+    });
+  }
+
+  // browserele cer un gest al utilizatorului înainte de sunet: apelăm la trimiterea mesajului
+  function unlockAudio() {
+    try {
+      if (!audioRef.current) {
+        const AC = window.AudioContext || (window as any).webkitAudioContext;
+        if (AC) audioRef.current = new AC();
+      }
+      if (audioRef.current?.state === 'suspended') void audioRef.current.resume();
+    } catch { /* ignore */ }
+  }
+
+  // „ding" scurt, în două note
+  function playDing() {
+    const ctx = audioRef.current;
+    if (!ctx || mutedRef.current) return;
+    try {
+      const now = ctx.currentTime;
+      ([[880, 0], [1318.5, 0.09]] as [number, number][]).forEach(([freq, t]) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, now + t);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.4);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + t);
+        osc.stop(now + t + 0.45);
+      });
+    } catch { /* ignore */ }
+  }
+
+  function askNotifPermission() {
+    try {
+      if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission();
+    } catch { /* ignore */ }
+  }
+
+  function openChat() {
+    dismissHint();
+    setPreview(null);
+    setUnread(0);
+    setOnline(isOnlineNow());
+    setView('chat');
+    setOpen(true);
+  }
+
+  // apelată când asistentul a terminat un răspuns
+  function notifyReply(text: string) {
+    playDing();
+    const snippet = text.replace(/\s+/g, ' ').trim().slice(0, 90);
+    const seen = openRef.current && viewRef.current === 'chat' && !document.hidden;
+    if (!seen) {
+      setUnread((n) => n + 1);
+      setPreview(snippet);
+    }
+    if (document.hidden) {
+      if (!titleRef.current) titleRef.current = document.title;
+      document.title = `💬 Răspuns nou · ${titleRef.current}`;
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const n = new Notification('VendorMilk', { body: snippet, tag: 'vm-chat' });
+          n.onclick = () => { window.focus(); openChat(); n.close(); };
+        }
+      } catch { /* ignore */ }
+    }
+  }
+
+  // când chatul e vizibil, ștergem notificările
+  useEffect(() => {
+    if (open && view === 'chat') { setUnread(0); setPreview(null); }
+  }, [open, view]);
+
+  // revenirea în tab readuce titlul normal
+  useEffect(() => {
+    const restore = () => {
+      if (!document.hidden && titleRef.current) {
+        document.title = titleRef.current;
+        titleRef.current = '';
+      }
+    };
+    document.addEventListener('visibilitychange', restore);
+    window.addEventListener('focus', restore);
+    return () => {
+      document.removeEventListener('visibilitychange', restore);
+      window.removeEventListener('focus', restore);
+    };
+  }, []);
+
   // derulează automat la ultimul mesaj
   useEffect(() => {
     const el = listRef.current;
@@ -131,6 +250,8 @@ export default function ContactFab() {
   async function sendChat(raw?: string) {
     const text = (raw ?? chatInput).trim();
     if (!text || chatBusy) return;
+    unlockAudio();
+    askNotifPermission();
     setChatInput('');
     setChatErr(null);
 
@@ -166,6 +287,7 @@ export default function ContactFab() {
         });
       }
       if (!acc.trim()) throw new Error('Nu am primit niciun răspuns. Încearcă din nou.');
+      notifyReply(acc);
     } catch (e) {
       if (!ac.signal.aborted) setChatErr(e instanceof Error ? e.message : 'Ceva nu a mers. Încearcă din nou.');
     } finally {
@@ -332,7 +454,7 @@ export default function ContactFab() {
       `}</style>
 
       {/* invitație */}
-      {hint && !open && (
+      {hint && !open && !preview && (
         <div
           className="fixed bottom-[max(1.75rem,env(safe-area-inset-bottom))] right-[4.75rem] z-50 w-[min(14rem,calc(100vw-7rem))] rounded-xl rounded-br-sm bg-white p-4 text-sm leading-relaxed text-[#17251F]/65 shadow-xl shadow-[#1E4D3B]/15 ring-1 ring-[#DDE3D7] sm:bottom-9 sm:right-[5.5rem]"
           style={enter()}
@@ -343,6 +465,23 @@ export default function ContactFab() {
           <button type="button" onClick={openPanel} className="text-left">
             <span className="block font-semibold text-[#1E4D3B]">Te ajutăm cu un automat?</span>
             <span>Sună-ne sau scrie-ne.</span>
+          </button>
+        </div>
+      )}
+
+      {/* previzualizare răspuns nou, când panoul e închis */}
+      {preview && !open && (
+        <div
+          className="fixed bottom-[max(1.75rem,env(safe-area-inset-bottom))] right-[4.75rem] z-50 w-[min(16rem,calc(100vw-7rem))] rounded-xl rounded-br-sm bg-white p-4 text-sm leading-relaxed text-[#17251F]/70 shadow-xl shadow-[#1E4D3B]/15 ring-1 ring-[#DDE3D7] sm:bottom-9 sm:right-[5.5rem]"
+          style={{ animation: 'fab-pop .35s ease both' }}
+          role="status"
+        >
+          <button type="button" onClick={() => setPreview(null)} aria-label="Închide" className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#1E4D3B] text-white">
+            <Stroke d={ICON.close} className="h-3.5 w-3.5" />
+          </button>
+          <button type="button" onClick={openChat} className="block text-left">
+            <span className="block font-semibold text-[#1E4D3B]">Asistent VendorMilk</span>
+            <span className="line-clamp-3">{preview}</span>
           </button>
         </div>
       )}
@@ -384,6 +523,11 @@ export default function ContactFab() {
                 {sub}
               </p>
             </div>
+            {view === 'chat' && (
+              <button type="button" onClick={toggleMute} aria-label={muted ? 'Pornește sunetul' : 'Oprește sunetul'} aria-pressed={muted} className="-mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15">
+                <Stroke d={muted ? ICON.mute : ICON.volume} className="h-5 w-5" />
+              </button>
+            )}
             <button type="button" onClick={closePanel} aria-label="Închide" className="-mr-2.5 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15">
               <Stroke d={ICON.close} />
             </button>
@@ -719,9 +863,16 @@ export default function ContactFab() {
           open ? 'max-sm:pointer-events-none max-sm:scale-75 max-sm:opacity-0' : ''
         }`}
       >
-        {hint && !open && <span className="absolute inset-0 rounded-full ring-4 ring-[#F4C542]/60" style={{ animation: 'fab-ring 1.6s ease-out 2' }} />}
-        {/* punct verde: echipa e disponibilă acum */}
-        {online && !open && <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full bg-[#22C55E] ring-2 ring-white" aria-hidden />}
+        {(hint || unread > 0) && !open && (
+          <span className="absolute inset-0 rounded-full ring-4 ring-[#F4C542]/60" style={{ animation: `fab-ring 1.6s ease-out ${unread > 0 ? 'infinite' : 2}` }} />
+        )}
+        {/* punct verde: echipa e disponibilă acum (ascuns când ai mesaje necitite) */}
+        {online && !open && unread === 0 && <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full bg-[#22C55E] ring-2 ring-white" aria-hidden />}
+        {unread > 0 && !open && (
+          <span className="absolute -right-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white ring-2 ring-white" style={{ animation: 'fab-pop .35s ease both' }} aria-label={`${unread} mesaje noi`}>
+            {unread > 9 ? '9+' : unread}
+          </span>
+        )}
         <span className={`absolute transition-all duration-300 ${open ? 'rotate-90 scale-50 opacity-0' : 'rotate-0 scale-100 opacity-100'}`}>
           <Stroke d={ICON.chat} className="h-6 w-6" />
         </span>
