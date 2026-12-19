@@ -3,8 +3,7 @@
  * Componentă de server: fără stare, fără JavaScript în browser.
  *
  * Concept: partea de sus e tancul (negru, riglă de nivel, apel la acțiune), iar partea de jos
- * e laptele (alb), cu suprafața ondulată care se mișcă lent. Numele mărcii stă pe lapte, uriaș.
- * Mișcarea se oprește automat pentru cei care au activat „reduce motion”.
+ * e laptele (alb), cu suprafața ondulată statică, pe două straturi.
  */
 import Link from 'next/link';
 import { brand, footerColumns, legalLinks, ctaLink } from '@/lib/brand';
@@ -33,25 +32,14 @@ const rulerStyle = {
   maskImage: 'linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent)',
 } as const;
 
-// Două perioade identice (1440 + 1440), ca deplasarea cu -50% să se închidă fără sărituri
+// Două perioade identice (1440 + 1440): stratul din spate e deplasat pe orizontală,
+// ca cele două valuri să nu se suprapună exact
 const WAVE_PATH =
   'M0 60 C240 10 480 10 720 60 S1200 110 1440 60 C1680 10 1920 10 2160 60 S2640 110 2880 60 V120 H0 Z';
-
-const css = `
-@keyframes vm-wave-a { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@keyframes vm-wave-b { from { transform: translateX(-50%); } to { transform: translateX(0); } }
-.vm-wave-a { animation: vm-wave-a 20s linear infinite; will-change: transform; }
-.vm-wave-b { animation: vm-wave-b 30s linear infinite; will-change: transform; }
-@media (prefers-reduced-motion: reduce) {
-  .vm-wave-a, .vm-wave-b { animation: none; }
-}
-`;
 
 export default function Footer() {
   return (
     <footer className="relative overflow-hidden bg-black text-neutral-400">
-      <style>{css}</style>
-
       {/* ===== TANCUL ===== */}
 
       {/* Riglă de nivel */}
@@ -179,9 +167,9 @@ export default function Footer() {
 
       {/* ===== SUPRAFAȚA LAPTELUI ===== */}
       <div aria-hidden="true" className="relative h-10 w-full overflow-hidden sm:h-14 lg:h-20">
-        {/* val din spate, mai transparent, în sens invers */}
+        {/* val din spate, mai transparent, deplasat pe jumătate de perioadă */}
         <svg
-          className="vm-wave-b absolute bottom-0 left-0 h-full w-[200%]"
+          className="absolute bottom-0 left-0 h-full w-[200%] -translate-x-1/4"
           viewBox="0 0 2880 120"
           preserveAspectRatio="none"
           fill="rgba(250,250,250,0.35)"
@@ -190,7 +178,7 @@ export default function Footer() {
         </svg>
         {/* val din față, plin */}
         <svg
-          className="vm-wave-a absolute bottom-0 left-0 h-[80%] w-[200%]"
+          className="absolute bottom-0 left-0 h-[80%] w-[200%]"
           viewBox="0 0 2880 120"
           preserveAspectRatio="none"
           fill={MILK}
@@ -304,15 +292,6 @@ export default function Footer() {
               </p>
               <p className="text-[11px] text-neutral-500">Sisteme automate de distribuție lapte proaspăt</p>
             </div>
-          </div>
-        </div>
-
-        {/* Semnătura: numele mărcii, uriaș, decupat la baza paginii */}
-        <div aria-hidden="true" className="pointer-events-none select-none overflow-hidden px-4 pt-6 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-7xl overflow-hidden">
-            <p className="translate-y-[14%] whitespace-nowrap text-center text-[clamp(3rem,12.5vw,11rem)] font-black uppercase leading-[0.85] tracking-tighter text-neutral-950">
-              Vendormilk
-            </p>
           </div>
         </div>
       </div>
