@@ -1,6 +1,6 @@
 /**
  * src/app/(site)/cos/page.tsx
- * Cart — list + summary + Checkout button
+ * Cart — list + summary + Checkout
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -9,6 +9,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
+import { SubmitButton } from '@/components/site/SubmitButton';
 
 export const metadata: Metadata = {
   title: 'Cart | vendormilk.online',
@@ -20,7 +21,8 @@ const CART_COOKIE = 'vm_cart';
 const MAX_QTY = 9999;
 const MAX_ITEMS = 50;
 
-const press = 'transition duration-150 ease-out active:scale-[0.97] active:brightness-95';
+const press =
+  'select-none touch-manipulation transition-all duration-100 ease-out active:scale-[0.96] active:brightness-90 active:shadow-inner disabled:opacity-60 disabled:pointer-events-none';
 
 const visible: Prisma.ProductWhereInput = {
   isActive: true,
@@ -195,7 +197,6 @@ export default async function CosPage() {
           </div>
         ) : (
           <form action={saveQuantities} className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            {/* Default submit (Enter key) */}
             <button type="submit" formNoValidate tabIndex={-1} aria-hidden="true" className="sr-only">
               Update
             </button>
@@ -215,7 +216,6 @@ export default async function CosPage() {
                       key={l.id}
                       className="grid grid-cols-1 gap-4 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_6.5rem_7rem] sm:items-center sm:px-5 sm:py-5"
                     >
-                      {/* Image + info */}
                       <div className="flex min-w-0 gap-3 sm:gap-4">
                         <Link
                           href={`/produse/${l.slug}`}
@@ -263,8 +263,7 @@ export default async function CosPage() {
                           <p className="mt-1 text-xs text-slate-500">
                             {money(l.unit)} {l.currency} / pc
                           </p>
-                          <button
-                            type="submit"
+                          <SubmitButton
                             formAction={removeItem}
                             formNoValidate
                             name="remove"
@@ -272,11 +271,10 @@ export default async function CosPage() {
                             className={`mt-1 -ml-1 px-1 py-1.5 text-xs font-medium text-slate-400 hover:text-red-600 ${press}`}
                           >
                             Remove
-                          </button>
+                          </SubmitButton>
                         </div>
                       </div>
 
-                      {/* Qty + subtotal: one row on mobile, grid columns on sm+ */}
                       <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 sm:contents">
                         <div className="flex items-center gap-3 sm:justify-center">
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">
@@ -306,23 +304,20 @@ export default async function CosPage() {
                 </ul>
               </div>
 
-              {/* List actions */}
               <div className="mt-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
-                <button
-                  type="submit"
+                <SubmitButton
                   formNoValidate
                   className={`h-11 border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:border-slate-400 hover:bg-slate-50 sm:h-10 ${press}`}
                 >
                   Update quantities
-                </button>
-                <button
-                  type="submit"
+                </SubmitButton>
+                <SubmitButton
                   formAction={clearCart}
                   formNoValidate
                   className={`h-11 border border-transparent px-2 text-sm font-medium text-slate-500 hover:text-red-600 sm:h-10 ${press}`}
                 >
                   Clear cart
-                </button>
+                </SubmitButton>
                 <Link
                   href="/produse"
                   className={`col-span-2 py-2 text-center text-sm font-medium text-slate-600 hover:text-slate-900 sm:col-span-1 sm:ml-auto sm:py-0 ${press}`}
@@ -361,10 +356,10 @@ export default async function CosPage() {
                     Base price. The final offer may differ.
                   </p>
 
-                  {/* CHECKOUT — primary button */}
+                  {/* CHECKOUT */}
                   <Link
                     href="/checkout"
-                    className={`mt-5 flex h-12 w-full items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 ${press}`}
+                    className="mt-5 flex h-12 w-full items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white transition-all duration-100 ease-out hover:bg-slate-800 active:scale-[0.96] active:bg-slate-700 active:shadow-inner select-none touch-manipulation"
                   >
                     <svg
                       className="h-4 w-4"
@@ -383,7 +378,7 @@ export default async function CosPage() {
                     Checkout
                   </Link>
 
-                  {/* Request a quote — secondary button */}
+                  {/* Request a quote */}
                   <Link
                     href="/cerere-oferta"
                     className={`mt-3 flex h-11 w-full items-center justify-center border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 ${press}`}
