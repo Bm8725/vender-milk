@@ -1,143 +1,238 @@
 /**
  * src/components/layout/Footer.tsx
- * Componentă de server: nu mai are stare, deci nu mai e nevoie de 'use client'.
  */
 import Link from 'next/link';
 import { brand, footerColumns, legalLinks, ctaLink } from '@/lib/brand';
 import Logo from './Logo';
 import CurrentYear from './CurrentYear';
 
-// Telefonul publicat pe site. Când vrei un singur loc pentru date, mută-l în brand.contact.phone.
-const PHONE = { label: '+40 765 332 178', href: 'tel:+40765332178' };
-
-const ring =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400';
-
-// Pe mobil linkurile au înălțime de ~44 px (ușor de atins), pe desktop sunt mai dense
-const navLink = `inline-flex items-center rounded-sm py-3 text-sm text-neutral-300 transition-colors hover:text-white hover:underline hover:underline-offset-4 lg:py-1.5 ${ring}`;
-
-const smallLink = `rounded-sm py-1 transition-colors hover:text-white hover:underline hover:underline-offset-4 ${ring}`;
-
 export default function Footer() {
   return (
-    <footer className="bg-black text-neutral-400">
-      <div className="h-px w-full bg-cyan-500/30" />
+    <footer className="relative overflow-hidden bg-black text-neutral-300">
+      {/* Soft top accent */}
+      <div className="h-px w-full bg-gradient-to-r from-transparent via-cyan-500/40 to-transparent" />
 
-      {/* Apel la acțiune: singurul element evidențiat din subsol */}
-      <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:px-8">
-        <section
-          aria-labelledby="footer-cta"
-          className="rounded-xl border border-neutral-800 bg-neutral-950 p-6 sm:p-8 lg:flex lg:items-center lg:justify-between lg:gap-10 lg:p-10"
-        >
-          <div className="max-w-xl">
-            <h2 id="footer-cta" className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
-              Vrei un automat de lapte sau echipamente de răcire?
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-neutral-400">
-              Consultanță tehnică dedicată, configurații personalizate și suport complet pentru afacerea sau ferma ta.
-            </p>
-          </div>
+      {/* CTA */}
+      <div className="relative mx-auto max-w-7xl px-4 pt-10 sm:px-6 sm:pt-12 lg:px-8">
+        <div className="relative overflow-hidden rounded-2xl border border-neutral-800/80 bg-neutral-950 p-6 sm:p-8 lg:p-10">
+          <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-cyan-500/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-16 -left-16 h-48 w-48 rounded-full bg-sky-600/5 blur-3xl" />
 
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row lg:mt-0 lg:shrink-0">
+          <div className="relative flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center">
+            <div className="max-w-xl">
+              <h2 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+                Vrei un automat de lapte sau echipamente de răcire?
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-neutral-400">
+                Consultanță tehnică dedicată, configurații personalizate și suport complet pentru afacerea sau ferma ta.
+              </p>
+            </div>
+
             <Link
               href={ctaLink.href}
-              className={`inline-flex min-h-12 items-center justify-center rounded-lg bg-cyan-500 px-6 text-sm font-semibold text-black transition-colors hover:bg-cyan-400 ${ring}`}
+              className="group relative inline-flex w-full shrink-0 items-center justify-center overflow-hidden rounded-lg bg-cyan-500 px-6 py-3.5 text-sm font-semibold text-black transition-all duration-300 hover:bg-cyan-400 hover:shadow-[0_0_24px_-4px_rgba(34,211,238,0.45)] sm:w-auto"
             >
-              {ctaLink.label}
+              <span className="relative z-10">{ctaLink.label}</span>
             </Link>
-            <a
-              href={PHONE.href}
-              className={`inline-flex min-h-12 items-center justify-center rounded-lg border border-neutral-700 px-6 text-sm font-semibold text-white transition-colors hover:border-neutral-500 ${ring}`}
-            >
-              Sună {PHONE.label}
-            </a>
           </div>
-        </section>
+        </div>
       </div>
 
-      {/* Conținut principal */}
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-14">
-        <div className="lg:col-span-4">
-          <Link href="/" aria-label={brand.name} className={`inline-block rounded-sm ${ring}`}>
+      {/* Main */}
+      <div className="relative mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-12 sm:px-6 sm:py-14 lg:grid-cols-12 lg:gap-12 lg:px-8">
+        {/* Brand */}
+        <div className="lg:col-span-5">
+          <Link href="/" aria-label={brand.name} className="inline-block">
             <Logo variant="dark" />
           </Link>
-          <p className="mt-4 max-w-sm text-sm leading-relaxed text-neutral-400">{brand.description}</p>
-          <address className="mt-6 space-y-1.5 text-sm not-italic text-neutral-400">
-            <p>{brand.contact.address}</p>
-            <p>
-              <a href={PHONE.href} className={`text-neutral-200 ${smallLink}`}>
-                {PHONE.label}
-              </a>
-            </p>
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-neutral-400">
+            {brand.description}
+          </p>
+          <address className="mt-6 not-italic">
+            <p className="text-sm text-neutral-400">{brand.contact.address}</p>
           </address>
         </div>
 
-        {/*
-          O singură structură pentru toate ecranele: pe mobil două coloane, fără acordeon,
-          deci toate linkurile se văd dintr-o privire și nu mai există linkuri ascunse
-          care se pot atinge cu tastatura. Dacă numărul de coloane e impar, ultima ocupă tot rândul.
-        */}
-        <nav
-          aria-label="Navigare subsol"
-          className="grid grid-cols-2 gap-x-6 gap-y-8 border-t border-neutral-800 pt-8 sm:grid-cols-3 lg:col-span-8 lg:border-t-0 lg:pl-8 lg:pt-0"
-        >
-          {footerColumns.map((col) => (
-            <div
-              key={col.title}
-              className="[&:last-child:nth-child(odd)]:col-span-2 sm:[&:last-child:nth-child(odd)]:col-span-1"
-            >
-              <h3 className="text-sm font-semibold text-white">{col.title}</h3>
-              <ul className="mt-1 lg:mt-3">
-                {col.links.map((l) => (
-                  <li key={l.label}>
-                    <Link href={l.href} className={navLink}>
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
+        {/* Navigation */}
+        <div className="lg:col-span-7">
+          {/*
+            Mobil: coloanele sunt mereu deschise, pe două rânduri, fără acordeon.
+            Toate linkurile se văd dintr-o privire, au zonă de atingere de ~44 px și nu mai
+            există linkuri ascunse (opacity-0) la care se ajungea cu tastatura.
+            Dacă numărul de coloane e impar, ultima ocupă tot rândul.
+          */}
+          <div className="grid grid-cols-2 gap-x-6 gap-y-8 border-t border-neutral-800/70 pt-8 lg:hidden">
+            {footerColumns.map((col) => (
+              <nav
+                key={col.title}
+                aria-label={col.title}
+                className="[&:last-child:nth-child(odd)]:col-span-2"
+              >
+                <h3 className="border-b border-neutral-800 pb-2.5 text-xs font-semibold uppercase tracking-wider text-white">
+                  {col.title}
+                </h3>
+                <ul className="mt-1">
+                  {col.links.map((l) => (
+                    <li key={l.label}>
+                      <Link
+                        href={l.href}
+                        className="inline-flex w-full items-center py-2.5 text-sm text-neutral-400 transition-colors hover:text-white active:text-cyan-400 focus-visible:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+                      >
+                        {l.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ))}
+          </div>
+
+          {/* Desktop */}
+          <div className="hidden grid-cols-2 gap-8 sm:grid-cols-3 lg:grid">
+            {footerColumns.map((col) => (
+              <nav key={col.title} aria-label={col.title} className="space-y-3.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+                  {col.title}
+                </h3>
+                <ul className="space-y-2.5">
+                  {col.links.map((l) => (
+                    <li key={l.label}>
+                      <Link
+                        href={l.href}
+                        className="group relative inline-block text-sm text-neutral-400 transition-colors hover:text-white"
+                      >
+                        {l.label}
+                        <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-cyan-400 transition-all duration-300 group-hover:w-full" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ))}
+          </div>
+        </div>
       </div>
 
-      {/* Partea de jos */}
-      <div className="border-t border-neutral-800 bg-neutral-950">
-        <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 text-xs leading-relaxed sm:px-6 lg:px-8">
-          <p>
-            Plată online securizată prin Viva.com: Visa, Mastercard, Apple Pay și Google Pay. Infrastructură cloud:
-            Vercel și Neon.
-          </p>
+      {/* Bottom */}
+      <div className="border-t border-neutral-800/70 bg-neutral-950">
+        <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 text-xs text-neutral-500 sm:px-6 lg:px-8">
+          {/* Payments + Cloud */}
+          <div className="flex flex-col items-start justify-between gap-5 border-b border-neutral-800/50 pb-5 md:flex-row md:items-center">
+            {/* Payment methods */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 select-none">
+              <span className="text-sm font-extrabold tracking-tight text-sky-400">
+                viva<span className="font-normal text-neutral-400">.com</span>
+              </span>
 
-          <div className="flex flex-col gap-5 border-t border-neutral-800 pt-5 sm:flex-row sm:items-start sm:justify-between">
-            <nav aria-label="Informații legale">
-              <ul className="flex flex-wrap gap-x-5 gap-y-2">
-                {legalLinks.map((l) => (
-                  <li key={l.label}>
-                    <Link href={l.href} className={smallLink}>
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-                <li>
-                  <a href="https://anpc.ro" target="_blank" rel="noopener noreferrer nofollow" className={smallLink}>
-                    ANPC – SAL<span className="sr-only"> (se deschide într-o filă nouă)</span>
-                  </a>
-                </li>
-                <li>
-                  <a href="https://europa.eu" target="_blank" rel="noopener noreferrer nofollow" className={smallLink}>
-                    Soluționarea Litigiilor<span className="sr-only"> (se deschide într-o filă nouă)</span>
-                  </a>
-                </li>
-              </ul>
-            </nav>
+              <span className="text-sm font-black italic tracking-wider text-neutral-200">
+                VISA
+              </span>
 
-            <div className="sm:text-right">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold tracking-tight text-neutral-200">
+                <span className="inline-flex -space-x-1.5 opacity-90">
+                  <span className="h-3 w-3 rounded-full bg-sky-400" />
+                  <span className="h-3 w-3 rounded-full bg-neutral-400" />
+                </span>
+                mastercard
+              </span>
+
+              <span className="text-xs font-bold tracking-tight text-neutral-200">
+                {'\uF8FF'} Pay
+              </span>
+
+              <span className="text-xs font-bold tracking-tight text-neutral-200">
+                <span className="text-sky-400">G</span> Pay
+              </span>
+            </div>
+
+            {/* Cloud services with logos */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 select-none">
+              <span className="text-[11px] uppercase tracking-wider text-neutral-600">
+                Cloud
+              </span>
+
+              {/* Vercel */}
+              <div className="flex items-center gap-1.5 text-neutral-200">
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 76 65"
+                  fill="currentColor"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <path d="M37.5274 0L75.0548 65H0L37.5274 0Z" />
+                </svg>
+                <span className="text-sm font-semibold tracking-tight">Vercel</span>
+              </div>
+
+              <span className="text-neutral-700">·</span>
+
+              {/* Neon */}
+              <div className="flex items-center gap-1.5 text-neutral-200">
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M12 2L3 7v10l9 5 9-5V7l-9-5z"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M12 12l9-5M12 12v10M12 12L3 7"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="text-sm font-semibold tracking-tight">Neon</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Legal + Copyright */}
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              {legalLinks.map((link) => (
+                <Link
+                  key={link.label}
+                  href={link.href}
+                  className="transition hover:text-neutral-200"
+                >
+                  {link.label}
+                </Link>
+              ))}
+              <a
+                href="https://anpc.ro"
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                className="transition hover:text-sky-400"
+              >
+                ANPC – SAL
+              </a>
+              <a
+                href="https://europa.eu"
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                className="transition hover:text-sky-400"
+              >
+                Soluționarea Litigiilor
+              </a>
+            </div>
+
+            <div className="flex flex-col items-start gap-1 sm:items-end">
               <p>
-                © <CurrentYear /> <strong className="font-medium text-neutral-200">{brand.name}</strong>. Toate
-                drepturile rezervate.
+                © <CurrentYear />{' '}
+                <strong className="font-medium text-neutral-300">{brand.name}</strong>.
+                All rights reserved & crafted by BM • Vendor Milk Ltd.
               </p>
-              <p className="mt-1">Realizat de BM, Vendor Milk Ltd. Sisteme automate de distribuție lapte proaspăt.</p>
+              <p className="text-[11px] text-neutral-600">
+                Sisteme automate de distribuție lapte proaspăt
+              </p>
             </div>
           </div>
         </div>
