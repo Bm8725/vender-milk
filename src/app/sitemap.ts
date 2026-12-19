@@ -38,10 +38,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: p.updatedAt,
   }));
 
-  // Fără lastModified: updatedAt se schimbă la fiecare telemetrie
-  const deviceRoutes: MetadataRoute.Sitemap = devices.map((d) => ({
-    url: `${BASE_URL}/automate/${d.id}`,
-  }));
 
-  return [...staticRoutes, ...productRoutes, ...deviceRoutes];
+  return [...staticRoutes, ...productRoutes ];
 }
