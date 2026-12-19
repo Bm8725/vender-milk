@@ -460,9 +460,26 @@ export default function ContactFab() {
     window.location.href = `tel:+${PHONE_DIGITS}`;
   }
 
+  // mesajul se deschide gata scris în WhatsApp; omul îl poate edita și apasă el „Trimite"
   function openWhatsApp() {
-    const text = encodeURIComponent(`Bună! Vă scriu de pe site-ul VendorMilk (${pathname}). Aș dori informații despre automatele de lapte.`);
-    window.open(`https://wa.me/${PHONE_DIGITS}?text=${text}`, '_blank', 'noopener,noreferrer');
+    let text = `Bună! Vă scriu de pe site-ul VendorMilk (${pathname}).`;
+
+    const lines = msgs
+      .filter((m) => m.content.trim())
+      .slice(-6) // ultimele 6 mesaje
+      .map((m) => {
+        const t = m.content.replace(/\s+/g, ' ').trim();
+        return m.role === 'user' ? `Eu: ${t.slice(0, 200)}` : `Asistent: ${t.slice(0, 150)}`;
+      });
+
+    if (lines.length) {
+      text += `\n\nAm vorbit cu asistentul de pe site:\n${lines.join('\n')}`;
+      text = text.slice(0, 1400); // linkurile prea lungi pot fi tăiate de unele aplicații
+    } else {
+      text += ' Aș dori informații despre automatele de lapte.';
+    }
+
+    window.open(`https://wa.me/${PHONE_DIGITS}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   }
 
   function openForm(topic?: string) {
@@ -533,10 +550,8 @@ export default function ContactFab() {
     <div ref={root} className="vm-fab">
       <style>{`
         @keyframes fab-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-        @keyframes fab-ring{from{transform:scale(1);opacity:.9}to{transform:scale(1.8);opacity:0}}
         @keyframes fab-draw{to{stroke-dashoffset:0}}
         @keyframes fab-dot{0%,80%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-4px);opacity:1}}
-        @keyframes fab-pulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(2.6);opacity:0}}
         @keyframes fab-wiggle{0%,100%{transform:rotate(0)}20%{transform:rotate(-14deg)}40%{transform:rotate(12deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(5deg)}}
         @keyframes fab-pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
         @keyframes fab-drop{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
@@ -605,10 +620,7 @@ export default function ContactFab() {
               <p className="text-2xl font-semibold leading-tight tracking-tight">{title}</p>
               <p className="mt-2 flex items-center gap-2 text-[15px] leading-snug text-emerald-100/75 sm:text-sm">
                 {view === 'menu' && online && (
-                  <span className="relative flex h-2 w-2 shrink-0">
-                    <span className="absolute inset-0 rounded-full bg-[#4ADE80]" style={{ animation: 'fab-pulse 1.8s ease-out infinite' }} />
-                    <span className="relative h-2 w-2 rounded-full bg-[#4ADE80]" />
-                  </span>
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#4ADE80]" aria-hidden />
                 )}
                 {sub}
               </p>
@@ -786,12 +798,15 @@ export default function ContactFab() {
               <div className="shrink-0 border-t border-[#DDE3D7] bg-[#FBFAF6] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-4">
                 {/* după primul schimb de mesaje, oferim trecerea la om */}
                 {msgs.length >= 2 && !chatBusy && (
-                  <div className="mb-3 flex gap-2" style={enter()}>
-                    <button type="button" onClick={chatToForm} className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#1E4D3B] px-3 text-sm font-semibold text-white transition hover:bg-[#163A2C] active:scale-95">
-                      <Stroke d={ICON.mail} className="h-4 w-4 text-[#F4C542]" /> Cere o ofertă
+                  <div className="mb-3 grid grid-cols-3 gap-2" style={enter()}>
+                    <button type="button" onClick={chatToForm} className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#1E4D3B] px-2 text-sm font-semibold text-white transition hover:bg-[#163A2C] active:scale-95">
+                      <Stroke d={ICON.mail} className="h-4 w-4 shrink-0 text-[#F4C542]" /> Ofertă
                     </button>
-                    <button type="button" onClick={callNow} className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-[#1E4D3B] ring-1 ring-[#DDE3D7] transition hover:bg-[#EEF2EA] active:scale-95">
-                      <Stroke d={ICON.phone} className="h-4 w-4" /> Sună echipa
+                    <button type="button" onClick={openWhatsApp} className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-white px-2 text-sm font-semibold text-[#128C4A] ring-1 ring-[#DDE3D7] transition hover:bg-[#EEF2EA] active:scale-95">
+                      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="currentColor" aria-hidden><path d={WA_PATH} /></svg> WhatsApp
+                    </button>
+                    <button type="button" onClick={callNow} className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-white px-2 text-sm font-semibold text-[#1E4D3B] ring-1 ring-[#DDE3D7] transition hover:bg-[#EEF2EA] active:scale-95">
+                      <Stroke d={ICON.phone} className="h-4 w-4 shrink-0" /> Sună
                     </button>
                   </div>
                 )}
@@ -1044,9 +1059,6 @@ export default function ContactFab() {
           open ? 'max-sm:pointer-events-none max-sm:scale-75 max-sm:opacity-0' : ''
         }`}
       >
-        {(hint || unread > 0) && !open && (
-          <span className="absolute inset-0 rounded-full ring-4 ring-[#F4C542]/60" style={{ animation: `fab-ring 1.6s ease-out ${unread > 0 ? 'infinite' : 2}` }} />
-        )}
         {/* punct verde: echipa e disponibilă acum (ascuns când ai mesaje necitite) */}
         {online && !open && unread === 0 && <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full bg-[#22C55E] ring-2 ring-white" aria-hidden />}
         {unread > 0 && !open && (
