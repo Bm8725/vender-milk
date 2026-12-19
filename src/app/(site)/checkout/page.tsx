@@ -2,6 +2,7 @@
  * src/app/(site)/checkout/page.tsx
  * Checkout — creates a real Order. Cash on delivery (COD) works now;
  * card / Google Pay / Apple Pay will all go through Viva (integration pending).
+ * author: BM 2026 19-12-2026
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -22,17 +23,48 @@ const CART_COOKIE = 'vm_cart';
 const MAX_QTY = 9999;
 const MAX_ITEMS = 50;
 
-// Extra costs (in RON). Set them here when decided.
 const SHIPPING_COST = 0;
 const COD_FEE = 0;
-
-// Set to true once the Viva integration is ready. Enables card, Google Pay and Apple Pay together.
 const CARD_ENABLED = false;
 
-/**
- * Payment options shown at checkout.
- * `online: true` options are processed by Viva and are enabled by CARD_ENABLED.
- */
+const EUROPEAN_COUNTRIES = [
+  { code: 'RO', name: 'România', flag: '🇷🇴' },
+  { code: 'MD', name: 'Moldova', flag: '🇲🇩' },
+  { code: 'BG', name: 'Bulgaria', flag: '🇧🇬' },
+  { code: 'HU', name: 'Ungaria', flag: '🇭🇺' },
+  { code: 'RS', name: 'Serbia', flag: '🇷🇸' },
+  { code: 'UA', name: 'Ucraina', flag: '🇺🇦' },
+  { code: 'PL', name: 'Polonia', flag: '🇵🇱' },
+  { code: 'CZ', name: 'Cehia', flag: '🇨🇿' },
+  { code: 'SK', name: 'Slovacia', flag: '🇸🇰' },
+  { code: 'AT', name: 'Austria', flag: '🇦🇹' },
+  { code: 'DE', name: 'Germania', flag: '🇩🇪' },
+  { code: 'IT', name: 'Italia', flag: '🇮🇹' },
+  { code: 'FR', name: 'Franța', flag: '🇫🇷' },
+  { code: 'ES', name: 'Spania', flag: '🇪🇸' },
+  { code: 'PT', name: 'Portugalia', flag: '🇵🇹' },
+  { code: 'GR', name: 'Grecia', flag: '🇬🇷' },
+  { code: 'NL', name: 'Olanda', flag: '🇳🇱' },
+  { code: 'BE', name: 'Belgia', flag: '🇧🇪' },
+  { code: 'CH', name: 'Elveția', flag: '🇨🇭' },
+  { code: 'GB', name: 'Regatul Unit', flag: '🇬🇧' },
+  { code: 'IE', name: 'Irlanda', flag: '🇮🇪' },
+  { code: 'SE', name: 'Suedia', flag: '🇸🇪' },
+  { code: 'NO', name: 'Norvegia', flag: '🇳🇴' },
+  { code: 'DK', name: 'Danemarca', flag: '🇩🇰' },
+  { code: 'FI', name: 'Finlanda', flag: '🇫🇮' },
+  { code: 'LT', name: 'Lituania', flag: '🇱🇹' },
+  { code: 'LV', name: 'Letonia', flag: '🇱🇻' },
+  { code: 'EE', name: 'Estonia', flag: '🇪🇪' },
+  { code: 'HR', name: 'Croația', flag: '🇭🇷' },
+  { code: 'SI', name: 'Slovenia', flag: '🇸🇮' },
+  { code: 'BA', name: 'Bosnia și Herțegovina', flag: '🇧🇦' },
+  { code: 'ME', name: 'Muntenegru', flag: '🇲🇪' },
+  { code: 'MK', name: 'Macedonia de Nord', flag: '🇲🇰' },
+  { code: 'AL', name: 'Albania', flag: '🇦🇱' },
+  { code: 'XK', name: 'Kosovo', flag: '🇽🇰' },
+] as const;
+
 const PAYMENT_OPTIONS = [
   {
     value: 'CARD',
@@ -69,7 +101,7 @@ const visible: Prisma.ProductWhereInput = {
 
 const ERRORS: Record<string, string> = {
   date: 'Please fill in your name, a valid email and a valid phone number.',
-  adresa: 'Please complete the billing and shipping address (street, city, county, postal code).',
+  adresa: 'Please complete the billing and shipping address (street, city, county).',
   acord: 'Please confirm that you have read the Privacy Policy.',
   gol: 'Your cart is empty.',
   plata: 'Please choose a payment method.',
@@ -122,7 +154,6 @@ async function submitCheckout(formData: FormData) {
   'use server';
   const back: (code: string) => never = (code) => redirect(`/checkout?eroare=${code}`);
 
-  // Honeypot
   if (str(formData, 'website')) redirect('/');
 
   const contactName = str(formData, 'contactName').slice(0, 100);
@@ -149,24 +180,22 @@ async function submitCheckout(formData: FormData) {
 
   const notes = str(formData, 'notes').slice(0, 2000) || null;
 
-  // Payment: validate the chosen channel, then map it to the DB enum ('COD' | 'CARD').
   const channel = str(formData, 'paymentMethod') as PaymentChannel;
   const option = PAYMENT_OPTIONS.find((o) => o.value === channel);
   if (!option) back('plata');
   if (option.online && !CARD_ENABLED) back('card');
   const paymentMethod: 'COD' | 'CARD' = option.online ? 'CARD' : 'COD';
-  const paymentChannel: PaymentChannel = option.value; // 'CARD' | 'GOOGLE_PAY' | 'APPLE_PAY' | 'COD'
+  const paymentChannel: PaymentChannel = option.value;
 
   if (!contactName || !EMAIL_RE.test(contactEmail) || !PHONE_RE.test(contactPhone)) back('date');
-  if (!billingStreet || !billingCity || !billingCounty || !billingPostal) back('adresa');
-  if (!shippingStreet || !shippingCity || !shippingCounty || !shippingPostal) back('adresa');
+  if (!billingStreet || !billingCity || !billingCounty) back('adresa');
+  if (!shippingStreet || !shippingCity || !shippingCounty) back('adresa');
   if (formData.get('consent') !== 'on') back('acord');
 
   const jar = await cookies();
   const cart = parseCart(jar.get(CART_COOKIE)?.value);
   if (cart.length === 0) back('gol');
 
-  // Prices always come from the DB, never from the form/cookie.
   const products = await db.product.findMany({
     where: { id: { in: cart.map((i) => i.id) }, ...visible },
     select: { id: true, name: true, sku: true, basePrice: true, currency: true },
@@ -182,7 +211,6 @@ async function submitCheckout(formData: FormData) {
   if (currencies.size > 1) back('moneda');
   const currency = lines[0].p.currency;
 
-  // Compute in cents to avoid rounding errors.
   const subtotalCents = lines.reduce(
     (a, l) => a + Math.round(Number(l.p.basePrice) * 100) * l.q,
     0,
@@ -213,7 +241,6 @@ async function submitCheckout(formData: FormData) {
           totalAmount: totalCents / 100,
           currency,
           paymentMethod,
-          // paymentChannel, // <-- uncomment after adding `paymentChannel String?` to the Order model
           paymentStatus: 'UNPAID',
           contactName,
           contactEmail,
@@ -252,15 +279,8 @@ async function submitCheckout(formData: FormData) {
   }
   if (!accessToken) back('server');
 
-  // TODO(Viva): for online payments (paymentMethod === 'CARD'):
-  //   1. create the Viva payment order (amount = totalCents, currency, customer email/name,
-  //      merchant reference = orderNumber, preferred channel = paymentChannel)
-  //   2. save the Viva orderCode on the Order
-  //   3. redirect to the Viva checkout URL and clear the cart only after payment succeeds
-  //      (webhook / success URL), then redirect to /comanda/${accessToken}
   void paymentChannel;
 
-  // Cash on delivery: the order is confirmed, clear the cart.
   jar.delete(CART_COOKIE);
   revalidatePath('/admin/comenzi');
   redirect(`/comanda/${accessToken}`);
@@ -412,7 +432,6 @@ export default async function CheckoutPage({
           </div>
 
           <div className="min-w-0 space-y-6">
-            {/* Contact */}
             <section className="border border-slate-200 bg-white p-5">
               <h2 className="mb-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Contact details
@@ -457,7 +476,6 @@ export default async function CheckoutPage({
               </div>
             </section>
 
-            {/* Company */}
             <section className="border border-slate-200 bg-white p-5">
               <h2 className="mb-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Company details
@@ -481,7 +499,6 @@ export default async function CheckoutPage({
               </div>
             </section>
 
-            {/* Billing */}
             <section className="border border-slate-200 bg-white p-5">
               <h2 className="mb-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Billing address
@@ -504,22 +521,21 @@ export default async function CheckoutPage({
                 <Field label="County / State" required>
                   <input name="billingCounty" required maxLength={80} autoComplete="address-level1" className={inputCls} />
                 </Field>
-                <Field label="Postal code" required>
-                  <input name="billingPostal" required maxLength={20} autoComplete="postal-code" className={inputCls} />
+                <Field label="Postal code">
+                  <input name="billingPostal" maxLength={20} autoComplete="postal-code" className={inputCls} />
                 </Field>
                 <Field label="Country">
-                  <input
-                    name="billingCountry"
-                    maxLength={60}
-                    defaultValue="România"
-                    autoComplete="country-name"
-                    className={inputCls}
-                  />
+                  <select name="billingCountry" defaultValue="România" className={inputCls}>
+                    {EUROPEAN_COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.name}>
+                        {c.flag} {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </Field>
               </div>
             </section>
 
-            {/* Shipping */}
             <section className="border border-slate-200 bg-white p-5">
               <h2 className="mb-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Shipping address
@@ -549,12 +565,17 @@ export default async function CheckoutPage({
                   <input name="shippingPostal" maxLength={20} className={inputCls} />
                 </Field>
                 <Field label="Country">
-                  <input name="shippingCountry" maxLength={60} defaultValue="România" className={inputCls} />
+                  <select name="shippingCountry" defaultValue="România" className={inputCls}>
+                    {EUROPEAN_COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.name}>
+                        {c.flag} {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </Field>
               </div>
             </section>
 
-            {/* Notes */}
             <section className="border border-slate-200 bg-white p-5">
               <h2 className="mb-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Notes
@@ -571,7 +592,6 @@ export default async function CheckoutPage({
             </section>
           </div>
 
-          {/* Summary + Pay */}
           <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
             <div className="border border-slate-200 bg-white">
               <div className="border-b border-slate-200 px-5 py-5">
@@ -613,7 +633,6 @@ export default async function CheckoutPage({
               </div>
 
               <div className="space-y-4 px-5 py-5">
-                {/* Payment method */}
                 <fieldset className="space-y-2">
                   <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     Payment method
