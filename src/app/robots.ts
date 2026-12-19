@@ -1,29 +1,27 @@
-/**
- * 
- * robots.ts
- * web appȘ www.vemdormilk.online
- */
-
-
 import type { MetadataRoute } from 'next';
+
+const BASE_URL = 'https://vendormilk.online'; // aliniază cu domeniul primar din Vercel
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/admin/automate'],
+        allow: '/',
         disallow: [
           '/api/',
+          '/admin/',
           '/cont/',
           '/bun-venit',
           '/in-asteptare',
           '/login',
+          '/inregistrare',
+          '/cos$',
+          '/*?*sort=',
+          '/*?*utm_',
         ],
       },
     ],
-    sitemap: 'https://vendormilk.online',
-    host: 'https://vendormilk.online',
+    sitemap: `${BASE_URL}/sitemap.xml`,
   };
 }
-
