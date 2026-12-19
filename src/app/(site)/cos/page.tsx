@@ -1,6 +1,6 @@
 /**
  * src/app/(site)/cos/page.tsx
- * Cart — list + summary + shipping + Checkout button
+ * Cart — list + summary + shipping + Checkout
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -9,6 +9,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
+import { SubmitButton } from '@/components/site/SubmitButton';
 
 export const metadata: Metadata = {
   title: 'Cart | vendormilk.online',
@@ -20,12 +21,11 @@ const CART_COOKIE = 'vm_cart';
 const MAX_QTY = 9999;
 const MAX_ITEMS = 50;
 
-const SHIPPING_THRESHOLD = 200; // lei
-const SHIPPING_COST = 30;       // lei
-const SHIPPING_CURRENCY = 'RON';
+const SHIPPING_THRESHOLD = 200;
+const SHIPPING_COST = 30;
 
 const press =
-  'select-none touch-manipulation transition-all duration-100 ease-out active:scale-[0.95] active:brightness-90 active:shadow-inner';
+  'select-none touch-manipulation transition-all duration-100 ease-out active:scale-[0.96] active:brightness-90 active:shadow-inner disabled:opacity-60 disabled:pointer-events-none';
 
 const visible: Prisma.ProductWhereInput = {
   isActive: true,
@@ -153,10 +153,11 @@ export default async function CosPage() {
   for (const l of lines) totals.set(l.currency, (totals.get(l.currency) ?? 0) + l.unit * l.q);
   const pieces = lines.reduce((a, l) => a + l.q, 0);
 
-  // Shipping (doar pe RON)
-  const ronSubtotal = totals.get(SHIPPING_CURRENCY) ?? 0;
-  const shipping =
-    ronSubtotal > 0 && ronSubtotal < SHIPPING_THRESHOLD ? SHIPPING_COST : 0;
+  // Shipping pe moneda principală
+  const mainCurrency = [...totals.keys()][0] ?? 'RON';
+  const mainSubtotal = totals.get(mainCurrency) ?? 0;
+  const shipping = mainSubtotal > 0 && mainSubtotal < SHIPPING_THRESHOLD ? SHIPPING_COST : 0;
+  const finalTotal = mainSubtotal + shipping;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -271,8 +272,7 @@ export default async function CosPage() {
                           <p className="mt-1 text-xs text-slate-500">
                             {money(l.unit)} {l.currency} / pc
                           </p>
-                          <button
-                            type="submit"
+                          <SubmitButton
                             formAction={removeItem}
                             formNoValidate
                             name="remove"
@@ -280,7 +280,7 @@ export default async function CosPage() {
                             className={`mt-1 -ml-1 px-1 py-1.5 text-xs font-medium text-slate-400 hover:text-red-600 ${press}`}
                           >
                             Remove
-                          </button>
+                          </SubmitButton>
                         </div>
                       </div>
 
@@ -314,21 +314,19 @@ export default async function CosPage() {
               </div>
 
               <div className="mt-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
-                <button
-                  type="submit"
+                <SubmitButton
                   formNoValidate
                   className={`h-11 border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:border-slate-400 hover:bg-slate-50 sm:h-10 ${press}`}
                 >
                   Update quantities
-                </button>
-                <button
-                  type="submit"
+                </SubmitButton>
+                <SubmitButton
                   formAction={clearCart}
                   formNoValidate
                   className={`h-11 border border-transparent px-2 text-sm font-medium text-slate-500 hover:text-red-600 sm:h-10 ${press}`}
                 >
                   Clear cart
-                </button>
+                </SubmitButton>
                 <Link
                   href="/produse"
                   className={`col-span-2 py-2 text-center text-sm font-medium text-slate-600 hover:text-slate-900 sm:col-span-1 sm:ml-auto sm:py-0 ${press}`}
@@ -351,44 +349,35 @@ export default async function CosPage() {
                       <dd className="font-medium tabular-nums text-slate-900">{pieces} pcs</dd>
                     </div>
 
-                    {[...totals.entries()].map(([cur, sum]) => {
-                      const isRon = cur === SHIPPING_CURRENCY;
-                      const finalTotal = isRon ? sum + shipping : sum;
+                    <div className="space-y-2 border-t border-slate-100 pt-3">
+                      <div className="flex justify-between gap-4 text-slate-600">
+                        <dt>Subtotal</dt>
+                        <dd className="tabular-nums">{money(mainSubtotal)} {mainCurrency}</dd>
+                      </div>
 
-                      return (
-                        <div key={cur} className="space-y-2 border-t border-slate-100 pt-3">
-                          <div className="flex justify-between gap-4 text-slate-600">
-                            <dt>Subtotal</dt>
-                            <dd className="tabular-nums">{money(sum)} {cur}</dd>
-                          </div>
-
-                          {isRon && (
-                            <div className="flex justify-between gap-4 text-slate-600">
-                              <dt>Shipping</dt>
-                              <dd className="tabular-nums">
-                                {shipping === 0 ? (
-                                  <span className="font-medium text-emerald-600">Free</span>
-                                ) : (
-                                  <>{money(shipping)} {cur}</>
-                                )}
-                              </dd>
-                            </div>
+                      <div className="flex justify-between gap-4 text-slate-600">
+                        <dt>Shipping</dt>
+                        <dd className="tabular-nums">
+                          {shipping === 0 ? (
+                            <span className="font-medium text-emerald-600">Free</span>
+                          ) : (
+                            <>{money(shipping)} {mainCurrency}</>
                           )}
+                        </dd>
+                      </div>
 
-                          <div className="flex items-baseline justify-between gap-4 pt-1">
-                            <dt className="font-medium text-slate-700">Total</dt>
-                            <dd className="text-xl font-semibold tabular-nums text-slate-900">
-                              {money(finalTotal)}{' '}
-                              <span className="text-sm font-medium text-slate-500">{cur}</span>
-                            </dd>
-                          </div>
-                        </div>
-                      );
-                    })}
+                      <div className="flex items-baseline justify-between gap-4 border-t border-slate-100 pt-2">
+                        <dt className="font-medium text-slate-700">Total</dt>
+                        <dd className="text-xl font-semibold tabular-nums text-slate-900">
+                          {money(finalTotal)}{' '}
+                          <span className="text-sm font-medium text-slate-500">{mainCurrency}</span>
+                        </dd>
+                      </div>
+                    </div>
                   </dl>
 
                   <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
-                    {shipping === 0 && ronSubtotal > 0
+                    {shipping === 0
                       ? 'Free shipping over 200 lei.'
                       : 'Shipping 30 lei (typical for ~2 kg). Free over 200 lei.'}
                   </p>
