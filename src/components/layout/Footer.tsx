@@ -290,8 +290,7 @@ export default function Footer() {
                 © <CurrentYear /> <strong className="font-medium text-neutral-900">{brand.name}</strong>. All rights
                 reserved and crafted by BM • Vendor Milk 
               </p>
-              <p className="text-[11px] text-neutral-500">Automatic systems for milk fresh delivery for more
-                 eficiency using modern technics. Powered cloud arhitecture vendormilk.online </p>
+              <p className="text-[11px] text-neutral-500">Automatic systems for milk fresh delivery. </p>
             </div>
           </div>
         </div>
