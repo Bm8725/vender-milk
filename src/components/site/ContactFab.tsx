@@ -61,7 +61,7 @@ const ICON = {
 
 // câmpuri albe cu bordură fină și inel verde la focus; 16px pe mobil (fără zoom iOS)
 const input =
-  'w-full rounded-lg border border-[#DDE3D7] bg-white px-3.5 py-3 text-base text-[#17251F] outline-none transition placeholder:text-[#17251F]/35 focus:border-[#1E4D3B] focus:ring-4 focus:ring-[#1E4D3B]/10 sm:py-2.5 sm:text-sm';
+  'w-full rounded-lg border border-[#DDE3D7] bg-white px-4 py-3.5 text-base text-[#17251F] outline-none transition placeholder:text-[#17251F]/35 focus:border-[#1E4D3B] focus:ring-4 focus:ring-[#1E4D3B]/10 sm:py-2.5 sm:text-sm';
 
 const primaryBtn =
   'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1E4D3B] px-4 py-3 text-base font-semibold text-white shadow-md shadow-[#1E4D3B]/20 transition hover:bg-[#163A2C] active:scale-[.985] disabled:opacity-60 sm:text-sm';
@@ -240,14 +240,6 @@ export default function ContactFab() {
         @media (prefers-reduced-motion:reduce){.vm-fab *{animation:none!important;transition:none!important}}
       `}</style>
 
-      {/* fundal în spatele sheet-ului, doar mobil */}
-      <div
-        aria-hidden
-        className={`fixed inset-0 z-40 bg-[#0d1f17]/55 backdrop-blur-[2px] transition-opacity duration-300 sm:hidden ${
-          open ? 'opacity-100' : 'pointer-events-none opacity-0'
-        }`}
-      />
-
       {/* invitație */}
       {hint && !open && (
         <div
@@ -273,15 +265,16 @@ export default function ContactFab() {
         aria-label="Contact VendorMilk"
         aria-hidden={!open}
         tabIndex={-1}
-        className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[min(92dvh,46rem)] flex-col overflow-hidden rounded-t-3xl bg-[#FBFAF6] shadow-2xl shadow-[#0d1f17]/30 outline-none transition-all duration-300 ease-out sm:inset-x-auto sm:bottom-[6.25rem] sm:right-6 sm:max-h-[min(78dvh,44rem)] sm:w-[390px] sm:origin-bottom-right sm:rounded-2xl sm:ring-1 sm:ring-[#1E4D3B]/10 ${
+        className={`fixed inset-0 z-50 flex h-[100dvh] flex-col overflow-hidden bg-[#FBFAF6] outline-none transition-all duration-300 ease-out sm:inset-auto sm:bottom-[6.25rem] sm:right-6 sm:h-auto sm:max-h-[min(80dvh,46rem)] sm:w-[420px] sm:origin-bottom-right sm:rounded-2xl sm:shadow-2xl sm:shadow-[#0d1f17]/30 sm:ring-1 sm:ring-[#1E4D3B]/10 lg:w-[460px] ${
           open
             ? 'visible translate-y-0 opacity-100 sm:scale-100'
             : 'invisible pointer-events-none translate-y-full opacity-0 sm:translate-y-0 sm:scale-95'
         }`}
       >
         {/* header */}
-        <div className="relative shrink-0 bg-[#1E4D3B] px-5 pb-6 pt-7 text-white sm:px-6 sm:pb-5 sm:pt-5">
-          <div className="absolute left-1/2 top-2.5 h-1 w-10 -translate-x-1/2 rounded-full bg-white/25 sm:hidden" aria-hidden />
+        <div className="relative shrink-0 overflow-hidden bg-[#1E4D3B] px-5 pb-7 pt-[max(1.25rem,env(safe-area-inset-top))] text-white sm:px-7 sm:pb-6 sm:pt-6">
+          <span className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-white/[0.06]" aria-hidden />
+          <span className="pointer-events-none absolute -right-2 -top-8 h-24 w-24 rounded-full bg-[#F4C542]/10" aria-hidden />
           <div className="flex items-start gap-2">
             {view === 'form' && (
               <button type="button" onClick={goBack} aria-label="Înapoi" className="-ml-2.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15">
@@ -289,8 +282,8 @@ export default function ContactFab() {
               </button>
             )}
             <div className="min-w-0 flex-1" key={`${view}-${step}`} style={enter()}>
-              <p className="text-xl font-semibold leading-tight tracking-tight">{title}</p>
-              <p className="mt-1.5 flex items-center gap-2 text-sm leading-snug text-emerald-100/75">
+              <p className="text-2xl font-semibold leading-tight tracking-tight">{title}</p>
+              <p className="mt-2 flex items-center gap-2 text-[15px] leading-snug text-emerald-100/75 sm:text-sm">
                 {view === 'menu' && online && (
                   <span className="relative flex h-2 w-2 shrink-0">
                     <span className="absolute inset-0 rounded-full bg-[#4ADE80]" style={{ animation: 'fab-pulse 1.8s ease-out infinite' }} />
@@ -315,12 +308,12 @@ export default function ContactFab() {
           <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#F4C542]" aria-hidden />
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-7 sm:px-7 sm:pb-7">
           {/* ───────── MENIU ───────── */}
           {view === 'menu' && (
             <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-3">
-                <button type="button" onClick={callNow} style={enter(0)} className={`group ${primaryBtn} min-h-14 text-base sm:text-base`}>
+                <button type="button" onClick={callNow} style={enter(0)} className={`group ${primaryBtn} min-h-16 text-lg sm:min-h-14 sm:text-base`}>
                   <span className="text-[#F4C542] transition group-hover:[animation:fab-wiggle_.6s_ease]">
                     <Stroke d={ICON.phone} className="h-5 w-5" />
                   </span>
@@ -362,7 +355,7 @@ export default function ContactFab() {
                       type="button"
                       onClick={() => openForm(t.id)}
                       style={enter(3 + i)}
-                      className="group flex min-h-[4.25rem] flex-col items-start justify-center rounded-xl bg-white px-3.5 py-2.5 text-left ring-1 ring-[#DDE3D7] transition hover:-translate-y-0.5 hover:ring-[#1E4D3B]/50 active:scale-[.97]"
+                      className="group flex min-h-[5.25rem] flex-col items-start justify-center rounded-xl bg-white px-4 py-3 sm:min-h-[4.5rem] sm:px-3.5 sm:py-2.5 text-left ring-1 ring-[#DDE3D7] transition hover:-translate-y-0.5 hover:ring-[#1E4D3B]/50 active:scale-[.97]"
                     >
                       <span className="text-sm font-semibold text-[#17251F]">{t.id}</span>
                       <span className="text-xs text-[#17251F]/50">{t.hint}</span>
@@ -402,7 +395,7 @@ export default function ContactFab() {
 
                   <Field label="Spune-ne pe scurt ce ai nevoie" error={errors.message}>
                     <textarea
-                      className={`${input} min-h-32 resize-y`}
+                      className={`${input} min-h-44 resize-y sm:min-h-32`}
                       value={form.message}
                       onChange={(e) => set('message', e.target.value)}
                       required
@@ -455,7 +448,7 @@ export default function ContactFab() {
 
                   {formError && <p role="alert" className="rounded-lg bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700">{formError}</p>}
 
-                  <div className="sticky bottom-0 -mx-5 -mb-1 flex flex-col gap-3 bg-gradient-to-t from-[#FBFAF6] via-[#FBFAF6] to-[#FBFAF6]/0 px-5 pb-1 pt-5 sm:-mx-6 sm:px-6">
+                  <div className="sticky bottom-0 -mx-5 -mb-1 flex flex-col gap-3 bg-gradient-to-t from-[#FBFAF6] via-[#FBFAF6] to-[#FBFAF6]/0 px-5 pb-1 pt-6 sm:-mx-7 sm:px-7">
                     <button type="submit" disabled={pending} className={primaryBtn}>
                       {pending ? 'Se trimite…' : (<>Trimite cererea <Stroke d={ICON.send} className="h-4 w-4 text-[#F4C542]" /></>)}
                     </button>
