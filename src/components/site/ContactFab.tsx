@@ -566,7 +566,7 @@ export default function ContactFab() {
                   )}
                 </form>
                 <p className="mt-2.5 text-center text-[11px] leading-snug text-[#17251F]/45">
-                  Asistent AI, poate greși. Pentru prețuri și detalii exacte, vorbește cu echipa.
+                  Asistent AI, poate greși. Pentru prețuri și detalii exacte vorbește cu echipa.  Powered by vendormilk.online
                 </p>
               </div>
             </>
