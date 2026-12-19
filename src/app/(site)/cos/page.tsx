@@ -1,6 +1,6 @@
 /**
  * src/app/(site)/cos/page.tsx
- * Cart — list + summary + shipping + Checkout
+ * Cart — list + summary + Checkout button
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -9,7 +9,6 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import type { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
-import { SubmitButton } from '@/components/site/SubmitButton';
 
 export const metadata: Metadata = {
   title: 'Cart | vendormilk.online',
@@ -21,11 +20,7 @@ const CART_COOKIE = 'vm_cart';
 const MAX_QTY = 9999;
 const MAX_ITEMS = 50;
 
-const SHIPPING_THRESHOLD = 200;
-const SHIPPING_COST = 6;
-
-const press =
-  'select-none touch-manipulation transition-all duration-100 ease-out active:scale-[0.96] active:brightness-90 active:shadow-inner disabled:opacity-60 disabled:pointer-events-none';
+const press = 'transition duration-150 ease-out active:scale-[0.97] active:brightness-95';
 
 const visible: Prisma.ProductWhereInput = {
   isActive: true,
@@ -153,12 +148,6 @@ export default async function CosPage() {
   for (const l of lines) totals.set(l.currency, (totals.get(l.currency) ?? 0) + l.unit * l.q);
   const pieces = lines.reduce((a, l) => a + l.q, 0);
 
-  // Shipping pe moneda principală
-  const mainCurrency = [...totals.keys()][0] ?? 'RON';
-  const mainSubtotal = totals.get(mainCurrency) ?? 0;
-  const shipping = mainSubtotal > 0 && mainSubtotal < SHIPPING_THRESHOLD ? SHIPPING_COST : 0;
-  const finalTotal = mainSubtotal + shipping;
-
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="mx-auto max-w-6xl px-4 pb-20 pt-6 sm:px-6 lg:px-8">
@@ -206,6 +195,7 @@ export default async function CosPage() {
           </div>
         ) : (
           <form action={saveQuantities} className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            {/* Default submit (Enter key) */}
             <button type="submit" formNoValidate tabIndex={-1} aria-hidden="true" className="sr-only">
               Update
             </button>
@@ -225,6 +215,7 @@ export default async function CosPage() {
                       key={l.id}
                       className="grid grid-cols-1 gap-4 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_6.5rem_7rem] sm:items-center sm:px-5 sm:py-5"
                     >
+                      {/* Image + info */}
                       <div className="flex min-w-0 gap-3 sm:gap-4">
                         <Link
                           href={`/produse/${l.slug}`}
@@ -272,7 +263,8 @@ export default async function CosPage() {
                           <p className="mt-1 text-xs text-slate-500">
                             {money(l.unit)} {l.currency} / pc
                           </p>
-                          <SubmitButton
+                          <button
+                            type="submit"
                             formAction={removeItem}
                             formNoValidate
                             name="remove"
@@ -280,10 +272,11 @@ export default async function CosPage() {
                             className={`mt-1 -ml-1 px-1 py-1.5 text-xs font-medium text-slate-400 hover:text-red-600 ${press}`}
                           >
                             Remove
-                          </SubmitButton>
+                          </button>
                         </div>
                       </div>
 
+                      {/* Qty + subtotal: one row on mobile, grid columns on sm+ */}
                       <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 sm:contents">
                         <div className="flex items-center gap-3 sm:justify-center">
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">
@@ -313,20 +306,23 @@ export default async function CosPage() {
                 </ul>
               </div>
 
+              {/* List actions */}
               <div className="mt-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
-                <SubmitButton
+                <button
+                  type="submit"
                   formNoValidate
                   className={`h-11 border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:border-slate-400 hover:bg-slate-50 sm:h-10 ${press}`}
                 >
                   Update quantities
-                </SubmitButton>
-                <SubmitButton
+                </button>
+                <button
+                  type="submit"
                   formAction={clearCart}
                   formNoValidate
                   className={`h-11 border border-transparent px-2 text-sm font-medium text-slate-500 hover:text-red-600 sm:h-10 ${press}`}
                 >
                   Clear cart
-                </SubmitButton>
+                </button>
                 <Link
                   href="/produse"
                   className={`col-span-2 py-2 text-center text-sm font-medium text-slate-600 hover:text-slate-900 sm:col-span-1 sm:ml-auto sm:py-0 ${press}`}
@@ -348,62 +344,46 @@ export default async function CosPage() {
                       <dt className="text-slate-500">Items</dt>
                       <dd className="font-medium tabular-nums text-slate-900">{pieces} pcs</dd>
                     </div>
-
-                    <div className="space-y-2 border-t border-slate-100 pt-3">
-                      <div className="flex justify-between gap-4 text-slate-600">
-                        <dt>Subtotal</dt>
-                        <dd className="tabular-nums">{money(mainSubtotal)} {mainCurrency}</dd>
-                      </div>
-
-                      <div className="flex justify-between gap-4 text-slate-600">
-                        <dt>Shipping</dt>
-                        <dd className="tabular-nums">
-                          {shipping === 0 ? (
-                            <span className="font-medium text-emerald-600">Free</span>
-                          ) : (
-                            <>{money(shipping)} {mainCurrency}</>
-                          )}
-                        </dd>
-                      </div>
-
-                      <div className="flex items-baseline justify-between gap-4 border-t border-slate-100 pt-2">
-                        <dt className="font-medium text-slate-700">Total</dt>
+                    {[...totals.entries()].map(([cur, sum]) => (
+                      <div
+                        key={cur}
+                        className="flex items-baseline justify-between gap-4 border-t border-slate-100 pt-3"
+                      >
+                        <dt className="text-slate-500">Estimated total</dt>
                         <dd className="text-xl font-semibold tabular-nums text-slate-900">
-                          {money(finalTotal)}{' '}
-                          <span className="text-sm font-medium text-slate-500">{mainCurrency}</span>
+                          {money(sum)}{' '}
+                          <span className="text-sm font-medium text-slate-500">{cur}</span>
                         </dd>
                       </div>
-                    </div>
+                    ))}
                   </dl>
-
                   <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
-                    {shipping === 0
-                      ? 'Free shipping over 200 lei.'
-                      : 'Shipping 30 lei (typical for ~2 kg). Free over 200 lei.'}
+                    Base price. The final offer may differ.
                   </p>
 
-         <Link
-  href="/checkout"
-  className="mt-5 flex h-12 w-full items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white transition-all duration-100 ease-out hover:bg-slate-800 active:scale-[0.96] active:bg-slate-700 active:shadow-inner select-none touch-manipulation"
->
-  <svg
-    className="h-4 w-4"
-    fill="none"
-    viewBox="0 0 24 24"
-    stroke="currentColor"
-    strokeWidth={2}
-    aria-hidden="true"
-  >
-    <path
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
-    />
-  </svg>
-  Checkout
-</Link>
+                  {/* CHECKOUT — primary button */}
+                  <Link
+                    href="/checkout"
+                    className={`mt-5 flex h-12 w-full items-center justify-center gap-2 bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 ${press}`}
+                  >
+                    <svg
+                      className="h-4 w-4"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
+                      />
+                    </svg>
+                    Checkout
+                  </Link>
 
-                  {/* Request a quote */}
+                  {/* Request a quote — secondary button */}
                   <Link
                     href="/cerere-oferta"
                     className={`mt-3 flex h-11 w-full items-center justify-center border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 ${press}`}
