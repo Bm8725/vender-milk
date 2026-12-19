@@ -79,7 +79,7 @@ export default function TermeniSiConditiiPage() {
              dar nu putem garanta securitatea absolută a datelor transmise prin Internet. Modulele din aparatele vendor dispun de microcontrollere de tip 
             ARM Cortex-M3  cu criptare AES-256 și TLS 1.3 pentru comunicațiile GSM/Internet/GPS, firmware compilate cu ARMCC și certificate de securitate digitale.
             Folosim coduri sursa exclusive ale noastre și nu folosim librării open-source cu vulnerabilități cunoscute. De asemenea, app web face 
-            uzul cele mai noi tehnologii full stack Next.js  16.4.6 cu versionari git hub, versiunea curenta  a app fiind V0.9.13 BETA. 
+            uzul celor mai noi tehnologii full stack Next.js  16.4.6 cu versionari git hub si executate de serverele vercel cu SERVER ACTION * Frankfurt, Germany (West) - eu-central-1 - fra1,  versiunea curenta  a app fiind V0.9.13 BETA. 
 
         
           </p>
