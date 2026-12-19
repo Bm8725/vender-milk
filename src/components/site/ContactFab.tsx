@@ -303,7 +303,7 @@ export default function ContactFab() {
 
   const title =
     view === 'chat'
-      ? 'Asistent VendorMilk'
+      ? 'Asistent AI VendorMilk'
       : view === 'done'
         ? 'Mesaj trimis'
         : view === 'form'
