@@ -144,7 +144,7 @@ export default function HomePage() {
               className="vm-fade-up mt-6 max-w-xl text-lg leading-relaxed text-slate-600"
               style={{ '--d': '240ms' } as React.CSSProperties}
             >
-              Automate de lapte cu răcire controlată, plată cu cardul și monitorizare în timp real. Tu produci, noi ne ocupăm de tehnologie.
+              Automate de lapte cu răcire controlată, plată cu cardul și monitorizare în timp real bazat pe algoritmi AI. Tu produci, noi ne ocupăm de tehnologie.
             </p>
 
             <div className="vm-fade-up mt-8 flex flex-col gap-3 sm:flex-row" style={{ '--d': '360ms' } as React.CSSProperties}>

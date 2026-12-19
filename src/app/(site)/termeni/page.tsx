@@ -87,7 +87,22 @@ export default function TermeniSiConditiiPage() {
 
         <section>
           <h2 className="text-lg font-semibold text-slate-900">
-            4. Plăți Online
+            4. Inteligenta artificial si modul de utilizare
+          </h2>
+          <p className="mt-2">
+         Platforma utilizeaza inteligenta artificiala pentru o mai buna cooperare intre operatorii de automate si clientii finali. 
+         Aceasta inteligenta artificiala este bazata pe modelul Groq AI * bazat pe procesoare dediacte LPU model openai/gpt-oss-120b, care este antrenat pentru a raspunde la intrebari
+          legate de produsele si serviciile oferite de VendorMilk. Utilizatorii sunt incurajati sa foloseasca aceasta functie pentru a 
+          obtine informatii rapide si precise, dar trebuie sa fie constienti ca raspunsurile oferite sunt generate automat si nu inlocuiesc 
+          consultanta profesionala directa cu specialistii nostri. Antrenarea, filtrarea si integrarea modelului nostru de AI apartine noua in totalitate.
+        
+          </p>
+        </section>
+
+       
+        <section>
+          <h2 className="text-lg font-semibold text-slate-900">
+            5. Plăți Online
           </h2>
           <p className="mt-2">
             Tranzacțiile efectuate prin Platformă sunt procesate securizat prin{" 2xpay.online powered by  "}
@@ -100,7 +115,7 @@ export default function TermeniSiConditiiPage() {
 
         <section>
           <h2 className="text-lg font-semibold text-slate-900">
-            5. Proprietate Intelectuală și Date Personale
+            6. Proprietate Intelectuală și Date Personale
           </h2>
           <p className="mt-2">
             Software-ul, designul și marca <strong>VENDORMILK.online</strong> aparțin
