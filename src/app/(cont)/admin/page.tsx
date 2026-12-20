@@ -12,6 +12,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { Suspense } from 'react';
 import type { UserRole } from '@prisma/client';
 import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
@@ -22,6 +24,10 @@ import { Card, CardHeader, btn, inputCls } from '@/components/dashboard/ui';
 import LogoutButton from '../cont/LogoutButton';
 import type { OrgOverview } from '@/modules/dashboard/types';
 import LiveNotifications from '@/components/dashboard/LiveNotifications';
+import NavCloser from '@/components/dashboard/NavCloser';
+import NavProgress from '@/components/dashboard/NavProgress';
+import PendingButton from '@/components/dashboard/PendingButton';
+import ActionToast from '@/components/dashboard/ActionToast';
 
 /* ---------- Tipuri și constante ---------- */
 
@@ -70,6 +76,35 @@ const fmtDateTime = (d: Date) =>
 
 const fmtBadge = (n: number) => (n > 99 ? '99+' : String(n));
 
+/** CSS pentru pagina de admin: răspuns la clic, focus, deschidere details, animații meniu și badge */
+const ADMIN_CSS = `
+.vm-admin{-webkit-tap-highlight-color:transparent}
+.vm-admin :is(a,button,summary,label){touch-action:manipulation}
+.vm-admin :is(button,summary){transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease,transform .12s ease}
+.vm-admin :is(button,summary):active{transform:scale(.97)}
+.vm-admin button:disabled{cursor:wait}
+.vm-admin button:disabled:active{transform:none}
+.vm-admin :is(a,button,summary,input,select,textarea):focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.vm-admin #admin-nav:focus-visible ~ header label[for="admin-nav"]{outline:2px solid #2563eb;outline-offset:2px}
+.vm-admin details[open] > :not(summary){animation:vm-pop .18s cubic-bezier(.2,.8,.2,1)}
+.vm-admin .vm-fade{animation:vm-fade .22s ease-out}
+.vm-admin .vm-badge{animation:vm-badge .32s cubic-bezier(.2,.8,.2,1)}
+@media (max-width:1023px){
+  .vm-admin #admin-nav:checked ~ aside .vm-item{animation:vm-slide .34s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*28ms + 90ms)}
+  .vm-admin #admin-nav:checked ~ aside .vm-head{animation:vm-slide .3s cubic-bezier(.2,.8,.2,1) both;animation-delay:60ms}
+}
+@keyframes vm-pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes vm-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes vm-slide{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
+@keyframes vm-badge{0%{transform:scale(0)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes vm-load{from{width:0}to{width:85%}}
+.vm-admin .vm-bar-load{animation:vm-load 8s cubic-bezier(.1,.6,.2,1) forwards}
+.vm-admin .vm-bar-done{width:100%;opacity:0;transition:opacity .35s ease .15s}
+.vm-admin main{transition:opacity .2s ease}
+body[data-nav-pending] .vm-admin main{opacity:.6;transition:opacity .2s ease .15s}
+@media (prefers-reduced-motion:reduce){.vm-admin *{animation:none!important;transition:none!important}}
+`;
+
 function Chip({ className, children }: { className: string; children: React.ReactNode }) {
   return (
     <span className={`inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${className}`}>
@@ -105,15 +140,29 @@ async function requireSuperAdmin() {
   return user;
 }
 
+/* ---------- Mesaje după acțiuni ---------- */
+
+/** Mesaj scurt afișat ca toast după o acțiune (cookie de 30 de secunde, citit în pagină). */
+async function flash(kind: 'ok' | 'err', text: string) {
+  const jar = await cookies();
+  jar.set(
+    'vm_flash',
+    JSON.stringify({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, kind, text }),
+    { path: '/', maxAge: 30, httpOnly: false, sameSite: 'lax' },
+  );
+  revalidatePath('/admin'); // reîncarcă pagina ca mesajul să apară și când nu s-a schimbat nimic în date
+}
+
 /* ---------- Acțiuni de server ---------- */
 
 async function approveUser(formData: FormData) {
   'use server';
   const admin = await requireSuperAdmin();
   const userId = String(formData.get('userId') ?? '');
-  if (!userId || userId === admin.id) return; // nu te poți aproba singur
+  if (!userId) return;
+  if (userId === admin.id) return flash('err', 'Nu te poți aproba singur.'); // nu te poți aproba singur
   const target = await db.user.findUnique({ where: { id: userId } });
-  if (!target || target.approvalStatus !== 'PENDING') return;
+  if (!target || target.approvalStatus !== 'PENDING') return flash('err', 'Cererea nu mai este în așteptare.');
   await db.user.update({
     where: { id: userId },
     data: {
@@ -124,18 +173,22 @@ async function approveUser(formData: FormData) {
     },
   });
   revalidatePath('/admin');
+  await flash('ok', `${target.fullName ?? target.email} a fost aprobat.`);
 }
 
 async function rejectUser(formData: FormData) {
   'use server';
   const admin = await requireSuperAdmin();
   const userId = String(formData.get('userId') ?? '');
-  if (!userId || userId === admin.id) return;
-  await db.user.updateMany({
+  if (!userId) return;
+  if (userId === admin.id) return flash('err', 'Nu poți respinge propria cerere.');
+  const res = await db.user.updateMany({
     where: { id: userId, approvalStatus: 'PENDING' },
     data: { approvalStatus: 'REJECTED', approvedById: admin.id, approvedAt: new Date() },
   });
   revalidatePath('/admin');
+  if (res.count === 0) return flash('err', 'Cererea nu mai este în așteptare.');
+  await flash('ok', 'Cererea a fost respinsă.');
 }
 
 // Suspendă / reactivează o fermă fără să atingă setările individuale ale automatelor
@@ -145,11 +198,13 @@ async function setFarmSuspended(formData: FormData) {
   const orgId = String(formData.get('orgId') ?? '');
   const suspended = formData.get('suspended') === 'true';
   if (!orgId) return;
-  await db.organization.updateMany({
+  const res = await db.organization.updateMany({
     where: { id: orgId },
     data: { isSuspended: suspended, suspendedAt: suspended ? new Date() : null },
   });
   revalidatePath('/', 'layout');
+  if (res.count === 0) return flash('err', 'Ferma nu a fost găsită.');
+  await flash('ok', suspended ? 'Ferma a fost suspendată.' : 'Ferma a fost reactivată.');
 }
 
 // Oprire / pornire generală. Nu modifică starea fermelor sau a automatelor individuale.
@@ -163,6 +218,7 @@ async function setPlatformStopped(formData: FormData) {
     create: { id: 'global', allDevicesStopped: stopped, updatedById: admin.id },
   });
   revalidatePath('/', 'layout');
+  await flash('ok', stopped ? 'Platforma a fost oprită.' : 'Platforma a fost pornită.');
 }
 
 /** Șterge un utilizator (cu confirmare dublă pe frontend). Nu te poți șterge pe tine. */
@@ -171,22 +227,26 @@ async function deleteUser(formData: FormData) {
   const admin = await requireSuperAdmin();
   const userId = String(formData.get('userId') ?? '');
   const confirmText = String(formData.get('confirmText') ?? '').trim();
-  if (!userId || userId === admin.id) return;
+  if (!userId) return;
+  if (userId === admin.id) return flash('err', 'Nu te poți șterge singur.');
 
   const target = await db.user.findUnique({ where: { id: userId } });
-  if (!target) return;
+  if (!target) return flash('err', 'Utilizatorul nu mai există.');
 
   // Confirmare dublă: trebuie să tipărească exact email-ul sau "ȘTERGE"
-  if (confirmText !== target.email && confirmText !== 'ȘTERGE') return;
+  if (confirmText !== target.email && confirmText !== 'ȘTERGE') {
+    return flash('err', 'Textul de confirmare nu se potrivește. Utilizatorul nu a fost șters.');
+  }
 
   // Nu șterge ultimul Super Admin
   if (target.role === 'SUPER_ADMIN') {
     const superCount = await db.user.count({ where: { role: 'SUPER_ADMIN' } });
-    if (superCount <= 1) return;
+    if (superCount <= 1) return flash('err', 'Nu poți șterge ultimul Super Admin.');
   }
 
   await db.user.delete({ where: { id: userId } });
   revalidatePath('/admin');
+  await flash('ok', 'Utilizatorul a fost șters.');
 }
 
 /** Șterge o fermă (organizație). Confirmare dublă. */
@@ -201,10 +261,12 @@ async function deleteOrganization(formData: FormData) {
     where: { id: orgId },
     include: { _count: { select: { users: true, devices: true } } },
   });
-  if (!org) return;
+  if (!org) return flash('err', 'Ferma nu mai există.');
 
   // Confirmare dublă: tipărește numele fermei sau "ȘTERGE"
-  if (confirmText !== org.name && confirmText !== 'ȘTERGE') return;
+  if (confirmText !== org.name && confirmText !== 'ȘTERGE') {
+    return flash('err', 'Textul de confirmare nu se potrivește. Ferma nu a fost ștearsă.');
+  }
 
   // Opțional: refuză dacă are automate (sau forțează – aici permitem, cu avertisment pe UI)
   // Dacă vrei să blochezi: if (org._count.devices > 0) return;
@@ -215,6 +277,7 @@ async function deleteOrganization(formData: FormData) {
 
   revalidatePath('/admin');
   revalidatePath('/', 'layout');
+  await flash('ok', 'Ferma a fost ștearsă.');
 }
 
 /* ---------- Secțiunea: Prezentare ---------- */
@@ -445,15 +508,15 @@ async function renderFerme(q: string, platformStopped: boolean) {
                 <div className="flex gap-2 sm:shrink-0">
                   <form action={rejectUser} className="flex-1 sm:flex-none">
                     <input type="hidden" name="userId" value={u.id} />
-                    <button type="submit" className={`${btn.secondary} w-full justify-center`}>
+                    <PendingButton className={`${btn.secondary} w-full justify-center`} pendingText="Se respinge…">
                       Respinge
-                    </button>
+                    </PendingButton>
                   </form>
                   <form action={approveUser} className="flex-1 sm:flex-none">
                     <input type="hidden" name="userId" value={u.id} />
-                    <button type="submit" className={`${btn.primary} w-full justify-center`}>
+                    <PendingButton className={`${btn.primary} w-full justify-center`} pendingText="Se aprobă…">
                       Aprobă
-                    </button>
+                    </PendingButton>
                   </form>
                 </div>
               </li>
@@ -509,9 +572,9 @@ async function renderFerme(q: string, platformStopped: boolean) {
                       <form action={setFarmSuspended}>
                         <input type="hidden" name="orgId" value={o.id} />
                         <input type="hidden" name="suspended" value="false" />
-                        <button type="submit" className={`${btn.primary} w-full justify-center`}>
+                        <PendingButton className={`${btn.primary} w-full justify-center`} pendingText="Se reactivează…">
                           Reactivează ferma
-                        </button>
+                        </PendingButton>
                       </form>
                     ) : (
                       <details>
@@ -524,12 +587,12 @@ async function renderFerme(q: string, platformStopped: boolean) {
                           </p>
                           <input type="hidden" name="orgId" value={o.id} />
                           <input type="hidden" name="suspended" value="true" />
-                          <button
-                            type="submit"
+                          <PendingButton
                             className="w-full rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+                            pendingText="Se suspendă…"
                           >
                             Confirmă suspendarea
-                          </button>
+                          </PendingButton>
                         </form>
                       </details>
                     )}
@@ -554,12 +617,12 @@ async function renderFerme(q: string, platformStopped: boolean) {
                             className={`${inputCls} mt-1`}
                           />
                         </label>
-                        <button
-                          type="submit"
+                        <PendingButton
                           className="w-full rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                          pendingText="Se șterge…"
                         >
                           Confirmă ștergerea definitivă
-                        </button>
+                        </PendingButton>
                       </form>
                     </details>
                   </div>
@@ -596,7 +659,7 @@ async function renderFerme(q: string, platformStopped: boolean) {
                 {users.map((u) => {
                   const [label, cls] = APPROVAL[u.approvalStatus] ?? [u.approvalStatus, 'border-slate-200 bg-slate-50 text-slate-600'];
                   return (
-                    <tr key={u.id}>
+                    <tr key={u.id} className="transition-colors hover:bg-slate-50/60">
                       <td className="max-w-[16rem] px-5 py-2.5">
                         <p className="truncate font-medium text-slate-900">{u.fullName ?? '—'}</p>
                         <p className="truncate text-xs text-slate-500">{u.email}</p>
@@ -623,12 +686,12 @@ async function renderFerme(q: string, platformStopped: boolean) {
                               placeholder={u.email}
                               className={`${inputCls} text-xs`}
                             />
-                            <button
-                              type="submit"
+                            <PendingButton
                               className="w-full rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+                              pendingText="Se șterge…"
                             >
                               Confirmă ștergerea
-                            </button>
+                            </PendingButton>
                           </form>
                         </details>
                       </td>
@@ -696,9 +759,9 @@ async function renderSetari(platformStopped: boolean, platformUpdatedAt: Date | 
             {platformStopped ? (
               <form action={setPlatformStopped}>
                 <input type="hidden" name="stopped" value="false" />
-                <button type="submit" className={`${btn.primary} w-full justify-center sm:w-auto`}>
+                <PendingButton className={`${btn.primary} w-full justify-center sm:w-auto`} pendingText="Se pornește…">
                   Pornește platforma
-                </button>
+                </PendingButton>
               </form>
             ) : (
               <details className="relative">
@@ -713,12 +776,12 @@ async function renderSetari(platformStopped: boolean, platformUpdatedAt: Date | 
                     Toate automatele din toate fermele primesc comanda de oprire la următorul semnal. La pornire revin la starea de dinainte.
                   </p>
                   <input type="hidden" name="stopped" value="true" />
-                  <button
-                    type="submit"
+                  <PendingButton
                     className="w-full rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+                    pendingText="Se oprește…"
                   >
                     Confirmă oprirea generală
-                  </button>
+                  </PendingButton>
                 </form>
               </details>
             )}
@@ -797,6 +860,7 @@ export default async function ContPage({
   ]);
   const totalNotifications = alertCount + pendingCount + newRfqCount + ordersToProcess;
   const platformStopped = platformRow?.allDevicesStopped ?? false;
+  const flashRaw = (await cookies()).get('vm_flash')?.value;
 
   const firstName = dbUser.fullName?.split(' ')[0] ?? 'Partener';
   const orgName = dbUser.organization?.name ?? 'Fără fermă alocată';
@@ -809,13 +873,14 @@ export default async function ContPage({
       : tab === 'setari'
         ? await renderSetari(platformStopped, platformRow?.updatedAt ?? null)
         : await renderPrezentare(firstName, orgName, dbUser.role, platformStopped);
-const adminNav: NavItem[] = [
-  { href: '/admin', label: 'Prezentare', icon: 'dashboard', tab: 'prezentare' },
-  { href: '/admin/automate', label: 'Automate', icon: 'machine' },
-  { href: '/admin/alerte', label: 'Alerte', icon: 'bell', badge: alertCount || undefined, tone: 'red' },
-  { href: '/admin/shop', label: 'VendorMilk Shop', icon: 'vendormilk' },
-  { href: '/admin/x2pay', label: 'x2pay', icon: 'x2pay' },
-];
+
+  const adminNav: NavItem[] = [
+    { href: '/admin', label: 'Prezentare', icon: 'dashboard', tab: 'prezentare' },
+    { href: '/admin/automate', label: 'Automate', icon: 'machine' },
+    { href: '/admin/alerte', label: 'Alerte', icon: 'bell', badge: alertCount || undefined, tone: 'red' },
+    { href: '/admin/shop', label: 'VendorMilk Shop', icon: 'vendormilk' },
+    { href: '/admin/x2pay', label: 'x2pay', icon: 'x2pay' },
+  ];
 
   const businessNav: NavItem[] = [
     { href: '/admin/vanzari', label: 'Vânzări', icon: 'chart' },
@@ -826,42 +891,55 @@ const adminNav: NavItem[] = [
     { href: '/admin?tab=setari', label: 'Setări platformă', icon: 'settings', tab: 'setari' },
   ];
 
-  const renderItem = (item: NavItem) => {
+  /** index = poziția în meniu, folosit doar pentru animația în cascadă la deschiderea meniului pe mobil */
+  const renderItem = (item: NavItem, index: number) => {
+    const stagger = { '--i': index } as React.CSSProperties;
+
     if (item.soon) {
       return (
         <div
           key={item.label}
+          style={stagger}
           aria-disabled="true"
-          className="flex cursor-not-allowed items-center justify-between rounded-xl px-3 py-3 text-sm font-medium text-slate-400 lg:py-2.5"
+          className="vm-item flex cursor-not-allowed items-center justify-between rounded-xl px-3 py-3 text-sm font-medium text-slate-400 lg:py-2.5"
         >
           <span className="flex items-center gap-3">
-            <DIcon name={item.icon} className="h-4 w-4" />
+            <DIcon name={item.icon} className="h-4 w-4 shrink-0" />
             {item.label}
           </span>
           <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">curând</span>
         </div>
       );
     }
+
     const isActive = item.tab === tab;
+
     return (
       <Link
         key={item.label}
         href={item.href}
+        style={stagger}
         aria-current={isActive ? 'page' : undefined}
         className={
-          'flex items-center justify-between rounded-xl px-3 py-3 text-sm transition duration-150 active:scale-[0.98] lg:py-2.5 ' +
+          'vm-item group relative flex items-center justify-between rounded-xl px-3 py-3 text-sm transition-[background-color,color,transform] duration-150 active:scale-[0.98] lg:py-2.5 ' +
           (isActive
-            ? 'bg-blue-50 font-semibold text-blue-700'
-            : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900')
+            ? 'bg-blue-50 font-semibold text-blue-700 before:absolute before:bottom-2 before:left-0 before:top-2 before:w-[3px] before:rounded-full before:bg-blue-600 active:bg-blue-100'
+            : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 active:bg-slate-100')
         }
       >
-        <span className="flex items-center gap-3">
-          <DIcon name={item.icon} className="h-4 w-4" />
-          {item.label}
+        <span className="flex min-w-0 items-center gap-3">
+          <DIcon
+            name={item.icon}
+            className={
+              'h-4 w-4 shrink-0 transition-colors duration-150 ' +
+              (isActive ? 'text-blue-600' : 'text-slate-400 group-hover:text-slate-600')
+            }
+          />
+          <span className="truncate">{item.label}</span>
         </span>
         {item.badge !== undefined && (
           <span
-            className={`min-w-[1.25rem] rounded-full px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-white ${
+            className={`vm-badge ml-2 min-w-[1.25rem] shrink-0 rounded-full px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-white ${
               item.tone === 'red' ? 'bg-red-600' : 'bg-blue-600'
             }`}
           >
@@ -873,7 +951,14 @@ const adminNav: NavItem[] = [
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="vm-admin min-h-screen bg-slate-50">
+      <style dangerouslySetInnerHTML={{ __html: ADMIN_CSS }} />
+      <Suspense fallback={null}>
+        <NavCloser />
+        <NavProgress />
+      </Suspense>
+      <ActionToast flash={flashRaw} />
+
       <input
         key={tab}
         id="admin-nav"
@@ -887,17 +972,19 @@ const adminNav: NavItem[] = [
           <label
             htmlFor="admin-nav"
             aria-hidden="true"
-            className="relative -ml-2 flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500"
+            className="relative -ml-2 flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-xl text-slate-700 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-90 active:bg-slate-200"
           >
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M4 7h16M4 12h16M4 17h16" />
             </svg>
             {totalNotifications > 0 && (
-              <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white" />
+              <span className="vm-badge absolute -right-0.5 -top-0.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none tabular-nums text-white ring-2 ring-white">
+                {fmtBadge(totalNotifications)}
+              </span>
             )}
           </label>
 
-          <Link href="/admin" className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Link href="/admin" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg transition-opacity active:opacity-70">
             <span className="truncate text-base font-bold tracking-tight text-slate-900">
               vendormilk.<span className="text-red-600">online</span>
             </span>
@@ -912,16 +999,17 @@ const adminNav: NavItem[] = [
         </div>
       </header>
 
+      {/* Fundal întunecat: apăsarea oriunde în afara meniului îl închide */}
       <label
         htmlFor="admin-nav"
         aria-hidden="true"
-        className="invisible fixed inset-0 z-40 bg-slate-900/40 opacity-0 transition-[opacity,visibility] duration-200 peer-checked:visible peer-checked:opacity-100 motion-reduce:transition-none lg:hidden"
+        className="invisible fixed inset-0 z-40 cursor-pointer bg-slate-900/40 opacity-0 backdrop-blur-[2px] transition-[opacity,visibility] duration-300 ease-out peer-checked:visible peer-checked:opacity-100 motion-reduce:transition-none lg:hidden"
       />
 
-      <aside className="invisible fixed inset-y-0 left-0 z-50 flex w-[85%] max-w-xs -translate-x-full flex-col border-r border-slate-200 bg-white pt-[env(safe-area-inset-top)] shadow-xl transition-[transform,visibility] duration-200 ease-out peer-checked:visible peer-checked:translate-x-0 motion-reduce:transition-none lg:visible lg:w-64 lg:max-w-none lg:translate-x-0 lg:pt-0 lg:shadow-none">
-        <div className="border-b border-slate-100 p-5">
+      <aside className="invisible fixed inset-y-0 left-0 z-50 flex w-[85%] max-w-xs -translate-x-full flex-col border-r border-slate-200 bg-white pt-[env(safe-area-inset-top)] shadow-2xl transition-[transform,visibility] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] peer-checked:visible peer-checked:translate-x-0 motion-reduce:transition-none lg:visible lg:w-64 lg:max-w-none lg:translate-x-0 lg:pt-0 lg:shadow-none">
+        <div className="vm-head border-b border-slate-100 p-5">
           <div className="flex items-start justify-between gap-2">
-            <Link href="/admin" className="group min-w-0 flex-1 focus:outline-none">
+            <Link href="/admin" className="group min-w-0 flex-1 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
               <span className="block truncate text-lg font-bold leading-tight tracking-tight text-slate-900">
                 vendormilk.<span className="text-red-600">online</span>
               </span>
@@ -932,7 +1020,7 @@ const adminNav: NavItem[] = [
 
             <label
               htmlFor="admin-nav"
-              className="-mr-2 -mt-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 lg:hidden"
+              className="-mr-2 -mt-1 flex h-9 w-9 shrink-0 cursor-pointer select-none items-center justify-center rounded-xl text-slate-500 transition-[background-color,transform] duration-150 hover:bg-slate-100 active:scale-90 active:bg-slate-200 lg:hidden"
             >
               <span className="sr-only">Închide meniul</span>
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -946,14 +1034,16 @@ const adminNav: NavItem[] = [
           </div>
         </div>
 
-        <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+        <nav className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-3 py-4">
           <div>
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Ferma ta</p>
-            <div className="mt-2 space-y-1">{adminNav.map(renderItem)}</div>
+            <div className="mt-2 space-y-1">{adminNav.map((item, i) => renderItem(item, i))}</div>
           </div>
           <div>
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Afacere</p>
-            <div className="mt-2 space-y-1">{businessNav.map(renderItem)}</div>
+            <div className="mt-2 space-y-1">
+              {businessNav.map((item, i) => renderItem(item, adminNav.length + i))}
+            </div>
           </div>
         </nav>
 
@@ -970,7 +1060,7 @@ const adminNav: NavItem[] = [
           <div className="flex items-center gap-2">
             <Link
               href="/"
-              className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+              className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-medium text-slate-600 transition-[background-color,transform] duration-150 hover:bg-slate-50 active:scale-[0.97] active:bg-slate-100"
             >
               Site public
             </Link>
@@ -994,11 +1084,13 @@ const adminNav: NavItem[] = [
               </p>
             </div>
           )}
-          {content}
+
+          {/* key={tab}: conținutul apare cu un fade scurt când schimbi secțiunea */}
+          <div key={tab} className="vm-fade">
+            {content}
+          </div>
         </main>
       </div>
-
-
     </div>
   );
 }
