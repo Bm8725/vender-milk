@@ -1,5 +1,10 @@
 /**
  * src/components/layout/NavbarClient.tsx
+ * Navigarea completă:
+ *  - Desktop: bară lată, în trei zone (logo | linkuri centrate cu subliniere care alunecă | coș, cont, ofertă),
+ *    cu separatoare fine, progres de citire pe muchia de sus și meniu de cont structurat.
+ *  - Telefon: bară plutitoare sus (se ascunde la derulare în jos) cu coș și buton care se transformă în X;
+ *    meniul se deschide pe tot ecranul, în cerc, din colțul dreapta-sus (vezi MobileMenu).
  */
 'use client';
 
@@ -15,8 +20,31 @@ import { initials, pathActive, type NavUser } from './nav-shared';
 
 export type { NavUser } from './nav-shared';
 
+function RoLangMark() {
+  return (
+    <span
+      title="Limba română"
+      aria-label="Limba română"
+      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-900/10 bg-white px-2.5 shadow-sm"
+    >
+      <span className="h-3.5 w-5 overflow-hidden rounded-[3px] ring-1 ring-slate-900/15">
+        <svg viewBox="0 0 3 2" className="block h-full w-full" aria-hidden="true">
+          <rect width="1" height="2" fill="#002B7F" />
+          <rect x="1" width="1" height="2" fill="#FCD116" />
+          <rect x="2" width="1" height="2" fill="#CE1126" />
+        </svg>
+      </span>
+      <span className="text-[11px] font-semibold tracking-[0.14em] text-slate-600">RO</span>
+    </span>
+  );
+}
+
+/* ---------- Coș: numărul de produse din cookie ---------- */
+
+// Același nume ca în pagina de produs și în pagina coșului
 const CART_COOKIE = 'vm_cart';
 
+// Numărul de produse distincte din coș (cookie-ul e citibil din browser, fără date sensibile)
 function readCartCount(): number {
   try {
     const entry = document.cookie.split('; ').find((c) => c.startsWith(`${CART_COOKIE}=`));
@@ -37,19 +65,31 @@ function CartLink({ count, active, size = 'md' }: { count: number; active: boole
       aria-label={label}
       title={label}
       aria-current={active ? 'page' : undefined}
-      className={`relative inline-flex shrink-0 items-center justify-center transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+      className={`relative inline-flex shrink-0 items-center justify-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
         size === 'md'
-          ? `h-11 w-11 rounded-xl ${count > 0 ? 'text-rose-600' : 'text-slate-800'} ${active ? 'bg-slate-100' : 'hover:bg-slate-50'}`
-          : `h-11 w-11 rounded-xl ${active ? 'bg-slate-100 text-slate-950' : 'text-slate-800 hover:bg-slate-100/70'}`
+          ? `h-10 w-10 rounded-lg ${
+              count > 0
+                ? `text-rose-600 hover:bg-rose-50 ${active ? 'bg-rose-50' : ''}`
+                : active
+                  ? 'bg-slate-100 text-slate-950'
+                  : 'text-slate-800 hover:bg-slate-50'
+            }`
+          : `h-9 w-9 rounded-lg ${active ? 'bg-slate-900/[0.06] text-slate-950' : 'text-slate-800 hover:bg-slate-100/80'}`
       }`}
     >
-      <svg viewBox="0 0 24 24" className="h-[22px] w-[22px]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 4h2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.2h8.1a1.5 1.5 0 0 0 1.5-1.1L20 8H6.1" />
         <circle cx="9.5" cy="19.5" r="1.3" />
         <circle cx="17" cy="19.5" r="1.3" />
       </svg>
       {count > 0 && (
-        <span className="vmnav-pop absolute -right-1.5 -top-1.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-semibold text-white ring-2 ring-white">
+        <span
+          key={count}
+          aria-hidden="true"
+          className={`vmnav-pop absolute -right-1 -top-1 flex h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white ${
+            size === 'md' ? 'bg-rose-600' : 'bg-blue-600'
+          }`}
+        >
           {count > 99 ? '99+' : count}
         </span>
       )}
@@ -60,13 +100,15 @@ function CartLink({ count, active, size = 'md' }: { count: number; active: boole
 const navCss = `
 @keyframes vmnav-shine { 0% { transform: translateX(-130%); } 60%, 100% { transform: translateX(230%); } }
 @keyframes vmnav-drop { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
-@keyframes vmnav-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.2); } 100% { transform: scale(1); } }
+@keyframes vmnav-blob { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(30px, -24px) scale(1.12); } }
+@keyframes vmnav-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
 .vmnav-shine { position: relative; overflow: hidden; }
 .vmnav-shine::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%); transform: translateX(-130%); animation: vmnav-shine 3.6s ease-in-out infinite; }
 .vmnav-drop { animation: vmnav-drop .22s cubic-bezier(.2,.7,.2,1) both; transform-origin: top right; }
-.vmnav-pop { animation: vmnav-pop .4s cubic-bezier(.2,.7,.2,1) both; }
+.vmnav-blob { animation: vmnav-blob 14s ease-in-out infinite; }
+.vmnav-pop { animation: vmnav-pop .35s cubic-bezier(.2,.7,.2,1) both; }
 .vmnav-progress { transform: scaleX(var(--vm-progress, 0)); }
-@media (prefers-reduced-motion: reduce) { .vmnav-shine::after, .vmnav-drop, .vmnav-pop { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vmnav-shine::after, .vmnav-drop, .vmnav-blob, .vmnav-pop { animation: none; } }
 `;
 
 export default function NavbarClient({ user }: { user: NavUser | null }) {
@@ -74,9 +116,9 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
   const router = useRouter();
 
   const [scrolled, setScrolled] = useState(false);
-  const [hiddenTop, setHiddenTop] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [hiddenTop, setHiddenTop] = useState(false); // bara de sus de pe telefon
+  const [menuOpen, setMenuOpen] = useState(false); // meniul de cont (desktop)
+  const [mobileOpen, setMobileOpen] = useState(false); // meniul de telefon
   const [signingOut, setSigningOut] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [ind, setInd] = useState<{ left: number; width: number } | null>(null);
@@ -90,6 +132,8 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
   const target = hover ?? activeHref;
   const cartActive = pathname === '/cos' || pathname.startsWith('/cos/');
 
+  // Numărul de produse din coș: la încărcare, la schimbarea paginii, la revenirea în fereastră
+  // și periodic cât timp pagina e vizibilă (adăugarea în coș nu schimbă ruta)
   useEffect(() => {
     const sync = () => setCartCount(readCartCount());
     sync();
@@ -105,6 +149,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
     };
   }, [pathname]);
 
+  // Scroll: umbră, progres de citire, ascunderea barei de sus pe telefon
   useEffect(() => {
     let lastY = window.scrollY;
     let ticking = false;
@@ -134,6 +179,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, [pathname]);
 
+  // Indicatorul (sublinierea) care alunecă sub linkurile din desktop
   useEffect(() => {
     const measure = () => {
       const el = target ? linkRefs.current[target] : null;
@@ -144,12 +190,14 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
     return () => window.removeEventListener('resize', measure);
   }, [target, scrolled]);
 
+  // La schimbarea paginii se închid meniurile
   useEffect(() => {
     setMenuOpen(false);
     setMobileOpen(false);
     setHiddenTop(false);
   }, [pathname]);
 
+  // Meniul de cont (desktop): click în afară sau Escape
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -166,6 +214,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
     };
   }, [menuOpen]);
 
+  // Dacă ecranul devine lat (rotire, redimensionare), meniul de telefon se închide
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 1024px)');
     const onChange = () => { if (mq.matches) setMobileOpen(false); };
@@ -176,7 +225,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
   const closeMobile = useCallback(() => setMobileOpen(false), []);
 
   const toggleMobile = () => {
-    try { navigator.vibrate?.(6); } catch { /* ignore */ }
+    try { navigator.vibrate?.(8); } catch { /* nu peste tot e disponibil */ }
     setMobileOpen((o) => !o);
   };
 
@@ -201,7 +250,9 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
       <header className="sticky top-0 z-50 hidden lg:block">
         <div
           className={`mx-auto transition-all duration-300 ease-out ${
-            scrolled ? 'max-w-[90rem] px-6 pt-2 xl:px-8' : 'max-w-[100rem] px-6 pt-4 xl:px-10'
+            scrolled
+              ? 'max-w-[90rem] px-6 pt-2 xl:px-8'
+              : 'max-w-[100rem] px-6 pt-4 xl:px-10'
           }`}
         >
           <nav
@@ -212,10 +263,12 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                 : 'h-[4.5rem] border-slate-200 px-6 shadow-sm shadow-slate-900/5 xl:px-8'
             }`}
           >
+            {/* Progres de citire, pe muchia de sus a barei */}
             <span className="pointer-events-none absolute inset-x-0 top-0 h-[2px] overflow-hidden rounded-t-xl" aria-hidden="true">
               <span className="vmnav-progress block h-full origin-left bg-slate-950" />
             </span>
 
+            {/* Zona 1: logo */}
             <Link
               href="/"
               className={`shrink-0 origin-left justify-self-start rounded-lg transition-transform duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
@@ -226,7 +279,11 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
               <Logo />
             </Link>
 
-            <ul className="relative flex items-center justify-center gap-1 self-stretch" onMouseLeave={() => setHover(null)}>
+            {/* Zona 2: linkuri, centrate, cu sublinierea care alunecă */}
+            <ul
+              className="relative flex items-center justify-center gap-1 self-stretch"
+              onMouseLeave={() => setHover(null)}
+            >
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute bottom-0 h-0.5 rounded-full bg-slate-950 transition-[left,width,opacity] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]"
@@ -248,7 +305,9 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                       onBlur={() => setHover(null)}
                       aria-current={active ? 'page' : undefined}
                       className={`relative flex items-center px-4 text-[14px] tracking-[-0.005em] transition-colors focus:outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-900 ${
-                        active ? 'font-semibold text-slate-950' : 'font-medium text-slate-600 hover:text-slate-950'
+                        active
+                          ? 'font-semibold text-slate-950'
+                          : 'font-medium text-slate-600 hover:text-slate-950'
                       }`}
                     >
                       {l.label}
@@ -258,6 +317,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
               })}
             </ul>
 
+            {/* Zona 3: coș, cont, ofertă */}
             <div className="flex shrink-0 items-center gap-1.5 justify-self-end">
               <CartLink count={cartCount} active={cartActive} />
 
@@ -276,9 +336,11 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-900 text-[11px] font-bold tracking-[0.04em] text-white">
                       {initials(user)}
                     </span>
+
                     <span className="max-w-[9rem] truncate text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
                       {user.name || 'Cont'}
                     </span>
+
                     <NavIcon
                       name="chevron"
                       className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 group-hover:text-slate-600 ${
@@ -292,16 +354,20 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                       role="menu"
                       className="vmnav-drop absolute right-0 z-40 mt-2.5 w-72 origin-top-right overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10"
                     >
+                      {/* Antet: cine e conectat */}
                       <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/80 px-4 py-3.5">
                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold tracking-[0.04em] text-white">
                           {initials(user)}
                         </span>
                         <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-slate-950">{user.name || 'Administrator'}</span>
+                          <span className="block truncate text-sm font-semibold text-slate-950">
+                            {user.name || 'Administrator'}
+                          </span>
                           <span className="block truncate text-xs text-slate-500">{user.email}</span>
                         </span>
                       </div>
 
+                      {/* Acțiuni */}
                       <div className="p-1.5">
                         <Link
                           href="/admin"
@@ -322,6 +388,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                         </Link>
                       </div>
 
+                      {/* Subsol: deconectare */}
                       <div className="border-t border-slate-100 p-1.5">
                         <button
                           type="button"
@@ -355,6 +422,7 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
                 </Link>
               )}
 
+              {/* separator între acțiunile de cont și apelul principal */}
               <span className="mx-1 h-7 w-px bg-slate-200" aria-hidden="true" />
 
               <Link
@@ -368,33 +436,53 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
         </div>
       </header>
 
-      {/* ================= MOBIL ================= */}
+         {/* ================= MOBIL ================= */}
       <header
-        className={`sticky top-0 w-full transition-all duration-300 ease-out lg:hidden ${
-          mobileOpen ? 'z-[70]' : 'z-50'
-        } ${hiddenTop && !mobileOpen ? '-translate-y-full' : 'translate-y-0'}`}
+        className={`sticky top-0 w-full transition-transform duration-300 lg:hidden ${mobileOpen ? 'z-[70]' : 'z-50'} translate-y-0 /* ${
+          hiddenTop && !mobileOpen ? '-translate-y-full' : 'translate-y-0'
+        } */`}
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div
-          className={`flex h-[60px] w-full items-center justify-between px-4 transition-all duration-300 ${
+          className={`flex h-14 w-full items-center justify-between gap-2 px-4 transition-colors duration-300 ${
             mobileOpen
-              ? 'bg-transparent'
+              ? 'border-b border-transparent bg-transparent'
               : scrolled
-                ? 'border-b border-slate-200/60 bg-white/90 shadow-[0_1px_10px_-2px_rgba(0,0,0,0.06)] backdrop-blur-2xl'
-                : 'border-b border-slate-200/40 bg-white/80 backdrop-blur-xl'
+                ? 'border-b border-slate-900/10 bg-white/95 shadow-sm shadow-slate-900/5 backdrop-blur-xl'
+                : 'border-b border-slate-900/[0.06] bg-white/85 backdrop-blur-xl'
           }`}
         >
           <Link
             href="/"
             onClick={closeMobile}
-            className={`shrink-0 transition-all duration-300 ${mobileOpen ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100'}`}
-            aria-label="Acasă"
+            className="shrink-0 rounded-lg transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+            aria-label="Vender-MLK, pagina principală"
           >
             <Logo />
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {user && !mobileOpen && (
+              <Link
+                href="/admin"
+                title={user.email}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[11px] font-semibold tracking-[0.04em] text-slate-900 transition hover:bg-slate-200/80 active:scale-95"
+              >
+                {initials(user)}
+              </Link>
+            )}
+
             {!mobileOpen && <CartLink count={cartCount} active={cartActive} size="sm" />}
+
+            <Link
+              href={ctaLink.href}
+              tabIndex={mobileOpen ? -1 : 0}
+              className={`hidden h-8 items-center rounded-lg bg-slate-900 px-3 text-xs font-medium text-white transition-all duration-200 hover:bg-slate-800 active:scale-95 min-[380px]:inline-flex ${
+                mobileOpen ? 'pointer-events-none scale-95 opacity-0' : 'opacity-100'
+              }`}
+            >
+              Ofertă
+            </Link>
 
             <button
               ref={burgerRef}
@@ -403,28 +491,31 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
               aria-expanded={mobileOpen}
               aria-controls="meniu-mobil"
               aria-label={mobileOpen ? 'Închide meniul' : 'Deschide meniul'}
-              className={`relative flex h-11 w-11 items-center justify-center rounded-2xl transition-all duration-300 active:scale-90 ${
-                mobileOpen ? 'bg-slate-900 text-white shadow-lg shadow-slate-900/20' : 'text-slate-800 hover:bg-slate-100'
+              className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+                mobileOpen
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-800 hover:bg-slate-100'
               }`}
             >
-              <span className="relative block h-[15px] w-[18px]">
+              <span className="relative block h-3.5 w-4" aria-hidden="true">
                 <span
-                  className="absolute left-0 top-0 h-[1.8px] w-full rounded-full bg-current transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]"
-                  style={{ transform: mobileOpen ? 'translateY(6.6px) rotate(45deg)' : 'translateY(0)' }}
+                  className="absolute left-0 top-0 h-[1.6px] w-4 rounded-full bg-current transition-transform duration-300"
+                  style={{ transform: mobileOpen ? 'translateY(6px) rotate(45deg)' : 'none' }}
                 />
                 <span
-                  className="absolute left-0 top-[6.6px] h-[1.8px] w-full rounded-full bg-current transition-all duration-200"
-                  style={{ opacity: mobileOpen ? 0 : 1, transform: mobileOpen ? 'scaleX(0)' : 'scaleX(1)' }}
+                  className="absolute left-0 top-[6px] h-[1.6px] w-4 rounded-full bg-current transition-all duration-200"
+                  style={{ opacity: mobileOpen ? 0 : 1, transform: mobileOpen ? 'scaleX(0.3)' : 'none' }}
                 />
                 <span
-                  className="absolute left-0 top-[13.2px] h-[1.8px] w-full rounded-full bg-current transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]"
-                  style={{ transform: mobileOpen ? 'translateY(-6.6px) rotate(-45deg)' : 'translateY(0)' }}
+                  className="absolute left-0 top-[12px] h-[1.6px] w-4 rounded-full bg-current transition-transform duration-300"
+                  style={{ transform: mobileOpen ? 'translateY(-6px) rotate(-45deg)' : 'none' }}
                 />
               </span>
             </button>
           </div>
         </div>
       </header>
+
 
       <MobileMenu
         open={mobileOpen}
