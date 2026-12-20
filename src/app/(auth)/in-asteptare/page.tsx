@@ -20,9 +20,7 @@ async function Continut() {
         <div className="w-full max-w-[400px] mx-auto">
           {/* Brand Logo */}
           <div className="flex items-center gap-2.5 mb-10">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-lg shadow-md shadow-blue-600/25">
-              V
-            </div>
+
             <span className="text-lg font-bold tracking-tight text-slate-900">
               vendormilk<span className="text-blue-600">.online</span>
             </span>
