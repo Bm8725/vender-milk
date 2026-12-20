@@ -1,154 +1,145 @@
+/**
+ * src/components/layout/MobileMenu.tsx
+ */
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ctaLink, legalLinks, mobileNav, type NavItem } from '@/lib/brand';
+import { navLinks, ctaLink } from '@/lib/brand';
 import { initials, pathActive, type NavUser } from './nav-shared';
 
-const ORIGIN = 'calc(100% - 2.75rem) calc(env(safe-area-inset-top, 0px) + 2.25rem)';
-const childActive = (pathname: string, href: string) => !href.includes('?') && pathActive(pathname, href);
-const itemActive = (pathname: string, item: NavItem) =>
-  Boolean((item.href && pathActive(pathname, item.href)) || item.children?.some((c) => childActive(pathname, c.href)));
-
-export default function MobileMenu({
-  open,
-  onClose,
-  user,
-  onSignOut,
-  signingOut,
-  buttonRef,
-}: {
+interface MobileMenuProps {
   open: boolean;
   onClose: () => void;
   user: NavUser | null;
   onSignOut: () => void;
   signingOut: boolean;
   buttonRef: React.RefObject<HTMLButtonElement | null>;
-}) {
+}
+
+export default function MobileMenu({ open, onClose, user, onSignOut, signingOut }: MobileMenuProps) {
+  const menuRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
-  const panelRef = useRef<HTMLDivElement>(null);
-  const wasOpen = useRef(false);
-  const [expanded, setExpanded] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.body.style.overflow = open ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    const current = mobileNav.find((it) => it.children && itemActive(pathname, it));
-    setExpanded(current ? current.label : null);
-  }, [open, pathname]);
-
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return onClose();
-      if (e.key !== 'Tab') return;
-      const inside = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? []).filter(
-        (el) => !el.closest('[inert]')
-      );
-      const nodes = [buttonRef.current, ...inside].filter(Boolean) as HTMLElement[];
-      if (!nodes.length) return;
-      const [first, last] = [nodes[0], nodes[nodes.length - 1]];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    const t = setTimeout(() => panelRef.current?.querySelector<HTMLElement>('a[href], button')?.focus(), 380);
-    return () => { clearTimeout(t); window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
-  }, [open, onClose, buttonRef]);
-
-  useEffect(() => {
-    if (wasOpen.current && !open) buttonRef.current?.focus();
-    wasOpen.current = open;
-  }, [open, buttonRef]);
-
-  const reveal = (i: number) => ({
-    className: `transition-all duration-500 ease-[cubic-bezier(0.2,0.7,0.2,1)] ${open ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'}`,
-    style: { transitionDelay: open ? `${160 + i * 40}ms` : '0ms' } as React.CSSProperties,
-  });
-
-  const rowBase = 'flex w-full items-center justify-between py-4 text-left transition active:bg-slate-900/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900';
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   return (
-    <div id="meniu-mobil" role="dialog" aria-modal="true" aria-label="Meniu" aria-hidden={!open} className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-white lg:hidden" style={{ clipPath: open ? `circle(170% at ${ORIGIN})` : `circle(0px at ${ORIGIN})`, visibility: open ? 'visible' : 'hidden', transition: `clip-path ${open ? '0.65s' : '0.45s'} cubic-bezier(0.7, 0, 0.2, 1), visibility 0s linear ${open ? '0s' : '0.45s'}` }}>
-      <div ref={panelRef} className="mx-auto flex min-h-full max-w-xl flex-col px-6" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5rem)', paddingBottom: 'calc(2rem + env(safe-area-inset-bottom, 0px))' }}>
-        <nav aria-label="Meniu mobil">
-          <ul className="divide-y divide-slate-900/10 border-y border-slate-900/10">
-            {mobileNav.map((item, i) => {
-              const active = itemActive(pathname, item);
-              const isOpen = expanded === item.label;
-              const r = reveal(i);
-              const label = <span className={`text-[1.05rem] tracking-[-0.01em] ${active ? 'font-bold text-slate-950' : 'font-medium text-slate-900'}`}>{item.label}</span>;
+    <div
+      id="meniu-mobil"
+      className={`fixed inset-0 z-[65] lg:hidden ${open ? 'pointer-events-auto' : 'pointer-events-none'}`}
+      aria-hidden={!open}
+    >
+      <div
+        className={`absolute inset-0 bg-white/90 backdrop-blur-2xl transition-opacity duration-500 ${open ? 'opacity-100' : 'opacity-0'}`}
+        onClick={onClose}
+      />
 
+      <div
+        className="absolute right-4 top-4 h-11 w-11 origin-center rounded-full bg-slate-900 transition-transform duration-700 ease-[cubic-bezier(0.4,0,0.2,1)]"
+        style={{
+          transform: open ? 'scale(80)' : 'scale(1)',
+          opacity: open ? 1 : 0,
+        }}
+      />
+
+      <div
+        ref={menuRef}
+        className={`absolute inset-0 flex flex-col pt-[env(safe-area-inset-top,0px)] transition-all duration-500 ease-out ${
+          open ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4'
+        }`}
+        style={{ transitionDelay: open ? '150ms' : '0ms' }}
+      >
+        <div className="h-[60px]" />
+
+        <nav className="flex-1 overflow-y-auto px-6 pt-6">
+          <ul className="space-y-1">
+            {navLinks.map((link) => {
+              const active = pathActive(pathname, link.href);
               return (
-                <li key={item.label} className={r.className} style={r.style}>
-                  {item.children ? (
-                    <>
-                      <button type="button" onClick={() => setExpanded(isOpen ? null : item.label)} aria-expanded={isOpen} aria-controls={`sub-${i}`} className={rowBase}>
-                        {label}
-                        <span aria-hidden="true" className="text-base font-normal text-slate-500">{isOpen ? '−' : '+'}</span>
-                      </button>
-                      <div id={`sub-${i}`} className={`grid transition-[grid-template-rows] duration-300 ease-out ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
-                        <div className="overflow-hidden">
-                          <ul inert={!isOpen} className="mb-3 space-y-1 border-l border-slate-900/15 pl-4">
-                            {item.children.map((c) => {
-                              const ca = childActive(pathname, c.href);
-                              return (
-                                <li key={c.label}>
-                                  <Link href={c.href} onClick={onClose} aria-current={ca ? 'page' : undefined} className={`block py-2 text-[0.95rem] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${ca ? 'font-semibold text-slate-950' : 'text-slate-600 hover:text-slate-950'}`}>{c.label}</Link>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <Link href={item.href ?? '/'} onClick={onClose} aria-current={active ? 'page' : undefined} className={rowBase}>
-                      {label}
-                      {active && <span className="h-1.5 w-1.5 rounded-full bg-slate-950" aria-hidden="true" />}
-                    </Link>
-                  )}
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    onClick={onClose}
+                    className={`flex items-center rounded-2xl px-4 py-3.5 text-[17px] font-medium transition-colors ${
+                      active ? 'bg-slate-100 text-slate-950' : 'text-slate-700 active:bg-slate-50'
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
                 </li>
               );
             })}
           </ul>
+
+          <div className="mt-6 px-2">
+            <Link
+              href={ctaLink.href}
+              onClick={onClose}
+              className="flex h-12 items-center justify-center rounded-2xl bg-slate-950 text-base font-semibold text-white active:scale-[0.98]"
+            >
+              {ctaLink.label}
+            </Link>
+          </div>
         </nav>
 
-        <div className={`${reveal(mobileNav.length).className} mt-6`} style={reveal(mobileNav.length).style}>
-          <Link href={ctaLink.href} onClick={onClose} className="flex items-center justify-center rounded-xl bg-slate-950 px-6 py-3.5 text-sm font-semibold text-white transition active:scale-[0.98] hover:bg-slate-800">{ctaLink.label}</Link>
-        </div>
-
-        <div className={`${reveal(mobileNav.length + 1).className} mt-4`} style={reveal(mobileNav.length + 1).style}>
+        <div className="border-t border-slate-200/70 px-6 py-5">
           {user ? (
-            <div className="rounded-xl border border-slate-900/10 bg-slate-50/60 p-4">
+            <div className="space-y-3">
               <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-950 text-xs font-bold text-white">{initials(user)}</span>
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">
+                  {initials(user)}
+                </span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-950">{user.name || 'Contul meu'}</p>
+                  <p className="truncate text-sm font-semibold text-slate-950">{user.name || 'Cont'}</p>
                   <p className="truncate text-xs text-slate-500">{user.email}</p>
                 </div>
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <Link href="/bun-venit" onClick={onClose} className="rounded-lg bg-slate-950 px-4 py-2.5 text-center text-sm font-semibold text-white transition active:scale-95 hover:bg-slate-800">Contul meu</Link>
-                <button type="button" onClick={onSignOut} disabled={signingOut} className="rounded-lg border border-slate-900/15 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 transition active:scale-95 hover:bg-slate-50 disabled:opacity-50">{signingOut ? 'Se deconectează...' : 'Deconectare'}</button>
+
+              <div className="flex gap-2">
+                <Link
+                  href="/admin"
+                  onClick={onClose}
+                  className="flex-1 rounded-xl bg-slate-100 py-3 text-center text-sm font-medium text-slate-900 active:bg-slate-200"
+                >
+                  Administrare
+                </Link>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  disabled={signingOut}
+                  className="flex-1 rounded-xl bg-rose-50 py-3 text-sm font-medium text-rose-600 active:bg-rose-100 disabled:opacity-50"
+                >
+                  {signingOut ? '...' : 'Deconectare'}
+                </button>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <Link href="/login" onClick={onClose} className="rounded-xl border border-slate-900/15 bg-white px-4 py-3 text-center text-sm font-semibold text-slate-900 transition active:scale-95 hover:bg-slate-50">Autentificare</Link>
-              <Link href="/inregistrare" onClick={onClose} className="rounded-xl bg-slate-950 px-4 py-3 text-center text-sm font-semibold text-white transition active:scale-95 hover:bg-slate-800">Creează cont</Link>
-            </div>
+            <Link
+              href="/login"
+              onClick={onClose}
+              className="flex h-12 items-center justify-center rounded-2xl border border-slate-200 text-base font-semibold text-slate-900 active:bg-slate-50"
+            >
+              Autentificare
+            </Link>
           )}
         </div>
 
-        <ul className={`${reveal(mobileNav.length + 2).className} mt-auto flex flex-wrap justify-center gap-x-4 gap-y-1 pt-8 text-[11px] text-slate-400`} style={reveal(mobileNav.length + 2).style}>
-          {legalLinks.map((l) => (
-            <li key={l.href}><Link href={l.href} onClick={onClose} className="transition hover:text-slate-950">{l.label}</Link></li>
-          ))}
-        </ul>
+        <div style={{ height: 'env(safe-area-inset-bottom, 0px)' }} />
       </div>
     </div>
   );
