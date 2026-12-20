@@ -132,6 +132,8 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
   const target = hover ?? activeHref;
   const cartActive = pathname === '/cos' || pathname.startsWith('/cos/');
 
+  const burgerRef = useRef<HTMLButtonElement>(null);
+
   // Numărul de produse din coș: la încărcare, la schimbarea paginii, la revenirea în fereastră
   // și periodic cât timp pagina e vizibilă (adăugarea în coș nu schimbă ruta)
   useEffect(() => {
