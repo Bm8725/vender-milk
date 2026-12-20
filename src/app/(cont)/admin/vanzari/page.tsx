@@ -1,15 +1,24 @@
 /**
  * src/app/(cont)/admin/vanzari/page.tsx
- * Vânzări — dashboard pentru SUPER_ADMIN: comenzi online (magazin) + vânzări automate (IoT).
- * Totul se calculează pe server, direct din Prisma. Temă light / dark / auto.
+ * Vânzări — dashboard SUPER_ADMIN: comenzi magazin + automate IoT.
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
-import { auth } from '@/lib/auth';
-import { db } from '@/lib/db';
 import { ThemeShell, ThemeToggle } from '@/components/admin/ThemeShell';
-import { parseMonth, proformaNumber, currentMonth } from '@/lib/proforma';
+import AnimatedNumber from '@/components/admin/AnimatedNumber';
+import { requireSuperAdmin } from '@/lib/admin-guard';
+import { db } from '@/lib/db';
+import {
+  parsePeriod,
+  proformaNumber,
+  pickGran,
+  bucketKey,
+  bucketKeys,
+  bucketLabel,
+  fmtDay,
+  type Period,
+  type Gran,
+} from '@/lib/period';
 
 export const metadata: Metadata = {
   title: 'Vânzări | Admin vendormilk.online',
@@ -17,8 +26,7 @@ export const metadata: Metadata = {
 };
 export const dynamic = 'force-dynamic';
 
-/* ---------- temă (variabile CSS) ---------- */
-
+/* ---------- temă ---------- */
 const LIGHT_VARS = `
   --bg:#f8fafc; --surface:#ffffff; --soft:#f1f5f9; --line:#e2e8f0; --line2:#f1f5f9;
   --t1:#0f172a; --t2:#475569; --t3:#94a3b8;
@@ -57,6 +65,8 @@ const THEME_CSS = `
 .vz .vz-t3{color:var(--t3)}
 .vz .vz-pos{color:var(--pos)}
 .vz .vz-neg{color:var(--neg)}
+.vz .vz-skel{background:linear-gradient(90deg,var(--soft) 25%,var(--line) 50%,var(--soft) 75%);background-size:200% 100%;animation:vz-shimmer 1.4s infinite}
+@keyframes vz-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 .vz [data-s],.vz [data-p]{--c:var(--c-pending)}
 .vz [data-s="PENDING_PAYMENT"],.vz [data-p="UNPAID"]{--c:var(--c-warn)}
 .vz [data-s="CONFIRMED"]{--c:var(--c-info)}
@@ -71,15 +81,6 @@ const THEME_CSS = `
 `;
 
 /* ---------- config ---------- */
-
-const RANGES = [
-  { key: '7', label: '7 zile', days: 7 },
-  { key: '30', label: '30 zile', days: 30 },
-  { key: '90', label: '90 zile', days: 90 },
-  { key: '365', label: '12 luni', days: 365 },
-  { key: 'all', label: 'Tot', days: null },
-] as const;
-
 const STATUS_LABEL: Record<string, string> = {
   PENDING: 'În așteptare',
   PENDING_PAYMENT: 'Așteaptă plata',
@@ -100,24 +101,10 @@ const PAY_STATUS_LABEL: Record<string, string> = {
 const METHOD_LABEL: Record<string, string> = { CARD: 'Card online', COD: 'Ramburs' };
 
 /* ---------- helpers ---------- */
-
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 const money = (n: number) =>
   n.toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const int = (n: number) => n.toLocaleString('ro-RO', { maximumFractionDigits: 0 });
-const fmtDate = (d: Date) =>
-  d.toLocaleDateString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const dayKey = (d: Date) => d.toISOString().slice(0, 10);
-const monthKey = (d: Date) => d.toISOString().slice(0, 7);
-
-async function requireSuperAdmin() {
-  const { data: session } = await auth.getSession();
-  const email = session?.user?.email;
-  if (!email) redirect('/login');
-  const user = await db.user.findUnique({ where: { email } });
-  if (!user || user.role !== 'SUPER_ADMIN' || user.approvalStatus !== 'APPROVED') redirect('/');
-  return user;
-}
 
 type CurTotals = {
   count: number;
@@ -128,25 +115,26 @@ type CurTotals = {
 };
 
 /* ---------- UI ---------- */
-
 function Kpi({
   label,
   value,
   unit,
   hint,
   delta,
+  decimals = 2,
 }: {
   label: string;
-  value: string;
+  value: number;
   unit?: string;
   hint?: string;
   delta?: number | null;
+  decimals?: number;
 }) {
   return (
     <div className="vz-card min-w-0 border p-4 sm:p-5">
       <p className="vz-t2 text-[11px] font-semibold uppercase tracking-wider">{label}</p>
       <p className="vz-t1 mt-2 break-words text-xl font-semibold tabular-nums tracking-tight sm:text-2xl">
-        {value}
+        <AnimatedNumber value={value} decimals={decimals} />
         {unit && <span className="vz-t2 ml-1.5 text-xs font-medium">{unit}</span>}
       </p>
       {(delta != null || hint) && (
@@ -197,22 +185,19 @@ function PanelLink({ href, children }: { href: string; children: React.ReactNode
 }
 
 /* ---------- pagina ---------- */
-
 export default async function SalesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ perioada?: string; luna?: string }>;
+  searchParams: Promise<{ perioada?: string; de?: string; pana?: string; gran?: string }>;
 }) {
   await requireSuperAdmin();
 
   const sp = await searchParams;
-  const range = RANGES.find((r) => r.key === sp.perioada) ?? RANGES[1];
-  const now = new Date();
-  const since = range.days ? new Date(now.getTime() - range.days * 86_400_000) : null;
-  const prevSince = since && range.days ? new Date(since.getTime() - range.days * 86_400_000) : null;
+  const period = parsePeriod(sp);
+  const spanDays = period.fromDay ? Math.round((period.to.getTime() - period.from!.getTime()) / 86_400_000) : null;
+  const gran: Gran = pickGran(sp.gran, spanDays);
 
-  const inRange = since ? { gte: since } : undefined;
-  const month = parseMonth(sp.luna);
+  const inRange = period.from ? { gte: period.from, lt: period.to } : undefined;
 
   const [orders, items, prevGroups, saleAgg, posGroups, topDeviceRows, unpaidInvoices, openRfqs] =
     await Promise.all([
@@ -248,10 +233,13 @@ export default async function SalesPage({
           order: { select: { currency: true } },
         },
       }),
-      prevSince && since
+      period.prev
         ? db.order.groupBy({
             by: ['currency'],
-            where: { createdAt: { gte: prevSince, lt: since }, status: { not: 'CANCELLED' } },
+            where: {
+              createdAt: { gte: period.prev.from, lt: period.prev.to },
+              status: { not: 'CANCELLED' },
+            },
             _sum: { totalAmount: true },
           })
         : Promise.resolve([]),
@@ -286,7 +274,7 @@ export default async function SalesPage({
     : [];
   const deviceById = new Map(devices.map((d) => [d.id, d]));
 
-  /* --- totaluri pe monedă (fără comenzi anulate) --- */
+  /* --- totaluri pe monedă --- */
   const byCur = new Map<string, CurTotals>();
   const statusCount: Record<string, number> = {};
   for (const o of orders) {
@@ -307,21 +295,19 @@ export default async function SalesPage({
   const otherCurrencies = [...byCur.entries()].filter(([c]) => c !== primary);
 
   const prevValue = num(prevGroups.find((g) => g.currency === primary)?._sum.totalAmount);
-  const delta = prevSince && prevValue > 0 ? ((cur.value - prevValue) / prevValue) * 100 : null;
+  const delta = period.prev && prevValue > 0 ? ((cur.value - prevValue) / prevValue) * 100 : null;
   const avg = cur.count ? cur.value / cur.count : 0;
   const cancelled = statusCount.CANCELLED ?? 0;
 
-  /* --- serie pentru grafic (monedă principală) --- */
-  const useMonths = !range.days || range.days > 90;
+  /* --- serie grafic --- */
   const series = new Map<string, number>();
-  if (!useMonths && since) {
-    for (let t = new Date(since); t <= now; t = new Date(t.getTime() + 86_400_000)) {
-      series.set(dayKey(t), 0);
-    }
+  if (period.fromDay) {
+    for (const k of bucketKeys(period.fromDay, period.toDay, gran)) series.set(k, 0);
   }
   for (const o of orders) {
     if (o.status === 'CANCELLED' || o.currency !== primary) continue;
-    const k = useMonths ? monthKey(o.createdAt) : dayKey(o.createdAt);
+    const day = o.createdAt.toISOString().slice(0, 10);
+    const k = bucketKey(day, gran);
     series.set(k, (series.get(k) ?? 0) + num(o.totalAmount));
   }
   const bars = [...series.entries()].sort((a, b) => a[0].localeCompare(b[0]));
@@ -337,7 +323,7 @@ export default async function SalesPage({
     methods.set(o.paymentMethod, m);
   }
 
-  /* --- top produse (monedă principală) --- */
+  /* --- top produse --- */
   const products = new Map<string, { name: string; sku: string; qty: number; value: number }>();
   for (const it of items) {
     if (it.order.currency !== primary) continue;
@@ -359,30 +345,32 @@ export default async function SalesPage({
   const posFailed = posGroups.find((g) => g.status === 'FAILED')?._count ?? 0;
   const posPending = posGroups.find((g) => g.status === 'PENDING')?._count ?? 0;
 
-  /* --- încasări pe firmă și aparat (lună calendaristică) --- */
-  const [allDevices, monthSales, monthProformas] = await Promise.all([
-    db.device.findMany({
-      orderBy: { publicName: 'asc' },
-      select: {
-        id: true,
-        publicName: true,
-        serialNumber: true,
-        city: true,
-        organizationId: true,
-        organization: { select: { id: true, name: true, cui: true } },
-      },
-    }),
-    db.saleLog.groupBy({
-      by: ['deviceId', 'paymentMethod'],
-      where: { soldAt: { gte: month.start, lt: month.end } },
-      _count: true,
-      _sum: { amountPaid: true, litersDispensed: true },
-    }),
-    db.invoice.findMany({
-      where: { invoiceNumber: { startsWith: `PRF-${month.key}-` } },
-      select: { invoiceNumber: true, amount: true, isPaid: true },
-    }),
-  ]);
+  /* --- încasări pe firmă (doar dacă perioada e lună calendaristică) --- */
+  const [allDevices, monthSales, monthProformas] = period.monthKey
+    ? await Promise.all([
+        db.device.findMany({
+          orderBy: { publicName: 'asc' },
+          select: {
+            id: true,
+            publicName: true,
+            serialNumber: true,
+            city: true,
+            organizationId: true,
+            organization: { select: { id: true, name: true, cui: true } },
+          },
+        }),
+        db.saleLog.groupBy({
+          by: ['deviceId', 'paymentMethod'],
+          where: { soldAt: inRange },
+          _count: true,
+          _sum: { amountPaid: true, litersDispensed: true },
+        }),
+        db.invoice.findMany({
+          where: { invoiceNumber: { startsWith: `PRF-${period.monthKey}-` } },
+          select: { invoiceNumber: true, amount: true, isPaid: true },
+        }),
+      ])
+    : [[], [], []];
 
   type DevRow = {
     id: string;
@@ -457,17 +445,20 @@ export default async function SalesPage({
   const orgGroups = [...groups.values()].sort((a, b) => b.total - a.total);
   const monthTotal = orgGroups.reduce((a, g) => a + g.total, 0);
   const proformaByNo = new Map(monthProformas.map((p) => [p.invoiceNumber, p]));
-  const canGoNext = month.next <= currentMonth();
-  const monthHref = (m: string) => `/admin/vanzari?perioada=${range.key}&luna=${m}`;
 
   const recent = orders.slice(0, 15);
+  const href = (extra?: Record<string, string>) => {
+    const q = new URLSearchParams(period.qs);
+    if (extra) for (const [k, v] of Object.entries(extra)) q.set(k, v);
+    return `/admin/vanzari?${q}`;
+  };
 
   return (
     <ThemeShell>
       <style dangerouslySetInnerHTML={{ __html: THEME_CSS }} />
 
       <div className="mx-auto max-w-7xl px-4 pb-20 pt-5 sm:px-6 lg:px-8">
-        {/* bară de sus: înapoi + temă */}
+        {/* bară de sus */}
         <div className="mb-6 flex items-center justify-between gap-3">
           <Link
             href="/admin"
@@ -488,67 +479,75 @@ export default async function SalesPage({
           <div>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Vânzări</h1>
             <p className="vz-t2 mt-2 text-sm">
-              Comenzi din magazin și vânzări de la automate.{' '}
-              {since ? `Din ${fmtDate(since)} până azi.` : 'Toată perioada.'}
+              Comenzi din magazin și vânzări de la automate. {period.label}.
             </p>
           </div>
           <nav
             aria-label="Perioadă"
             className="vz-card -mx-4 flex overflow-x-auto border-x-0 border-y text-sm sm:mx-0 sm:border"
           >
-            {RANGES.map((r) => {
-              const active = r.key === range.key;
+            {['7', '30', '90', 'luna', 'luna-trecuta', 'an', 'tot'].map((k) => {
+              const active = period.key === k;
               return (
                 <Link
-                  key={r.key}
-                  href={`/admin/vanzari?perioada=${r.key}&luna=${month.key}`}
+                  key={k}
+                  href={`/admin/vanzari?perioada=${k}`}
                   aria-current={active ? 'page' : undefined}
                   className={`flex-1 whitespace-nowrap px-3.5 py-2.5 text-center font-medium transition ${
                     active ? 'vz-active' : 'vz-t2 vz-hover'
                   }`}
                 >
-                  {r.label}
+                  {{
+                    '7': '7 zile',
+                    '30': '30 zile',
+                    '90': '90 zile',
+                    luna: 'Luna aceasta',
+                    'luna-trecuta': 'Luna trecută',
+                    an: 'Anul acesta',
+                    tot: 'Tot',
+                  }[k]}
                 </Link>
               );
             })}
           </nav>
         </div>
 
-        {/* KPI-uri comenzi */}
+        {/* KPI-uri */}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Kpi
             label="Valoare comenzi"
-            value={money(cur.value)}
+            value={cur.value}
             unit={primary}
             delta={delta}
-            hint={prevSince ? 'vs perioada anterioară' : undefined}
+            hint={period.prev ? `vs ${period.prev.label}` : undefined}
           />
           <Kpi
             label="Încasat"
-            value={money(cur.paid)}
+            value={cur.paid}
             unit={primary}
             hint={cur.value ? `${((cur.paid / cur.value) * 100).toFixed(0)}% din valoare` : undefined}
           />
           <Kpi
             label="De încasat"
-            value={money(cur.outstanding)}
+            value={cur.outstanding}
             unit={primary}
             hint="ramburs și carduri neplătite"
           />
           <Kpi
             label="Comenzi"
-            value={int(cur.count)}
+            value={cur.count}
+            decimals={0}
             hint={cancelled ? `${int(cancelled)} anulate` : 'fără anulări'}
           />
-          <Kpi label="Valoare medie comandă" value={money(avg)} unit={primary} />
-          <Kpi label="Transport facturat" value={money(cur.shipping)} unit={primary} />
+          <Kpi label="Valoare medie comandă" value={avg} unit={primary} />
+          <Kpi label="Transport facturat" value={cur.shipping} unit={primary} />
           <Kpi
             label="Facturi neplătite"
-            value={money(num(unpaidInvoices._sum.amount))}
+            value={num(unpaidInvoices._sum.amount)}
             unit="RON"
             hint={`${int(unpaidInvoices._count)} facturi`}
           />
-          <Kpi label="Cereri de ofertă deschise" value={int(openRfqs)} hint="noi sau în analiză" />
+          <Kpi label="Cereri de ofertă deschise" value={openRfqs} decimals={0} hint="noi sau în analiză" />
         </div>
 
         {otherCurrencies.length > 0 && (
@@ -560,9 +559,26 @@ export default async function SalesPage({
           </p>
         )}
 
-        {/* grafic + metode plată */}
+        {/* grafic + metode */}
         <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <Panel title={`Valoare comenzi pe ${useMonths ? 'lună' : 'zi'} (${primary})`}>
+          <Panel
+            title={`Valoare comenzi pe ${gran === 'zi' ? 'zi' : gran === 'saptamana' ? 'săptămână' : 'lună'} (${primary})`}
+            action={
+              period.fromDay && (
+                <div className="flex gap-1 text-xs">
+                  {(['zi', 'saptamana', 'luna'] as const).map((g) => (
+                    <Link
+                      key={g}
+                      href={href({ gran: g })}
+                      className={`px-2 py-1 ${gran === g ? 'vz-active' : 'vz-t2 vz-hover'}`}
+                    >
+                      {g === 'zi' ? 'Zi' : g === 'saptamana' ? 'Săpt.' : 'Lună'}
+                    </Link>
+                  ))}
+                </div>
+              )
+            }
+          >
             {bars.length === 0 || cur.value === 0 ? (
               <Empty>Nu există comenzi în această perioadă.</Empty>
             ) : (
@@ -571,16 +587,16 @@ export default async function SalesPage({
                   {bars.map(([k, v]) => (
                     <div
                       key={k}
-                      title={`${k}: ${money(v)} ${primary}`}
+                      title={`${bucketLabel(k, gran)}: ${money(v)} ${primary}`}
                       className="vz-fill min-w-px flex-1"
                       style={{ height: `${Math.max(v > 0 ? 2 : 0, (v / maxBar) * 100)}%` }}
                     />
                   ))}
                 </div>
                 <div className="vz-t3 mt-2 flex justify-between gap-2 text-[11px] tabular-nums">
-                  <span>{bars[0][0]}</span>
+                  <span>{bars[0] ? bucketLabel(bars[0][0], gran) : ''}</span>
                   <span className="hidden sm:inline">maxim {money(maxBar)}</span>
-                  <span>{bars[bars.length - 1][0]}</span>
+                  <span>{bars.at(-1) ? bucketLabel(bars.at(-1)![0], gran) : ''}</span>
                 </div>
               </>
             )}
@@ -660,12 +676,13 @@ export default async function SalesPage({
         <div className="mt-10">
           <h2 className="mb-4 text-lg font-semibold tracking-tight">Vânzări de la automate</h2>
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <Kpi label="Încasări automate" value={money(iotRevenue)} unit="RON" />
-            <Kpi label="Lapte vândut" value={money(iotLiters)} unit="litri" />
-            <Kpi label="Tranzacții" value={int(iotSales)} />
+            <Kpi label="Încasări automate" value={iotRevenue} unit="RON" />
+            <Kpi label="Lapte vândut" value={iotLiters} unit="litri" />
+            <Kpi label="Tranzacții" value={iotSales} decimals={0} />
             <Kpi
               label="Plăți POS"
-              value={int(posApproved)}
+              value={posApproved}
+              decimals={0}
               hint={`${int(posFailed)} eșuate · ${int(posPending)} în curs`}
             />
           </div>
@@ -676,7 +693,6 @@ export default async function SalesPage({
                 <Empty>Nicio vânzare de la automate în această perioadă.</Empty>
               ) : (
                 <>
-                  {/* desktop / tabletă */}
                   <div className="hidden overflow-x-auto md:block">
                     <table className="w-full text-left text-sm">
                       <thead className="vz-t2 text-[11px] font-semibold uppercase tracking-wider">
@@ -712,7 +728,6 @@ export default async function SalesPage({
                     </table>
                   </div>
 
-                  {/* mobil */}
                   <ul className="vz-div divide-y md:hidden">
                     {topDeviceRows.map((r) => {
                       const d = deviceById.get(r.deviceId);
@@ -742,153 +757,120 @@ export default async function SalesPage({
           </div>
         </div>
 
-        {/* încasări pe firmă și aparat */}
-        <div className="mt-10">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
+        {/* încasări pe firmă — doar pentru lună calendaristică */}
+        {period.monthKey && (
+          <div className="mt-10">
+            <div className="mb-4">
               <h2 className="text-lg font-semibold tracking-tight">Încasări pe firmă și aparat</h2>
               <p className="vz-t2 mt-1 text-sm">
-                Total în {month.label}:{' '}
+                Total în {period.label}:{' '}
                 <span className="vz-t1 font-medium tabular-nums">{money(monthTotal)} RON</span>
               </p>
             </div>
-            <nav aria-label="Luna de raportare" className="vz-card inline-flex items-stretch self-start border text-sm">
-              <Link
-                href={monthHref(month.prev)}
-                aria-label="Luna anterioară"
-                className="vz-t2 vz-hover flex w-10 items-center justify-center transition"
-              >
-                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4l-6 6 6 6" />
-                </svg>
-              </Link>
-              <span className="vz-bd min-w-36 border-x px-3 py-2 text-center font-medium capitalize">
-                {month.label}
-              </span>
-              {canGoNext ? (
-                <Link
-                  href={monthHref(month.next)}
-                  aria-label="Luna următoare"
-                  className="vz-t2 vz-hover flex w-10 items-center justify-center transition"
-                >
-                  <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 4l6 6-6 6" />
-                  </svg>
-                </Link>
-              ) : (
-                <span className="vz-t3 flex w-10 items-center justify-center" aria-hidden="true">
-                  <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 4l6 6-6 6" />
-                  </svg>
-                </span>
-              )}
-            </nav>
-          </div>
 
-          {orgGroups.length === 0 ? (
-            <Panel title="Firme">
-              <Empty>Nu există aparate înregistrate.</Empty>
-            </Panel>
-          ) : (
-            <div className="space-y-6">
-              {orgGroups.map((g) => {
-                const no = g.orgId ? proformaNumber(month.key, g.orgId) : null;
-                const pf = no ? proformaByNo.get(no) : undefined;
-                return (
-                  <section key={g.key} className="vz-card min-w-0 border">
-                    <div className="vz-bd flex flex-col gap-3 border-b px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                      <div className="min-w-0">
-                        <h3 className="truncate font-semibold">{g.name}</h3>
-                        <p className="vz-t2 text-xs">
-                          {g.cui ? `CUI ${g.cui} · ` : ''}
-                          {int(g.rows.length)} {g.rows.length === 1 ? 'aparat' : 'aparate'}
-                        </p>
-                      </div>
-                      <div className="flex items-center justify-between gap-4 sm:justify-end">
-                        <div className="sm:text-right">
-                          <p className="text-lg font-semibold tabular-nums">
-                            {money(g.total)} <span className="vz-t2 text-xs font-medium">RON</span>
-                          </p>
-                          <p className="vz-t2 text-xs tabular-nums">
-                            card {money(g.card)} · numerar {money(g.cash)}
+            {orgGroups.length === 0 ? (
+              <Panel title="Firme">
+                <Empty>Nu există aparate înregistrate.</Empty>
+              </Panel>
+            ) : (
+              <div className="space-y-6">
+                {orgGroups.map((g) => {
+                  const no = g.orgId ? proformaNumber(period, g.orgId) : null;
+                  const pf = no ? proformaByNo.get(no) : undefined;
+                  return (
+                    <section key={g.key} className="vz-card min-w-0 border">
+                      <div className="vz-bd flex flex-col gap-3 border-b px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                        <div className="min-w-0">
+                          <h3 className="truncate font-semibold">{g.name}</h3>
+                          <p className="vz-t2 text-xs">
+                            {g.cui ? `CUI ${g.cui} · ` : ''}
+                            {int(g.rows.length)} {g.rows.length === 1 ? 'aparat' : 'aparate'}
                           </p>
                         </div>
-                        {g.orgId && (
-                          <Link
-                            href={`/admin/vanzari/proforma?firma=${g.orgId}&luna=${month.key}`}
-                            className="vz-active inline-flex h-9 shrink-0 items-center whitespace-nowrap px-3.5 text-sm font-medium"
-                          >
-                            {pf ? 'Vezi proforma' : 'Generează proformă'}
-                          </Link>
-                        )}
-                      </div>
-                    </div>
-
-                    {pf && (
-                      <p className="vz-bd vz-soft border-b px-4 py-2 text-xs sm:px-5">
-                        Proformă salvată{' '}
-                        <span className="font-medium">{pf.invoiceNumber}</span> · {money(num(pf.amount))} RON ·{' '}
-                        <span data-p={pf.isPaid ? 'PAID' : 'UNPAID'}>{pf.isPaid ? 'plătită' : 'neplătită'}</span>
-                      </p>
-                    )}
-
-                    {/* desktop / tabletă */}
-                    <div className="hidden overflow-x-auto px-5 py-2 md:block">
-                      <table className="w-full text-left text-sm">
-                        <thead className="vz-t2 text-[11px] font-semibold uppercase tracking-wider">
-                          <tr>
-                            <th className="py-3 pr-4">Aparat</th>
-                            <th className="py-3 pr-4">Oraș</th>
-                            <th className="py-3 pr-4 text-right">Tranzacții</th>
-                            <th className="py-3 pr-4 text-right">Litri</th>
-                            <th className="py-3 pr-4 text-right">Card</th>
-                            <th className="py-3 pr-4 text-right">Numerar</th>
-                            <th className="py-3 text-right">Total (RON)</th>
-                          </tr>
-                        </thead>
-                        <tbody className="vz-div divide-y">
-                          {g.rows.map((r) => (
-                            <tr key={r.id} className={r.tx === 0 ? 'vz-t3' : ''}>
-                              <td className="py-3 pr-4">
-                                <span className="block font-medium">{r.name}</span>
-                                <span className="vz-t2 text-xs">{r.serial}</span>
-                              </td>
-                              <td className="vz-t2 py-3 pr-4">{r.city ?? '—'}</td>
-                              <td className="py-3 pr-4 text-right tabular-nums">{int(r.tx)}</td>
-                              <td className="py-3 pr-4 text-right tabular-nums">{money(r.liters)}</td>
-                              <td className="py-3 pr-4 text-right tabular-nums">{money(r.card)}</td>
-                              <td className="py-3 pr-4 text-right tabular-nums">{money(r.cash)}</td>
-                              <td className="py-3 text-right font-medium tabular-nums">{money(r.total)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* mobil */}
-                    <ul className="vz-div divide-y px-4 md:hidden">
-                      {g.rows.map((r) => (
-                        <li key={r.id} className={`py-3 text-sm ${r.tx === 0 ? 'vz-t3' : ''}`}>
-                          <div className="flex justify-between gap-3">
-                            <span className="min-w-0 truncate font-medium">{r.name}</span>
-                            <span className="shrink-0 font-medium tabular-nums">{money(r.total)} RON</span>
+                        <div className="flex items-center justify-between gap-4 sm:justify-end">
+                          <div className="sm:text-right">
+                            <p className="text-lg font-semibold tabular-nums">
+                              {money(g.total)} <span className="vz-t2 text-xs font-medium">RON</span>
+                            </p>
+                            <p className="vz-t2 text-xs tabular-nums">
+                              card {money(g.card)} · numerar {money(g.cash)}
+                            </p>
                           </div>
-                          <p className="vz-t2 mt-0.5 text-xs">
-                            {[r.serial, r.city].filter(Boolean).join(' · ')}
-                          </p>
-                          <p className="vz-t2 mt-0.5 text-xs tabular-nums">
-                            {int(r.tx)} tranzacții · {money(r.liters)} litri · card {money(r.card)} · numerar{' '}
-                            {money(r.cash)}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                );
-              })}
-            </div>
-          )}
-        </div>
+                          {g.orgId && (
+                            <Link
+                              href={`/admin/vanzari/proforma?firma=${g.orgId}&${period.pqs}`}
+                              className="vz-active inline-flex h-9 shrink-0 items-center whitespace-nowrap px-3.5 text-sm font-medium"
+                            >
+                              {pf ? 'Vezi proforma' : 'Generează proformă'}
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+
+                      {pf && (
+                        <p className="vz-bd vz-soft border-b px-4 py-2 text-xs sm:px-5">
+                          Proformă salvată <span className="font-medium">{pf.invoiceNumber}</span> ·{' '}
+                          {money(num(pf.amount))} RON ·{' '}
+                          <span data-p={pf.isPaid ? 'PAID' : 'UNPAID'}>{pf.isPaid ? 'plătită' : 'neplătită'}</span>
+                        </p>
+                      )}
+
+                      <div className="hidden overflow-x-auto px-5 py-2 md:block">
+                        <table className="w-full text-left text-sm">
+                          <thead className="vz-t2 text-[11px] font-semibold uppercase tracking-wider">
+                            <tr>
+                              <th className="py-3 pr-4">Aparat</th>
+                              <th className="py-3 pr-4">Oraș</th>
+                              <th className="py-3 pr-4 text-right">Tranzacții</th>
+                              <th className="py-3 pr-4 text-right">Litri</th>
+                              <th className="py-3 pr-4 text-right">Card</th>
+                              <th className="py-3 pr-4 text-right">Numerar</th>
+                              <th className="py-3 text-right">Total (RON)</th>
+                            </tr>
+                          </thead>
+                          <tbody className="vz-div divide-y">
+                            {g.rows.map((r) => (
+                              <tr key={r.id} className={r.tx === 0 ? 'vz-t3' : ''}>
+                                <td className="py-3 pr-4">
+                                  <span className="block font-medium">{r.name}</span>
+                                  <span className="vz-t2 text-xs">{r.serial}</span>
+                                </td>
+                                <td className="vz-t2 py-3 pr-4">{r.city ?? '—'}</td>
+                                <td className="py-3 pr-4 text-right tabular-nums">{int(r.tx)}</td>
+                                <td className="py-3 pr-4 text-right tabular-nums">{money(r.liters)}</td>
+                                <td className="py-3 pr-4 text-right tabular-nums">{money(r.card)}</td>
+                                <td className="py-3 pr-4 text-right tabular-nums">{money(r.cash)}</td>
+                                <td className="py-3 text-right font-medium tabular-nums">{money(r.total)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <ul className="vz-div divide-y px-4 md:hidden">
+                        {g.rows.map((r) => (
+                          <li key={r.id} className={`py-3 text-sm ${r.tx === 0 ? 'vz-t3' : ''}`}>
+                            <div className="flex justify-between gap-3">
+                              <span className="min-w-0 truncate font-medium">{r.name}</span>
+                              <span className="shrink-0 font-medium tabular-nums">{money(r.total)} RON</span>
+                            </div>
+                            <p className="vz-t2 mt-0.5 text-xs">
+                              {[r.serial, r.city].filter(Boolean).join(' · ')}
+                            </p>
+                            <p className="vz-t2 mt-0.5 text-xs tabular-nums">
+                              {int(r.tx)} tranzacții · {money(r.liters)} litri · card {money(r.card)} · numerar{' '}
+                              {money(r.cash)}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ultimele comenzi */}
         <div className="mt-8">
@@ -897,7 +879,6 @@ export default async function SalesPage({
               <Empty>Nicio comandă în această perioadă.</Empty>
             ) : (
               <>
-                {/* desktop / tabletă */}
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full text-left text-sm">
                     <thead className="vz-t2 text-[11px] font-semibold uppercase tracking-wider">
@@ -926,7 +907,7 @@ export default async function SalesPage({
                             {o.companyName || o.contactName}
                             {o.companyName && <span className="vz-t2 block text-xs">{o.contactName}</span>}
                           </td>
-                          <td className="vz-t2 whitespace-nowrap py-3 pr-4">{fmtDate(o.createdAt)}</td>
+                          <td className="vz-t2 whitespace-nowrap py-3 pr-4">{fmtDay(o.createdAt.toISOString().slice(0, 10))}</td>
                           <td className="py-3 pr-4">
                             <span data-s={o.status} className="px-2 py-0.5 text-xs font-medium">
                               {STATUS_LABEL[o.status] ?? o.status}
@@ -947,7 +928,6 @@ export default async function SalesPage({
                   </table>
                 </div>
 
-                {/* mobil */}
                 <ul className="vz-div divide-y md:hidden">
                   {recent.map((o) => (
                     <li key={o.id} className="py-3 text-sm">
@@ -963,7 +943,8 @@ export default async function SalesPage({
                         </span>
                       </div>
                       <p className="vz-t2 mt-0.5 truncate text-xs">
-                        {o.companyName || o.contactName} · {fmtDate(o.createdAt)} · {int(o._count.items)} produse
+                        {o.companyName || o.contactName} · {fmtDay(o.createdAt.toISOString().slice(0, 10))} ·{' '}
+                        {int(o._count.items)} produse
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                         <span data-s={o.status} className="px-2 py-0.5 font-medium">
