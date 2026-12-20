@@ -52,6 +52,85 @@ const anchorOf = (id: string) => `automat-${id.slice(0, 8)}`;
 const focus =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600';
 
+/* ---------- Stil hartă: alb, negru și albastru ---------- */
+
+const MAP_STYLE = 'mapbox://styles/mapbox/light-v11';
+
+const MAP = {
+  land: '#f6f6f6',
+  landuse: '#eeeeee',
+  building: '#e7e7e7',
+  water: '#cfe0f7',
+  waterLabel: '#3b6fc4',
+  boundary: '#9bb8e6', // delimitări deschise, albastru pal
+  boundaryHalo: '#ffffff',
+  label: '#111827',
+  labelHalo: '#ffffff',
+};
+
+/** Transformă harta într-una alb-negru cu apă și delimitări albastre deschise. Orice strat lipsă e ignorat. */
+function applyMonoStyle(map: mapboxgl.Map) {
+  const layers = map.getStyle()?.layers ?? [];
+  for (const l of layers) {
+    const id = l.id;
+    try {
+      if (l.type === 'background') {
+        map.setPaintProperty(id, 'background-color', MAP.land);
+      } else if (l.type === 'fill' && /^(landuse|landcover|national-park|pitch|aeroway)/.test(id)) {
+        map.setPaintProperty(id, 'fill-color', MAP.landuse);
+      } else if (l.type === 'fill' && /^water/.test(id)) {
+        map.setPaintProperty(id, 'fill-color', MAP.water);
+      } else if (l.type === 'line' && /^waterway/.test(id)) {
+        map.setPaintProperty(id, 'line-color', MAP.water);
+      } else if (l.type === 'fill' && id === 'building') {
+        map.setPaintProperty(id, 'fill-color', MAP.building);
+      } else if (l.type === 'line' && /admin-\d-boundary-bg/.test(id)) {
+        map.setPaintProperty(id, 'line-color', MAP.boundaryHalo);
+      } else if (l.type === 'line' && /admin-\d-boundary/.test(id)) {
+        map.setPaintProperty(id, 'line-color', MAP.boundary);
+        map.setPaintProperty(id, 'line-opacity', 0.85);
+      } else if (l.type === 'symbol' && /(poi-label|transit-label|natural-point-label|airport-label)/.test(id)) {
+        // mai puține etichete în jur, ca locațiile noastre să iasă în evidență
+        map.setLayoutProperty(id, 'visibility', 'none');
+      } else if (l.type === 'symbol' && l.layout && (l.layout as Record<string, unknown>)['text-field']) {
+        const isWater = /water/.test(id);
+        map.setPaintProperty(id, 'text-color', isWater ? MAP.waterLabel : MAP.label);
+        map.setPaintProperty(id, 'text-halo-color', MAP.labelHalo);
+      }
+    } catch {
+      /* strat care nu acceptă proprietatea: îl lăsăm cum e */
+    }
+  }
+}
+
+const MAP_CSS = `
+.vm-pin{position:relative;width:38px;height:48px;cursor:pointer;transform-origin:50% 100%;transition:transform .18s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 4px 5px rgba(15,23,42,.38))}
+.vm-pin svg{display:block;position:relative}
+.mapboxgl-marker:hover .vm-pin,.mapboxgl-marker:focus-visible .vm-pin{transform:scale(1.14)}
+.mapboxgl-marker.vm-active .vm-pin{transform:scale(1.32)}
+.mapboxgl-marker:focus{outline:none}
+.vm-pulse{position:absolute;left:50%;bottom:-2px;width:16px;height:16px;margin-left:-8px;border-radius:9999px;animation:vm-ping 2.2s ease-out infinite}
+@keyframes vm-ping{0%{transform:scale(.4);opacity:.55}100%{transform:scale(2.8);opacity:0}}
+.vm-me{position:relative;width:18px;height:18px}
+.vm-me-dot{position:absolute;inset:0;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 2px 6px rgba(15,23,42,.35)}
+.vm-me-ring{position:absolute;inset:0;border-radius:9999px;background:#2563eb;animation:vm-ping 2s ease-out infinite}
+.vm-popup .mapboxgl-popup-content{padding:12px 14px;border-radius:14px;box-shadow:0 10px 30px rgba(15,23,42,.25);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+@media (prefers-reduced-motion:reduce){.vm-pulse,.vm-me-ring{animation:none;opacity:0}.vm-pin{transition:none}}
+`;
+
+/** Marker în formă de pin: culoarea arată starea, cu o picătură de lapte albă în mijloc */
+function pinHtml(color: string, pulse: boolean) {
+  return (
+    `<div class="vm-pin">` +
+    (pulse ? `<span class="vm-pulse" style="background:${color}"></span>` : '') +
+    `<svg width="38" height="48" viewBox="0 0 38 48" aria-hidden="true">` +
+    `<path d="M19 2.5C10.4 2.5 3.5 9.4 3.5 18c0 11.6 15.5 27.5 15.5 27.5S34.5 29.6 34.5 18C34.5 9.4 27.6 2.5 19 2.5z" fill="${color}" stroke="#fff" stroke-width="3"/>` +
+    `<circle cx="19" cy="18" r="8.5" fill="#fff"/>` +
+    `<path d="M19 11.2c-2.5 3.4-4.6 5.5-4.6 8a4.6 4.6 0 0 0 9.2 0c0-2.5-2.1-4.6-4.6-8z" fill="${color}"/>` +
+    `</svg></div>`
+  );
+}
+
 export default function PublicNetworkMap({ devices }: { devices: PublicDeviceItem[] }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const libRef = useRef<Mapbox | null>(null);
@@ -139,14 +218,14 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
             type: 'line',
             source: 'route',
             layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: { 'line-color': '#ffffff', 'line-width': 9 },
+            paint: { 'line-color': '#ffffff', 'line-width': 10 },
           });
           map.addLayer({
             id: 'route-line',
             type: 'line',
             source: 'route',
             layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: { 'line-color': '#2563eb', 'line-width': 5 },
+            paint: { 'line-color': '#1d4ed8', 'line-width': 5.5 },
           });
         }
         const bounds = coords.reduce((acc, c) => acc.extend(c), new lib.LngLatBounds(coords[0], coords[0]));
@@ -179,11 +258,14 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
       libRef.current = lib;
       map = new lib.Map({
         container: boxRef.current,
-        style: 'mapbox://styles/mapbox/streets-v12',
+        style: MAP_STYLE,
         center: [24.9668, 45.9432],
         zoom: 6.4,
       });
-      map.addControl(new lib.NavigationControl(), 'top-right');
+      map.on('style.load', () => {
+        if (map) applyMonoStyle(map);
+      });
+      map.addControl(new lib.NavigationControl({ showCompass: false }), 'top-right');
       mapRef.current = map;
       setMapReady(true);
     })();
@@ -211,19 +293,52 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
       const lat = Number(d.latitude);
       bounds.extend([lng, lat]);
       const st = ST[d.status] ?? ST.OFFLINE;
+
       const el = document.createElement('div');
-      el.style.cssText = `width:22px;height:22px;border-radius:9999px;background:${st.color};border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.3);cursor:pointer`;
+      el.innerHTML = pinHtml(st.color, d.status === 'ONLINE');
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-label', `${d.publicName}, ${st.label}`);
+      el.addEventListener('click', () => setActiveId(d.id));
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          el.click();
+        }
+      });
+
       const price = d.milkPricePerLiter != null ? `${d.milkPricePerLiter.toFixed(2)} RON/L` : 'Preț la aparat';
-      const popup = new lib.Popup({ offset: 14 }).setHTML(
-        `<div style="font-family:sans-serif;min-width:170px"><b>${esc(d.publicName)}</b><br/><small>${esc(d.city ?? '')}</small><br/><b>${price}</b>, ${st.label}<br/><a href="${navUrl(lat, lng)}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;font-weight:600;font-size:12px">Navighează</a></div>`
+      const popup = new lib.Popup({
+        className: 'vm-popup',
+        closeButton: false,
+        offset: {
+          top: [0, 6],
+          'top-left': [0, 6],
+          'top-right': [0, 6],
+          bottom: [0, -46],
+          'bottom-left': [0, -46],
+          'bottom-right': [0, -46],
+          left: [14, -22],
+          right: [-14, -22],
+        },
+      }).setHTML(
+        `<div style="min-width:180px">` +
+          `<div style="font-weight:700;font-size:14px;color:#0f172a">${esc(d.publicName)}</div>` +
+          `<div style="font-size:12px;color:#64748b;margin-top:1px">${esc(d.city ?? '')}</div>` +
+          `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px">` +
+          `<b style="font-size:15px;color:#0f172a">${price}</b>` +
+          `<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:#334155"><i style="width:8px;height:8px;border-radius:9999px;background:${st.color};display:inline-block"></i>${st.label}</span>` +
+          `</div>` +
+          `<a href="${navUrl(lat, lng)}" target="_blank" rel="noopener noreferrer" style="display:block;margin-top:10px;text-align:center;background:#2563eb;color:#fff;font-weight:600;font-size:12px;padding:7px 10px;border-radius:8px;text-decoration:none">Navighează</a>` +
+          `</div>`
       );
-      markersRef.current.set(d.id, new lib.Marker(el).setLngLat([lng, lat]).setPopup(popup).addTo(map));
+      markersRef.current.set(d.id, new lib.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).setPopup(popup).addTo(map));
     });
 
     // Fără GPS încadrăm toate automatele; cu GPS, încadrarea o face traseul
     if (!gps && pins.length > 0) {
       if (pins.length === 1) map.flyTo({ center: [Number(pins[0].longitude), Number(pins[0].latitude)], zoom: 14 });
-      else map.fitBounds(bounds, { padding: 60, maxZoom: 13 });
+      else map.fitBounds(bounds, { padding: 70, maxZoom: 13 });
     }
   }, [list, gps, mapReady]);
 
@@ -232,6 +347,16 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
     if (!activeId) return;
     const m = markersRef.current.get(activeId);
     if (m && !m.getPopup()?.isOpen()) m.togglePopup();
+  }, [activeId, list, mapReady]);
+
+  // Marker-ul selectat se mărește și vine în față
+  useEffect(() => {
+    markersRef.current.forEach((m, id) => {
+      const el = m.getElement();
+      const on = id === activeId;
+      el.classList.toggle('vm-active', on);
+      el.style.zIndex = on ? '5' : '';
+    });
   }, [activeId, list, mapReady]);
 
   const findNearest = () => {
@@ -249,7 +374,9 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
 
         userPinRef.current?.remove();
         const uEl = document.createElement('div');
-        uEl.style.cssText = 'width:16px;height:16px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,0.25)';
+        uEl.className = 'vm-me';
+        uEl.innerHTML = '<span class="vm-me-ring"></span><span class="vm-me-dot"></span>';
+        uEl.setAttribute('aria-label', 'Poziția ta');
         userPinRef.current = new lib.Marker(uEl).setLngLat([lng, lat]).addTo(map);
 
         const nearest = devices
@@ -285,6 +412,8 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
 
   return (
     <div className="space-y-4">
+      <style dangerouslySetInnerHTML={{ __html: MAP_CSS }} />
+
       <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 md:flex-row">
         <button
           type="button"
@@ -425,7 +554,7 @@ export default function PublicNetworkMap({ devices }: { devices: PublicDeviceIte
         </ul>
 
         {/* Pe mobil harta apare prima, lista sub ea */}
-        <div className="h-[500px] w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50 max-lg:order-first">
+        <div className="h-[500px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50 shadow-sm max-lg:order-first">
           {token ? (
             <div ref={boxRef} className="h-full w-full" role="region" aria-label="Harta automatelor" />
           ) : (
