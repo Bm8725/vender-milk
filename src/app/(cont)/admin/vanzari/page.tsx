@@ -16,7 +16,6 @@ import {
   bucketKeys,
   bucketLabel,
   fmtDay,
-  type Period,
   type Gran,
 } from '@/lib/period';
 
@@ -345,32 +344,42 @@ export default async function SalesPage({
   const posFailed = posGroups.find((g) => g.status === 'FAILED')?._count ?? 0;
   const posPending = posGroups.find((g) => g.status === 'PENDING')?._count ?? 0;
 
-  /* --- încasări pe firmă (doar dacă perioada e lună calendaristică) --- */
-  const [allDevices, monthSales, monthProformas] = period.monthKey
-    ? await Promise.all([
-        db.device.findMany({
-          orderBy: { publicName: 'asc' },
+  /* --- încasări pe firmă și aparat (orice perioadă) --- */
+  const [allDevices, periodSales, periodProformas] = await Promise.all([
+    db.device.findMany({
+      orderBy: { publicName: 'asc' },
+      select: {
+        id: true,
+        publicName: true,
+        serialNumber: true,
+        city: true,
+        organizationId: true,
+        organization: {
           select: {
             id: true,
-            publicName: true,
-            serialNumber: true,
-            city: true,
-            organizationId: true,
-            organization: { select: { id: true, name: true, cui: true } },
+            name: true,
+            cui: true,
+            iban: true,
+            bank: true,
           },
-        }),
-        db.saleLog.groupBy({
-          by: ['deviceId', 'paymentMethod'],
-          where: { soldAt: inRange },
-          _count: true,
-          _sum: { amountPaid: true, litersDispensed: true },
-        }),
-        db.invoice.findMany({
-          where: { invoiceNumber: { startsWith: `PRF-${period.monthKey}-` } },
+        },
+      },
+    }),
+    db.saleLog.groupBy({
+      by: ['deviceId', 'paymentMethod'],
+      where: { soldAt: inRange },
+      _count: true,
+      _sum: { amountPaid: true, litersDispensed: true },
+    }),
+    period.fromDay
+      ? db.invoice.findMany({
+          where: {
+            invoiceNumber: { startsWith: 'PRF-' },
+          },
           select: { invoiceNumber: true, amount: true, isPaid: true },
-        }),
-      ])
-    : [[], [], []];
+        })
+      : Promise.resolve([]),
+  ]);
 
   type DevRow = {
     id: string;
@@ -388,6 +397,8 @@ export default async function SalesPage({
     orgId: string | null;
     name: string;
     cui: string | null;
+    iban: string | null;
+    bank: string | null;
     rows: DevRow[];
     total: number;
     card: number;
@@ -408,7 +419,7 @@ export default async function SalesPage({
       cash: 0,
     });
   }
-  for (const s of monthSales) {
+  for (const s of periodSales) {
     const r = devRows.get(s.deviceId);
     if (!r) continue;
     const amt = num(s._sum.amountPaid);
@@ -429,6 +440,8 @@ export default async function SalesPage({
         orgId: d.organizationId,
         name: d.organization?.name ?? 'Aparate fără firmă',
         cui: d.organization?.cui ?? null,
+        iban: d.organization?.iban ?? null,
+        bank: d.organization?.bank ?? null,
         rows: [],
         total: 0,
         card: 0,
@@ -443,8 +456,8 @@ export default async function SalesPage({
     g.cash += r.cash;
   }
   const orgGroups = [...groups.values()].sort((a, b) => b.total - a.total);
-  const monthTotal = orgGroups.reduce((a, g) => a + g.total, 0);
-  const proformaByNo = new Map(monthProformas.map((p) => [p.invoiceNumber, p]));
+  const periodTotal = orgGroups.reduce((a, g) => a + g.total, 0);
+  const proformaByNo = new Map(periodProformas.map((p) => [p.invoiceNumber, p]));
 
   const recent = orders.slice(0, 15);
   const href = (extra?: Record<string, string>) => {
@@ -757,120 +770,120 @@ export default async function SalesPage({
           </div>
         </div>
 
-        {/* încasări pe firmă — doar pentru lună calendaristică */}
-        {period.monthKey && (
-          <div className="mt-10">
-            <div className="mb-4">
-              <h2 className="text-lg font-semibold tracking-tight">Încasări pe firmă și aparat</h2>
-              <p className="vz-t2 mt-1 text-sm">
-                Total în {period.label}:{' '}
-                <span className="vz-t1 font-medium tabular-nums">{money(monthTotal)} RON</span>
-              </p>
-            </div>
+        {/* încasări pe firmă și aparat */}
+        <div className="mt-10">
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold tracking-tight">Încasări pe firmă și aparat</h2>
+            <p className="vz-t2 mt-1 text-sm">
+              Total în {period.label}:{' '}
+              <span className="vz-t1 font-medium tabular-nums">{money(periodTotal)} RON</span>
+            </p>
+          </div>
 
-            {orgGroups.length === 0 ? (
-              <Panel title="Firme">
-                <Empty>Nu există aparate înregistrate.</Empty>
-              </Panel>
-            ) : (
-              <div className="space-y-6">
-                {orgGroups.map((g) => {
-                  const no = g.orgId ? proformaNumber(period, g.orgId) : null;
-                  const pf = no ? proformaByNo.get(no) : undefined;
-                  return (
-                    <section key={g.key} className="vz-card min-w-0 border">
-                      <div className="vz-bd flex flex-col gap-3 border-b px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                        <div className="min-w-0">
-                          <h3 className="truncate font-semibold">{g.name}</h3>
-                          <p className="vz-t2 text-xs">
-                            {g.cui ? `CUI ${g.cui} · ` : ''}
-                            {int(g.rows.length)} {g.rows.length === 1 ? 'aparat' : 'aparate'}
+          {orgGroups.length === 0 ? (
+            <Panel title="Firme">
+              <Empty>Nu există aparate înregistrate.</Empty>
+            </Panel>
+          ) : (
+            <div className="space-y-6">
+              {orgGroups.map((g) => {
+                const no = g.orgId ? proformaNumber(period, g.orgId) : null;
+                const pf = no ? proformaByNo.get(no) : undefined;
+                return (
+                  <section key={g.key} className="vz-card min-w-0 border">
+                    <div className="vz-bd flex flex-col gap-3 border-b px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                      <div className="min-w-0">
+                        <h3 className="truncate font-semibold">{g.name}</h3>
+                        <p className="vz-t2 text-xs">
+                          {g.cui ? `CUI ${g.cui} · ` : ''}
+                          {g.iban ? `IBAN ${g.iban} · ` : ''}
+                          {g.bank ? `${g.bank} · ` : ''}
+                          {int(g.rows.length)} {g.rows.length === 1 ? 'aparat' : 'aparate'}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 sm:justify-end">
+                        <div className="sm:text-right">
+                          <p className="text-lg font-semibold tabular-nums">
+                            {money(g.total)} <span className="vz-t2 text-xs font-medium">RON</span>
+                          </p>
+                          <p className="vz-t2 text-xs tabular-nums">
+                            card {money(g.card)} · numerar {money(g.cash)}
                           </p>
                         </div>
-                        <div className="flex items-center justify-between gap-4 sm:justify-end">
-                          <div className="sm:text-right">
-                            <p className="text-lg font-semibold tabular-nums">
-                              {money(g.total)} <span className="vz-t2 text-xs font-medium">RON</span>
-                            </p>
-                            <p className="vz-t2 text-xs tabular-nums">
-                              card {money(g.card)} · numerar {money(g.cash)}
-                            </p>
-                          </div>
-                          {g.orgId && (
-                            <Link
-                              href={`/admin/vanzari/proforma?firma=${g.orgId}&${period.pqs}`}
-                              className="vz-active inline-flex h-9 shrink-0 items-center whitespace-nowrap px-3.5 text-sm font-medium"
-                            >
-                              {pf ? 'Vezi proforma' : 'Generează proformă'}
-                            </Link>
-                          )}
-                        </div>
+                        {g.orgId && (
+                          <Link
+                            href={`/admin/vanzari/proforma?firma=${g.orgId}&${period.pqs}`}
+                            className="vz-active inline-flex h-9 shrink-0 items-center whitespace-nowrap px-3.5 text-sm font-medium"
+                          >
+                            {pf ? 'Vezi proforma' : 'Generează proformă'}
+                          </Link>
+                        )}
                       </div>
+                    </div>
 
-                      {pf && (
-                        <p className="vz-bd vz-soft border-b px-4 py-2 text-xs sm:px-5">
-                          Proformă salvată <span className="font-medium">{pf.invoiceNumber}</span> ·{' '}
-                          {money(num(pf.amount))} RON ·{' '}
-                          <span data-p={pf.isPaid ? 'PAID' : 'UNPAID'}>{pf.isPaid ? 'plătită' : 'neplătită'}</span>
-                        </p>
-                      )}
+                    {pf && (
+                      <p className="vz-bd vz-soft border-b px-4 py-2 text-xs sm:px-5">
+                        Proformă salvată <span className="font-medium">{pf.invoiceNumber}</span> ·{' '}
+                        {money(num(pf.amount))} RON ·{' '}
+                        <span data-p={pf.isPaid ? 'PAID' : 'UNPAID'}>{pf.isPaid ? 'plătită' : 'neplătită'}</span>
+                      </p>
+                    )}
 
-                      <div className="hidden overflow-x-auto px-5 py-2 md:block">
-                        <table className="w-full text-left text-sm">
-                          <thead className="vz-t2 text-[11px] font-semibold uppercase tracking-wider">
-                            <tr>
-                              <th className="py-3 pr-4">Aparat</th>
-                              <th className="py-3 pr-4">Oraș</th>
-                              <th className="py-3 pr-4 text-right">Tranzacții</th>
-                              <th className="py-3 pr-4 text-right">Litri</th>
-                              <th className="py-3 pr-4 text-right">Card</th>
-                              <th className="py-3 pr-4 text-right">Numerar</th>
-                              <th className="py-3 text-right">Total (RON)</th>
+                    <div className="hidden overflow-x-auto px-5 py-2 md:block">
+                      <table className="w-full text-left text-sm">
+                        <thead className="vz-t2 text-[11px] font-semibold uppercase tracking-wider">
+                          <tr>
+                            <th className="py-3 pr-4">Aparat</th>
+                            <th className="py-3 pr-4">Oraș</th>
+                            <th className="py-3 pr-4 text-right">Tranzacții</th>
+                            <th className="py-3 pr-4 text-right">Litri</th>
+                            <th className="py-3 pr-4 text-right">Card</th>
+                            <th className="py-3 pr-4 text-right">Numerar</th>
+                            <th className="py-3 text-right">Total (RON)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="vz-div divide-y">
+                          {g.rows.map((r) => (
+                            <tr key={r.id} className={r.tx === 0 ? 'vz-t3' : ''}>
+                              <td className="py-3 pr-4">
+                                <span className="block font-medium">{r.name}</span>
+                                <span className="vz-t2 text-xs">{r.serial}</span>
+                              </td>
+                              <td className="vz-t2 py-3 pr-4">{r.city ?? '—'}</td>
+                              <td className="py-3 pr-4 text-right tabular-nums">{int(r.tx)}</td>
+                              <td className="py-3 pr-4 text-right tabular-nums">{money(r.liters)}</td>
+                              <td className="py-3 pr-4 text-right tabular-nums">{money(r.card)}</td>
+                              <td className="py-3 pr-4 text-right tabular-nums">{money(r.cash)}</td>
+                              <td className="py-3 text-right font-medium tabular-nums">{money(r.total)}</td>
                             </tr>
-                          </thead>
-                          <tbody className="vz-div divide-y">
-                            {g.rows.map((r) => (
-                              <tr key={r.id} className={r.tx === 0 ? 'vz-t3' : ''}>
-                                <td className="py-3 pr-4">
-                                  <span className="block font-medium">{r.name}</span>
-                                  <span className="vz-t2 text-xs">{r.serial}</span>
-                                </td>
-                                <td className="vz-t2 py-3 pr-4">{r.city ?? '—'}</td>
-                                <td className="py-3 pr-4 text-right tabular-nums">{int(r.tx)}</td>
-                                <td className="py-3 pr-4 text-right tabular-nums">{money(r.liters)}</td>
-                                <td className="py-3 pr-4 text-right tabular-nums">{money(r.card)}</td>
-                                <td className="py-3 pr-4 text-right tabular-nums">{money(r.cash)}</td>
-                                <td className="py-3 text-right font-medium tabular-nums">{money(r.total)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
 
-                      <ul className="vz-div divide-y px-4 md:hidden">
-                        {g.rows.map((r) => (
-                          <li key={r.id} className={`py-3 text-sm ${r.tx === 0 ? 'vz-t3' : ''}`}>
-                            <div className="flex justify-between gap-3">
-                              <span className="min-w-0 truncate font-medium">{r.name}</span>
-                              <span className="shrink-0 font-medium tabular-nums">{money(r.total)} RON</span>
-                            </div>
-                            <p className="vz-t2 mt-0.5 text-xs">
-                              {[r.serial, r.city].filter(Boolean).join(' · ')}
-                            </p>
-                            <p className="vz-t2 mt-0.5 text-xs tabular-nums">
-                              {int(r.tx)} tranzacții · {money(r.liters)} litri · card {money(r.card)} · numerar{' '}
-                              {money(r.cash)}
-                            </p>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+                    <ul className="vz-div divide-y px-4 md:hidden">
+                      {g.rows.map((r) => (
+                        <li key={r.id} className={`py-3 text-sm ${r.tx === 0 ? 'vz-t3' : ''}`}>
+                          <div className="flex justify-between gap-3">
+                            <span className="min-w-0 truncate font-medium">{r.name}</span>
+                            <span className="shrink-0 font-medium tabular-nums">{money(r.total)} RON</span>
+                          </div>
+                          <p className="vz-t2 mt-0.5 text-xs">
+                            {[r.serial, r.city].filter(Boolean).join(' · ')}
+                          </p>
+                          <p className="vz-t2 mt-0.5 text-xs tabular-nums">
+                            {int(r.tx)} tranzacții · {money(r.liters)} litri · card {money(r.card)} · numerar{' '}
+                            {money(r.cash)}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {/* ultimele comenzi */}
         <div className="mt-8">
@@ -907,7 +920,9 @@ export default async function SalesPage({
                             {o.companyName || o.contactName}
                             {o.companyName && <span className="vz-t2 block text-xs">{o.contactName}</span>}
                           </td>
-                          <td className="vz-t2 whitespace-nowrap py-3 pr-4">{fmtDay(o.createdAt.toISOString().slice(0, 10))}</td>
+                          <td className="vz-t2 whitespace-nowrap py-3 pr-4">
+                            {fmtDay(o.createdAt.toISOString().slice(0, 10))}
+                          </td>
                           <td className="py-3 pr-4">
                             <span data-s={o.status} className="px-2 py-0.5 text-xs font-medium">
                               {STATUS_LABEL[o.status] ?? o.status}
