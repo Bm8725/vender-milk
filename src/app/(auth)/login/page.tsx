@@ -41,9 +41,28 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col">
+    <div className="relative min-h-screen flex flex-col overflow-hidden">
+      {/* Fundal corporate */}
+      <div className="absolute inset-0 -z-10">
+        {/* Gradient principal */}
+        <div className="absolute inset-0 bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-100" />
+
+        {/* Pattern geometric subtil */}
+        <div
+          className="absolute inset-0 opacity-[0.035]"
+          style={{
+            backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%230f172a' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
+          }}
+        />
+
+        {/* Accent soft stânga-sus */}
+        <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-200/30 rounded-full blur-3xl" />
+        {/* Accent soft dreapta-jos */}
+        <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-slate-300/20 rounded-full blur-3xl" />
+      </div>
+
       {/* Zona principală care preia tot spațiul disponibil */}
-      <div className="flex-1 flex flex-col justify-center">
+      <div className="flex-1 flex flex-col justify-center relative z-10">
         <AuthCard title="Autentificare" subtitle="Intră în portalul vendormilk.online">
           {error && (
             <div
@@ -124,7 +143,7 @@ export default function LoginPage() {
       </div>
 
       {/* Footer-ul ocupă toată lățimea și stă lipit jos */}
-      <div className="w-full mt-auto">
+      <div className="w-full mt-auto relative z-10">
         <Footer />
       </div>
     </div>
