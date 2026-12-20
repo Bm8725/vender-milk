@@ -1,9 +1,6 @@
-/**
- * src/components/layout/MobileMenu.tsx
- */
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { navLinks, ctaLink } from '@/lib/brand';
@@ -15,11 +12,9 @@ interface MobileMenuProps {
   user: NavUser | null;
   onSignOut: () => void;
   signingOut: boolean;
-  buttonRef: React.RefObject<HTMLButtonElement | null>;
 }
 
 export default function MobileMenu({ open, onClose, user, onSignOut, signingOut }: MobileMenuProps) {
-  const menuRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
 
   useEffect(() => {
@@ -31,9 +26,7 @@ export default function MobileMenu({ open, onClose, user, onSignOut, signingOut 
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
@@ -41,42 +34,37 @@ export default function MobileMenu({ open, onClose, user, onSignOut, signingOut 
   return (
     <div
       id="meniu-mobil"
-      className={`fixed inset-0 z-[65] lg:hidden ${open ? 'pointer-events-auto' : 'pointer-events-none'}`}
-      aria-hidden={!open}
+      className={`fixed inset-0 z-[65] lg:hidden transition-opacity duration-300 ${
+        open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+      }`}
     >
-      <div
-        className={`absolute inset-0 bg-white/90 backdrop-blur-2xl transition-opacity duration-500 ${open ? 'opacity-100' : 'opacity-0'}`}
-        onClick={onClose}
-      />
+      {/* Fundal */}
+      <div className="absolute inset-0 bg-slate-50/95 backdrop-blur-xl" onClick={onClose} />
 
-      <div
-        className="absolute right-4 top-4 h-11 w-11 origin-center rounded-full bg-slate-900 transition-transform duration-700 ease-[cubic-bezier(0.4,0,0.2,1)]"
-        style={{
-          transform: open ? 'scale(80)' : 'scale(1)',
-          opacity: open ? 1 : 0,
-        }}
-      />
-
-      <div
-        ref={menuRef}
-        className={`absolute inset-0 flex flex-col pt-[env(safe-area-inset-top,0px)] transition-all duration-500 ease-out ${
-          open ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4'
-        }`}
-        style={{ transitionDelay: open ? '150ms' : '0ms' }}
-      >
+      <div className="relative flex h-full flex-col pt-[env(safe-area-inset-top,0px)]">
+        {/* Spațiu pentru header */}
         <div className="h-[60px]" />
 
-        <nav className="flex-1 overflow-y-auto px-6 pt-6">
-          <ul className="space-y-1">
-            {navLinks.map((link) => {
+        {/* Linkuri */}
+        <nav className="flex-1 overflow-y-auto px-5 pt-2">
+          <ul className="space-y-2">
+            {navLinks.map((link, i) => {
               const active = pathActive(pathname, link.href);
               return (
-                <li key={link.href}>
+                <li
+                  key={link.href}
+                  className={`transition-all duration-500 ease-out ${
+                    open ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
+                  }`}
+                  style={{ transitionDelay: open ? `${60 + i * 35}ms` : '0ms' }}
+                >
                   <Link
                     href={link.href}
                     onClick={onClose}
-                    className={`flex items-center rounded-2xl px-4 py-3.5 text-[17px] font-medium transition-colors ${
-                      active ? 'bg-slate-100 text-slate-950' : 'text-slate-700 active:bg-slate-50'
+                    className={`flex items-center rounded-2xl px-4 py-3.5 text-[16.5px] font-medium transition-colors ${
+                      active
+                        ? 'bg-white text-slate-950 shadow-sm ring-1 ring-slate-200/80'
+                        : 'text-slate-700 active:bg-white/70'
                     }`}
                   >
                     {link.label}
@@ -86,22 +74,29 @@ export default function MobileMenu({ open, onClose, user, onSignOut, signingOut 
             })}
           </ul>
 
-          <div className="mt-6 px-2">
+          {/* CTA */}
+          <div
+            className={`mt-6 transition-all duration-500 ease-out ${
+              open ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
+            }`}
+            style={{ transitionDelay: open ? '260ms' : '0ms' }}
+          >
             <Link
               href={ctaLink.href}
               onClick={onClose}
-              className="flex h-12 items-center justify-center rounded-2xl bg-slate-950 text-base font-semibold text-white active:scale-[0.98]"
+              className="flex h-[52px] items-center justify-center rounded-2xl bg-slate-950 text-base font-semibold text-white shadow-sm active:scale-[0.98]"
             >
               {ctaLink.label}
             </Link>
           </div>
         </nav>
 
-        <div className="border-t border-slate-200/70 px-6 py-5">
+        {/* Zona cont — separată clar */}
+        <div className="mt-auto border-t border-slate-200 bg-white/70 px-5 py-5 backdrop-blur-sm">
           {user ? (
-            <div className="space-y-3">
+            <div className="space-y-4">
               <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-sm font-bold text-white">
                   {initials(user)}
                 </span>
                 <div className="min-w-0">
@@ -110,11 +105,11 @@ export default function MobileMenu({ open, onClose, user, onSignOut, signingOut 
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <Link
                   href="/admin"
                   onClick={onClose}
-                  className="flex-1 rounded-xl bg-slate-100 py-3 text-center text-sm font-medium text-slate-900 active:bg-slate-200"
+                  className="flex h-11 items-center justify-center rounded-xl bg-slate-100 text-sm font-medium text-slate-900 active:bg-slate-200"
                 >
                   Administrare
                 </Link>
@@ -122,7 +117,7 @@ export default function MobileMenu({ open, onClose, user, onSignOut, signingOut 
                   type="button"
                   onClick={onSignOut}
                   disabled={signingOut}
-                  className="flex-1 rounded-xl bg-rose-50 py-3 text-sm font-medium text-rose-600 active:bg-rose-100 disabled:opacity-50"
+                  className="flex h-11 items-center justify-center rounded-xl bg-rose-50 text-sm font-medium text-rose-600 active:bg-rose-100 disabled:opacity-50"
                 >
                   {signingOut ? '...' : 'Deconectare'}
                 </button>
@@ -132,7 +127,7 @@ export default function MobileMenu({ open, onClose, user, onSignOut, signingOut 
             <Link
               href="/login"
               onClick={onClose}
-              className="flex h-12 items-center justify-center rounded-2xl border border-slate-200 text-base font-semibold text-slate-900 active:bg-slate-50"
+              className="flex h-[52px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-base font-semibold text-slate-900 shadow-sm active:bg-slate-50"
             >
               Autentificare
             </Link>
