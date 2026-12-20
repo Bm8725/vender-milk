@@ -11,6 +11,7 @@ import { authClient } from '@/lib/auth-client';
 import { mesajEroare } from '@/lib/auth-errors';
 import AuthCard from '@/components/auth/AuthCard';
 import GoogleButton from '@/components/auth/GoogleButton';
+import Footer from '@/components/layout/Footer';
 
 type Tip = 'fermier' | 'admin';
 
@@ -55,6 +56,7 @@ function InregistrareForm() {
       const res = await authClient.signUp.email({ email: email.trim(), password, name: name.trim() });
       if (res.error) throw res.error;
 
+      // Doar „tipul cerut” pleacă spre server; rolul îl stabilește serverul (lib/session.ts)
       router.push(`/bun-venit?tip=${tip}`);
       router.refresh();
     } catch (err: any) {
@@ -208,27 +210,10 @@ function InregistrareForm() {
 
 export default function InregistrarePage() {
   return (
-    <div className="relative min-h-screen flex flex-col overflow-hidden">
-      {/* Fundal corporate */}
-      <div className="absolute inset-0 -z-10">
-        <div className="absolute inset-0 bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-100" />
-
-        <div
-          className="absolute inset-0 opacity-[0.035]"
-          style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%230f172a' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-          }}
-        />
-
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-200/30 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-slate-300/20 rounded-full blur-3xl" />
-      </div>
-
-      <div className="flex-1 flex flex-col justify-center relative z-10">
-        <Suspense fallback={null}>
-          <InregistrareForm />
-        </Suspense>
-      </div>
-    </div>
+    <Suspense fallback={null}>
+      <InregistrareForm />
+     
+    </Suspense>
+    
   );
 }
