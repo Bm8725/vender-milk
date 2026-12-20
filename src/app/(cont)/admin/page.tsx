@@ -998,7 +998,7 @@ const adminNav: NavItem[] = [
         </main>
       </div>
 
-      <LiveNotifications />
+
     </div>
   );
 }
