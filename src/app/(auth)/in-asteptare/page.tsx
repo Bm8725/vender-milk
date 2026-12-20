@@ -18,13 +18,7 @@ async function Continut() {
       {/* === STÂNGA: STATUS CERERE & ACȚIUNI === */}
       <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center px-6 py-10 sm:px-14 lg:px-16">
         <div className="w-full max-w-[400px] mx-auto">
-          {/* Brand Logo */}
-          <div className="flex items-center gap-2.5 mb-10">
 
-            <span className="text-lg font-bold tracking-tight text-slate-900">
-              vendormilk<span className="text-blue-600">.online</span>
-            </span>
-          </div>
 
           {/* Iconiță centrală animată */}
           <div className="mb-6">

@@ -44,13 +44,7 @@ export default function LoginPage() {
       {/* === STÂNGA: FORMULAR SAAS CURAT === */}
       <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center px-6 py-10 sm:px-14 lg:px-16">
         <div className="w-full max-w-[380px] mx-auto">
-          {/* Brand Logo */}
-          <div className="flex items-center gap-2.5 mb-8">
 
-            <span className="text-lg font-bold tracking-tight text-slate-900">
-              vendormilk<span className="text-blue-600">.online</span>
-            </span>
-          </div>
 
           {/* Titlu & Subtitlu */}
           <div className="mb-7">
