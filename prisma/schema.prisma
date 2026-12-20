@@ -476,6 +476,11 @@ model PlatformSetting {
   x2payApiKey         String?
   x2payWebhookSecret  String?
   x2payBaseUrl        String?
+
+    companySwift     String?                          // cod SWIFT / BIC (opțional)
+  proformaDueDays  Int      @default(15)            // scadența proformelor, în zile
+  vatRate          Decimal  @default(0) @db.Decimal(5, 2) // TVA %, 0 = nu se afișează TVA
+  proformaNote     String?                          // text liber în subsolul proformei
 }
 
 
