@@ -516,15 +516,13 @@ export default function NavbarClient({ user }: { user: NavUser | null }) {
         </div>
       </header>
 
-
       <MobileMenu
         open={mobileOpen}
         onClose={closeMobile}
         user={user}
         onSignOut={handleSignOut}
-        signingOut={signingOut}
-        buttonRef={burgerRef}
       />
     </>
   );
+
 }
