@@ -38,7 +38,7 @@ export const navLinks: NavLink[] = [
   { label: 'Produse', href: '/produse' },
   { label: 'Rețea automate', href: '/retea' },
   { label: 'Despre noi', href: '/despre' },
-  { label: 'Blog', href: '/blog' },
+
   { label: 'Contact', href: '/contact' },
 ];
 
@@ -60,7 +60,7 @@ export const footerColumns: { title: string; links: NavLink[] }[] = [
     links: [
       { label: 'Despre noi', href: '/despre' },
       { label: 'Rețea automate', href: '/retea' },
-      { label: 'Blog', href: '/blog' },
+  
       { label: 'Contact', href: '/contact' },
     ],
   },
@@ -97,7 +97,6 @@ export const mobileNav: NavItem[] = [
     children: [
       { label: 'Toate produsele', href: '/produse' },
       { label: 'Automate de lapte', href: '/produse?categorie=automate' },
-      { label: 'Tancuri de răcire', href: '/produse?categorie=tancuri' },
       { label: 'Consumabile', href: '/produse?categorie=consumabile' },
       { label: 'Piese de schimb', href: '/produse?categorie=piese' },
     ],
@@ -108,7 +107,7 @@ export const mobileNav: NavItem[] = [
     icon: 'building',
     children: [
       { label: 'Despre noi', href: '/despre' },
-      { label: 'Blog', href: '/blog' },
+   
       { label: 'Contact', href: '/contact' },
     ],
   },

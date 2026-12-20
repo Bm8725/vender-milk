@@ -477,3 +477,6 @@ model PlatformSetting {
   x2payWebhookSecret  String?
   x2payBaseUrl        String?
 }
+
+
+
