@@ -23,9 +23,22 @@ const CART_COOKIE = 'vm_cart';
 const MAX_QTY = 9999;
 const MAX_ITEMS = 50;
 
-const SHIPPING_COST = 0;
 const COD_FEE = 0;
 const CARD_ENABLED = false;
+
+// Transport: 6 EUR dacă subtotalul e ≤ 150 RON, gratuit peste 150 RON
+const SHIPPING_FEE_EUR = 6;
+const FREE_SHIPPING_FROM_RON = 150;
+const EUR_RON = 5.1; // curs fix, ajustează-l când vrei
+
+function shippingFor(subtotal: number, currency: string): number {
+  const inRon =
+    currency === 'RON' ? subtotal : currency === 'EUR' ? subtotal * EUR_RON : null;
+  if (inRon === null || inRon > FREE_SHIPPING_FROM_RON) return 0;
+  return currency === 'EUR'
+    ? SHIPPING_FEE_EUR
+    : Math.round(SHIPPING_FEE_EUR * EUR_RON * 100) / 100; // 6 EUR în RON
+}
 
 const EUROPEAN_COUNTRIES = [
   { code: 'RO', name: 'România', flag: '🇷🇴' },
@@ -215,7 +228,7 @@ async function submitCheckout(formData: FormData) {
     (a, l) => a + Math.round(Number(l.p.basePrice) * 100) * l.q,
     0,
   );
-  const shippingCents = Math.round(SHIPPING_COST * 100);
+  const shippingCents = Math.round(shippingFor(subtotalCents / 100, currency) * 100);
   const codCents = paymentMethod === 'COD' ? Math.round(COD_FEE * 100) : 0;
   const totalCents = subtotalCents + shippingCents + codCents;
 
@@ -615,19 +628,37 @@ export default async function CheckoutPage({
                     <dt className="text-slate-500">Items</dt>
                     <dd className="font-medium tabular-nums">{pieces}</dd>
                   </div>
-                  {[...totals.entries()].map(([cur, sum]) => (
-                    <div key={cur} className="flex justify-between">
-                      <dt className="text-slate-500">Subtotal</dt>
-                      <dd className="text-lg font-semibold tabular-nums text-slate-900">
-                        {money(sum)} <span className="text-xs font-medium text-slate-500">{cur}</span>
-                      </dd>
-                    </div>
-                  ))}
+
+                  {[...totals.entries()].map(([cur, sum]) => {
+                    const ship = shippingFor(sum, cur);
+                    return (
+                      <div key={cur} className="space-y-2">
+                        <div className="flex justify-between">
+                          <dt className="text-slate-500">Subtotal</dt>
+                          <dd className="tabular-nums text-slate-900">
+                            {money(sum)} {cur}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between">
+                          <dt className="text-slate-500">Shipping</dt>
+                          <dd className="tabular-nums text-slate-900">
+                            {ship > 0 ? `${money(ship)} ${cur}` : 'Free'}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between border-t border-slate-100 pt-3">
+                          <dt className="font-semibold text-slate-900">Total</dt>
+                          <dd className="text-lg font-semibold tabular-nums text-slate-900">
+                            {money(sum + ship)}{' '}
+                            <span className="text-xs font-medium text-slate-500">{cur}</span>
+                          </dd>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </dl>
-                {(SHIPPING_COST > 0 || COD_FEE > 0) && (
+                {COD_FEE > 0 && (
                   <p className="mt-2 text-xs text-slate-500">
-                    {SHIPPING_COST > 0 && <>Shipping: {money(SHIPPING_COST)} RON. </>}
-                    {COD_FEE > 0 && <>Cash on delivery fee: {money(COD_FEE)} RON.</>}
+                    Cash on delivery fee: {money(COD_FEE)} RON.
                   </p>
                 )}
               </div>
