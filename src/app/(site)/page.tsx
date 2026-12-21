@@ -1,7 +1,8 @@
 /**
  * src/app/(site)/page.tsx
  * Prima pagină (Home), cu ilustrațiile din /public/images și animații CSS.
- * Conținut static, fără apeluri la baza de date.
+ * Conținut static, în afară de secțiunea „Produsele noastre”, care citește câteva produse din magazin.
+ * Pagina se reîmprospătează singură la 5 minute (revalidate).
  */
 import type { Metadata } from 'next';
 import Image from 'next/image';
@@ -11,6 +12,10 @@ import { Icon, type IconName } from '@/components/site/icons';
 import SiteAnimations from '@/components/site/animations';
 import Reveal from '@/components/site/Reveal';
 import HeroLive from '@/components/site/HeroLive';
+import FeaturedProducts from '@/components/site/FeaturedProducts';
+
+// Produsele din secțiunea „Produsele noastre” se actualizează la maximum 5 minute.
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: 'vendormilk.online | Automate de lapte pentru fermieri. Solutii de automatizare',
@@ -60,13 +65,6 @@ const hygiene: { title: string; text: string }[] = [
   { title: 'Evidența ultimei igienizări', text: 'Vezi oricând când a fost igienizat fiecare automat.' },
   { title: 'Temperatura înregistrată', text: 'Istoricul rămâne în portal, la îndemână.' },
   { title: 'Alerte când ies valorile din parametri', text: 'Nu afli de problemă de la client, ci de la sistem.' },
-];
-
-const categories: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'machine', title: 'Automate de lapte', text: 'Pentru interior sau exterior, cu răcire și plată cu cardul.' },
-  { icon: 'tank', title: 'Tancuri de răcire', text: 'Tancuri pentru păstrarea și schimbul laptelui.' },
-  { icon: 'box', title: 'Consumabile', text: 'Sticle, capace și soluții de igienizare.' },
-  { icon: 'wrench', title: 'Piese de schimb', text: 'Pompe, electrovalve, senzori și plăci de comandă.' },
 ];
 
 const faqs = [
@@ -442,35 +440,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ============ PRODUSE ============ */}
-      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8" aria-labelledby="produse-title">
-        <Reveal className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <p className={eyebrow}>Catalog</p>
-            <h2 id="produse-title" className={h2}>Produsele noastre</h2>
-          </div>
-          <Link href="/produse" className="group inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline">
-            Vezi tot catalogul <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
-          </Link>
-        </Reveal>
-
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {categories.map((c, i) => (
-            <Reveal key={c.title} delay={i * 100}>
-              <Link
-                href="/produse"
-                className="group block h-full rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white">
-                  <Icon name={c.icon} className="h-6 w-6" />
-                </span>
-                <h3 className="mt-5 text-base font-semibold text-slate-900">{c.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">{c.text}</p>
-              </Link>
-            </Reveal>
-          ))}
-        </div>
-      </section>
+      {/* ============ PRODUSE (produse reale din magazin) ============ */}
+      <FeaturedProducts />
 
       {/* ============ REȚEA ============ */}
       <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6 sm:pb-28 lg:px-8" aria-labelledby="retea-title">
