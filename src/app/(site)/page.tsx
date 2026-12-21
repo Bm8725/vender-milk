@@ -737,7 +737,7 @@ export default function HomePage() {
       <FeaturedProducts />
 
       {/* ============ REȚEA (automate reale, actualizată la 2 ore) ============ */}
-      <NetworkSection />
+     
 
       {/* ============ FAQ ============ */}
       <section className="bg-slate-50" aria-labelledby="faq-title">
