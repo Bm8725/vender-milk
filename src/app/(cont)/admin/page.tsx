@@ -1,10 +1,11 @@
 /***
  * src/app/(cont)/admin/page.tsx
  *
- * O singură pagină, cu 3 secțiuni (prin ?tab=):
+ * O singură pagină, cu 4 secțiuni (prin ?tab=):
  *   /admin              -> Prezentare
  *   /admin?tab=ferme    -> Ferme și utilizatori
  *   /admin?tab=setari   -> Setări platformă
+ *   /admin?tab=social   -> Rețele sociale (footer)
  *
  * Responsive: sidebar fix pe desktop, meniu lateral (drawer, doar CSS) pe mobil.
  */
@@ -28,10 +29,11 @@ import NavCloser from '@/components/dashboard/NavCloser';
 import NavProgress from '@/components/dashboard/NavProgress';
 import PendingButton from '@/components/dashboard/PendingButton';
 import ActionToast from '@/components/dashboard/ActionToast';
+import SocialSettingsView from '@/components/dashboard/views/SocialSettingsView';
 
 /* ---------- Tipuri și constante ---------- */
 
-type Tab = 'prezentare' | 'ferme' | 'setari';
+type Tab = 'prezentare' | 'ferme' | 'setari' | 'social';
 
 type NavItem = {
   href: string;
@@ -846,11 +848,11 @@ export default async function ContPage({
   const dbUser = await requireSuperAdmin();
 
   const { tab: tabRaw, q: qRaw } = await searchParams;
-const tab: Tab =
-  tabRaw === 'ferme' ? 'ferme'
-  : tabRaw === 'setari' ? 'setari'
-  : tabRaw === 'social' ? 'social'
-  : 'prezentare';
+  const tab: Tab =
+    tabRaw === 'ferme' ? 'ferme'
+    : tabRaw === 'setari' ? 'setari'
+    : tabRaw === 'social' ? 'social'
+    : 'prezentare';
   const q = (qRaw ?? '').trim().slice(0, 80);
 
   const [alertCount, pendingCount, platformRow, newRfqCount, ordersToProcess] = await Promise.all([
@@ -869,14 +871,14 @@ const tab: Tab =
   const initials = (dbUser.fullName || dbUser.email).slice(0, 2).toUpperCase();
   const roleLabel = 'Super Admin';
 
- const content =
-  tab === 'ferme'
-    ? await renderFerme(q, platformStopped)
-    : tab === 'setari'
-      ? await renderSetari(platformStopped, platformRow?.updatedAt ?? null)
-      : tab === 'social'
-        ? <SocialSettingsView />
-        : await renderPrezentare(firstName, orgName, dbUser.role, platformStopped);
+  const content =
+    tab === 'ferme'
+      ? await renderFerme(q, platformStopped)
+      : tab === 'setari'
+        ? await renderSetari(platformStopped, platformRow?.updatedAt ?? null)
+        : tab === 'social'
+          ? <SocialSettingsView />
+          : await renderPrezentare(firstName, orgName, dbUser.role, platformStopped);
 
   const adminNav: NavItem[] = [
     { href: '/admin', label: 'Prezentare', icon: 'dashboard', tab: 'prezentare' },
@@ -893,7 +895,7 @@ const tab: Tab =
     { href: '/admin/orders', label: 'Comenzi și facturi', icon: 'receipt', badge: ordersToProcess || undefined },
     { href: '/admin?tab=ferme', label: 'Ferme și utilizatori', icon: 'building', tab: 'ferme', badge: pendingCount || undefined },
     { href: '/admin?tab=setari', label: 'Setări platformă', icon: 'settings', tab: 'setari' },
-{ href: '/admin?tab=social', label: 'Rețele sociale', icon: 'settings', tab: 'social' },
+    { href: '/admin?tab=social', label: 'Rețele sociale', icon: 'settings', tab: 'social' },
   ];
 
   /** index = poziția în meniu, folosit doar pentru animația în cascadă la deschiderea meniului pe mobil */
