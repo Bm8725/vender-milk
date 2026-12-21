@@ -17,7 +17,7 @@ import { DIcon, type DIconName } from '@/components/dashboard/icons';
 import ThemeToggle from '@/components/dashboard/ThemeToggle';
 import NotificationSound from '@/components/dashboard/NotificationSound';
 import ConfirmDelete from './ConfirmDelete';
-
+import AvatarUpload from '@/components/dashboard/AvatarUpload';
 const TZ = 'Europe/Bucharest';
 const OFFLINE_AFTER_MIN = 15;
 const CLEAN_WARN_H = 24;
