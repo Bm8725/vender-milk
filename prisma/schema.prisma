@@ -535,3 +535,11 @@ model PlatformSetting {
   vatRate          Decimal  @default(0) @db.Decimal(5, 2) // TVA %, 0 = nu se afișează TVA
   proformaNote     String?                          // text liber în subsolul proformei
 }
+  // social net 
+model SocialLink {
+  network   String   @id           // facebook | instagram | youtube | tiktok
+  url       String   @default("")
+  enabled   Boolean  @default(false)
+  sortOrder Int      @default(0)
+  updatedAt DateTime @updatedAt
+}

@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { brand, footerColumns, legalLinks, ctaLink } from '@/lib/brand';
 import Logo from './Logo';
 import CurrentYear from './CurrentYear';
+import SocialLinks from './SocialLinks';
 
 const MILK = '#fafafa';
 
@@ -133,6 +134,9 @@ export default function Footer() {
             </svg>
             <span>{brand.contact.address}</span>
           </address>
+
+          {/* Rețele sociale: pornite/oprite și cu link setat din dashboard */}
+          <SocialLinks />
         </div>
 
         {/* Linkuri.
