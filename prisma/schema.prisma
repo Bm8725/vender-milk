@@ -59,8 +59,8 @@ model Organization {
   billingEmail  String?
   onboardingStep Int      @default(0) // Pasul de configurare la care a rămas fermierul
 
-isSuspended  Boolean   @default(false)
-suspendedAt  DateTime?
+  isSuspended  Boolean   @default(false)
+  suspendedAt  DateTime?
 
   users         User[]
   devices       Device[]
@@ -131,6 +131,7 @@ model Product {
   @@index([categoryId])
   @@index([vendorId])
 }
+
 model Category {
   id        String     @id @default(uuid())
   slug      String     @unique
@@ -159,6 +160,7 @@ model Vendor {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 }
+
 enum RfqStatus {
   NEW
   IN_REVIEW
@@ -375,6 +377,8 @@ model Device {
   salesLogs        SaleLog[]
   alerts           DeviceAlert[]
   posPayments      PosPayment[]
+  serviceLogs      DeviceServiceLog[]
+  deviceInvoices   DeviceInvoice[]
 
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
@@ -403,7 +407,6 @@ model PosPayment {
 
   @@index([deviceId, status])
 }
-
 
 model TelemetryLog {
   id           BigInt   @id @default(autoincrement())
@@ -455,6 +458,56 @@ model DeviceAlert {
   @@index([deviceId, isResolved])
 }
 
+enum ServiceKind {
+  SERVICE            // service periodic
+  REVISION           // revizie
+  REPAIR             // reparație
+  PART_REPLACEMENT   // piesă înlocuită
+  OTHER
+}
+
+// Jurnal de service / revizii pe aparat
+model DeviceServiceLog {
+  id            String      @id @default(uuid())
+  deviceId      String
+  device        Device      @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  kind          ServiceKind @default(SERVICE)
+  performedAt   DateTime
+  description   String
+  performedBy   String?
+  cost          Decimal?    @db.Decimal(10, 2)
+  nextDueAt     DateTime?
+  invoiceNumber String?
+  invoiceUrl    String?
+  createdById   String?
+
+  createdAt     DateTime    @default(now())
+
+  @@index([deviceId, performedAt(sort: Desc)])
+  @@index([nextDueAt])
+}
+
+// Facturi atașate unui aparat (adăugate de proprietarul fermei)
+model DeviceInvoice {
+  id          String   @id @default(uuid())
+  deviceId    String
+  device      Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  number      String
+  supplier    String?
+  issuedAt    DateTime
+  amount      Decimal  @db.Decimal(10, 2)
+  currency    String   @default("RON")
+  fileUrl     String?
+  note        String?
+  createdById String?
+
+  createdAt   DateTime @default(now())
+
+  @@index([deviceId, issuedAt(sort: Desc)])
+}
+
 model PlatformSetting {
   id                 String   @id @default("global")
   allDevicesStopped  Boolean  @default(false)
@@ -472,16 +525,13 @@ model PlatformSetting {
   companyPhone       String?
   companyBank        String?
   companyIban        String?
-   // Date x2pay solutions 17.12.26
+  // Date x2pay solutions 17.12.26
   x2payApiKey         String?
   x2payWebhookSecret  String?
   x2payBaseUrl        String?
 
-    companySwift     String?                          // cod SWIFT / BIC (opțional)
+  companySwift     String?                          // cod SWIFT / BIC (opțional)
   proformaDueDays  Int      @default(15)            // scadența proformelor, în zile
   vatRate          Decimal  @default(0) @db.Decimal(5, 2) // TVA %, 0 = nu se afișează TVA
   proformaNote     String?                          // text liber în subsolul proformei
 }
-
-
-

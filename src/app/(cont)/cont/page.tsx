@@ -1,6 +1,6 @@
 /**
  * src/app/(cont)/cont/page.tsx
- * Panoul fermei – dark mode + profil (nume, email, avatar).
+ * Panoul fermei – dark mode + profil (nume, email, avatar) + service/revizii + facturi aparate.
  */
 import { Suspense } from 'react';
 import Link from 'next/link';
@@ -22,6 +22,58 @@ const TZ = 'Europe/Bucharest';
 const OFFLINE_AFTER_MIN = 15;
 const CLEAN_WARN_H = 24;
 const TEMP_WARN = 6;
+const SERVICE_SOON_DAYS = 30;
+const SERVICE_PREVIEW = 15;
+
+/* ---------- Tipuri service ---------- */
+const SERVICE_KINDS = ['SERVICE', 'REVISION', 'REPAIR', 'PART_REPLACEMENT', 'OTHER'] as const;
+type ServiceKind = (typeof SERVICE_KINDS)[number];
+
+const KIND_LABEL: Record<ServiceKind, string> = {
+  SERVICE: 'Service',
+  REVISION: 'Revizie',
+  REPAIR: 'Reparație',
+  PART_REPLACEMENT: 'Piesă înlocuită',
+  OTHER: 'Altele',
+};
+const KIND_CLS: Record<ServiceKind, string> = {
+  SERVICE: 'bg-blue-50 text-blue-700 ring-blue-600/15 dark:bg-blue-950 dark:text-blue-300',
+  REVISION: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15 dark:bg-emerald-950 dark:text-emerald-300',
+  REPAIR: 'bg-red-50 text-red-700 ring-red-600/15 dark:bg-red-950 dark:text-red-300',
+  PART_REPLACEMENT: 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-950 dark:text-amber-300',
+  OTHER: 'bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-slate-800 dark:text-slate-300',
+};
+
+/* ---------- Validări formulare ---------- */
+function parseDay(v: FormDataEntryValue | null): Date | null {
+  const s = String(v ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const d = new Date(`${s}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s ? null : d;
+}
+
+/** Acceptă doar linkuri http(s). Gol = fără link. */
+function parseUrl(v: FormDataEntryValue | null): { ok: true; url: string | null } | { ok: false } {
+  const s = String(v ?? '').trim().slice(0, 500);
+  if (!s) return { ok: true, url: null };
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false };
+    return { ok: true, url: u.toString() };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function parseMoney(v: FormDataEntryValue | null): { ok: true; value: number | null } | { ok: false } {
+  const s = String(v ?? '').trim().replace(',', '.');
+  if (!s) return { ok: true, value: null };
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0 || n > 10_000_000) return { ok: false };
+  return { ok: true, value: Math.round(n * 100) / 100 };
+}
+
+const short = (fd: FormData, key: string, max: number) => String(fd.get(key) ?? '').trim().slice(0, max) || null;
 
 /* ---------- Acțiuni server ---------- */
 async function currentMember() {
@@ -131,6 +183,123 @@ async function removeOperator(userId: string) {
   redirect('/cont?info=scos#echipa');
 }
 
+/* --- Service și revizii: proprietarul și operatorii pot consemna; doar proprietarul poate șterge --- */
+async function addServiceEntry(fd: FormData) {
+  'use server';
+  const { user, orgId } = await currentMember();
+
+  const device = await db.device.findFirst({
+    where: { id: String(fd.get('deviceId') ?? ''), organizationId: orgId },
+    select: { id: true },
+  });
+  if (!device) redirect('/cont?info=aparat_invalid#service');
+
+  const kindRaw = String(fd.get('kind') ?? '');
+  const kind: ServiceKind = (SERVICE_KINDS as readonly string[]).includes(kindRaw) ? (kindRaw as ServiceKind) : 'SERVICE';
+
+  const performedAt = parseDay(fd.get('performedAt'));
+  if (!performedAt || performedAt.getTime() > Date.now() + 86_400_000) redirect('/cont?info=data_invalida#service');
+
+  const nextRaw = String(fd.get('nextDueAt') ?? '').trim();
+  const nextDueAt = nextRaw ? parseDay(nextRaw) : null;
+  if (nextRaw && (!nextDueAt || nextDueAt <= performedAt || nextDueAt.getTime() > Date.now() + 3650 * 86_400_000)) {
+    redirect('/cont?info=data_invalida#service');
+  }
+
+  const description = String(fd.get('description') ?? '').trim().slice(0, 1000);
+  if (description.length < 3) redirect('/cont?info=descriere_lipsa#service');
+
+  const cost = parseMoney(fd.get('cost'));
+  if (!cost.ok) redirect('/cont?info=suma_invalida#service');
+  const url = parseUrl(fd.get('invoiceUrl'));
+  if (!url.ok) redirect('/cont?info=url_invalid#service');
+
+  await db.deviceServiceLog.create({
+    data: {
+      deviceId: device.id,
+      kind,
+      performedAt,
+      description,
+      performedBy: short(fd, 'performedBy', 120),
+      cost: cost.value,
+      nextDueAt,
+      invoiceNumber: short(fd, 'invoiceNumber', 40),
+      invoiceUrl: url.url,
+      createdById: user.id,
+    },
+  });
+  revalidatePath('/cont');
+  redirect('/cont?info=service_salvat#service');
+}
+
+async function deleteServiceEntry(entryId: string) {
+  'use server';
+  const { orgId, isOwner } = await currentMember();
+  if (!isOwner) throw new Error('Doar proprietarul poate șterge înregistrări.');
+  const entry = await db.deviceServiceLog.findFirst({
+    where: { id: entryId, device: { organizationId: orgId } },
+    select: { id: true },
+  });
+  if (!entry) throw new Error('Înregistrarea nu există.');
+  await db.deviceServiceLog.delete({ where: { id: entryId } });
+  revalidatePath('/cont');
+  redirect('/cont?info=service_sters#service');
+}
+
+/* --- Facturi aparate: doar proprietarul --- */
+async function addDeviceInvoice(fd: FormData) {
+  'use server';
+  const { user, orgId, isOwner } = await currentMember();
+  if (!isOwner) throw new Error('Doar proprietarul poate adăuga facturi.');
+
+  const device = await db.device.findFirst({
+    where: { id: String(fd.get('deviceId') ?? ''), organizationId: orgId },
+    select: { id: true },
+  });
+  if (!device) redirect('/cont?info=aparat_invalid#facturi');
+
+  const number = String(fd.get('number') ?? '').trim().slice(0, 40);
+  if (number.length < 1) redirect('/cont?info=nr_lipsa#facturi');
+
+  const issuedAt = parseDay(fd.get('issuedAt'));
+  if (!issuedAt || issuedAt.getTime() > Date.now() + 86_400_000) redirect('/cont?info=data_invalida#facturi');
+
+  const amount = parseMoney(fd.get('amount'));
+  if (!amount.ok || amount.value == null) redirect('/cont?info=suma_invalida#facturi');
+  const url = parseUrl(fd.get('fileUrl'));
+  if (!url.ok) redirect('/cont?info=url_invalid#facturi');
+
+  await db.deviceInvoice.create({
+    data: {
+      deviceId: device.id,
+      number,
+      supplier: short(fd, 'supplier', 120),
+      issuedAt,
+      amount: amount.value,
+      currency: 'RON',
+      fileUrl: url.url,
+      note: short(fd, 'note', 500),
+      createdById: user.id,
+    },
+  });
+  revalidatePath('/cont');
+  redirect('/cont?info=factura_salvata#facturi');
+}
+
+async function deleteDeviceInvoice(invoiceId: string) {
+  'use server';
+  const { orgId, isOwner } = await currentMember();
+  if (!isOwner) throw new Error('Doar proprietarul poate șterge facturi.');
+  const inv = await db.deviceInvoice.findFirst({
+    where: { id: invoiceId, device: { organizationId: orgId } },
+    select: { id: true },
+  });
+  if (!inv) throw new Error('Factura nu există.');
+  await db.deviceInvoice.delete({ where: { id: invoiceId } });
+  revalidatePath('/cont');
+  redirect('/cont?info=factura_stearsa#facturi');
+}
+
 /* ---------- Utilitare ---------- */
 type Status = 'ONLINE' | 'OFFLINE' | 'MAINTENANCE' | 'OUT_OF_STOCK' | 'ALERT';
 type Severity = 'INFO' | 'WARNING' | 'CRITICAL';
@@ -148,7 +317,30 @@ const int = (n: number) => new Intl.NumberFormat('ro-RO', { maximumFractionDigit
 const money = (n: number) => `${new Intl.NumberFormat('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} lei`;
 const dayKey = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: TZ });
 const dateTime = (d: Date) => new Intl.DateTimeFormat('ro-RO', { timeZone: TZ, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d);
+const dayOnly = (d: Date) => new Intl.DateTimeFormat('ro-RO', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric' }).format(d);
 const clock = (d: Date) => new Intl.DateTimeFormat('ro-RO', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(d);
+
+/** Zile calendaristice până la o dată (negativ = depășită). */
+const daysUntil = (d: Date) => Math.round((Date.parse(dayKey(d)) - Date.parse(dayKey(new Date()))) / 86_400_000);
+type DueState = 'none' | 'overdue' | 'soon' | 'ok';
+const dueState = (next: Date | null): DueState => {
+  if (!next) return 'none';
+  const n = daysUntil(next);
+  return n < 0 ? 'overdue' : n <= SERVICE_SOON_DAYS ? 'soon' : 'ok';
+};
+const DUE_CLS: Record<DueState, string> = {
+  none: 'bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-slate-800 dark:text-slate-300',
+  overdue: 'bg-red-50 text-red-700 ring-red-600/15 dark:bg-red-950 dark:text-red-300',
+  soon: 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-950 dark:text-amber-300',
+  ok: 'bg-emerald-50 text-emerald-700 ring-emerald-600/15 dark:bg-emerald-950 dark:text-emerald-300',
+};
+function dueLabel(next: Date | null): string {
+  if (!next) return 'Neprogramată';
+  const n = daysUntil(next);
+  if (n < 0) return `Depășită cu ${-n} ${-n === 1 ? 'zi' : 'zile'}`;
+  if (n === 0) return 'Azi';
+  return `Peste ${n} ${n === 1 ? 'zi' : 'zile'}`;
+}
 
 function ago(d: Date | null, empty = 'niciodată'): string {
   if (!d) return empty;
@@ -236,18 +428,30 @@ function Panel({ id, title, hint, right, children }: { id?: string; title: strin
 const inputCls = 'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500';
 const btnPrimary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
 const btnSmall = 'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700';
+const lblCls = 'block text-xs font-medium text-slate-600 dark:text-slate-300';
+const linkCls = 'font-medium text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
 
 const INFO: Record<string, { tone: 'ok' | 'err'; text: string }> = {
   invitat: { tone: 'ok', text: 'Operatorul a fost adăugat. Când își face cont cu acest email, intră automat în ferma ta.' },
   scos: { tone: 'ok', text: 'Operatorul a fost scos din echipă.' },
   salvat: { tone: 'ok', text: 'Setările automatului au fost salvate.' },
   profil_salvat: { tone: 'ok', text: 'Profilul a fost actualizat.' },
+  service_salvat: { tone: 'ok', text: 'Intervenția a fost consemnată.' },
+  service_sters: { tone: 'ok', text: 'Înregistrarea a fost ștearsă.' },
+  factura_salvata: { tone: 'ok', text: 'Factura a fost adăugată.' },
+  factura_stearsa: { tone: 'ok', text: 'Factura a fost ștearsă.' },
   email_invalid: { tone: 'err', text: 'Adresa de email nu este validă.' },
   email_ocupat: { tone: 'err', text: 'Acest email aparține deja altui cont și nu poate fi adăugat de aici.' },
   deja_in_echipa: { tone: 'err', text: 'Persoana este deja în echipa ta.' },
   nume_lipsa: { tone: 'err', text: 'Numele este obligatoriu.' },
   pret_invalid: { tone: 'err', text: 'Prețul pe litru nu este valid.' },
   cui_duplicat: { tone: 'err', text: 'Există deja o firmă cu acest CUI.' },
+  aparat_invalid: { tone: 'err', text: 'Alege un automat din lista ta.' },
+  data_invalida: { tone: 'err', text: 'Data nu este validă. Următoarea revizie trebuie să fie după data intervenției.' },
+  descriere_lipsa: { tone: 'err', text: 'Descrie pe scurt intervenția (minim 3 caractere).' },
+  suma_invalida: { tone: 'err', text: 'Suma nu este validă.' },
+  url_invalid: { tone: 'err', text: 'Linkul trebuie să înceapă cu http:// sau https://.' },
+  nr_lipsa: { tone: 'err', text: 'Numărul facturii este obligatoriu.' },
 };
 
 const DRAWER_CSS = `
@@ -267,6 +471,7 @@ type DeviceRow = {
   id: string; publicName: string; serialNumber: string; city: string | null; status: Status;
   temp: number | null; levelL: number | null; capacity: number; door: boolean;
   seen: Date | null; cleaning: Date | null; firmware: string; price: number | null; isPublic: boolean; spark: number[];
+  lastService: Date | null; nextService: Date | null;
 };
 type AlertRow = { id: string; severity: Severity; message: string; device: string; createdAt: Date };
 type Member = { id: string; email: string; fullName: string | null; role: 'ORG_OWNER' | 'ORG_OPERATOR' };
@@ -275,26 +480,39 @@ type MapDevice = {
   id: string; publicName: string; serialNumber: string; city: string | null; status: Status;
   latitude: number | null; longitude: number | null; currentTempC: number | null; currentLevelL: number | null; tankCapacityL: number;
 };
+type ServiceEntry = {
+  id: string; deviceId: string; device: string; kind: ServiceKind; performedAt: Date; description: string;
+  performedBy: string | null; cost: number | null; nextDueAt: Date | null; invoiceNumber: string | null; invoiceUrl: string | null;
+};
+type DevInvoice = {
+  id: string; deviceId: string; device: string; number: string; supplier: string | null;
+  issuedAt: Date; amount: number; fileUrl: string | null; note: string | null;
+};
+type PlatInvoice = { id: string; number: string; amount: number; isPaid: boolean; dueDate: Date | null; pdfUrl: string | null; createdAt: Date };
 type Filter = 'toate' | 'online' | 'probleme' | 'offline';
 
 type ViewProps = {
   orgName: string; firstName: string; fullName: string; email: string; avatarUrl: string | null; isOwner: boolean;
   devices: DeviceRow[]; alerts: AlertRow[]; sales: SalesData | null; team: Member[] | null;
   mapDevices: MapDevice[]; info: string | null; filter: Filter;
+  service: ServiceEntry[]; showAllService: boolean;
+  invoices: DevInvoice[] | null; platformInvoices: PlatInvoice[] | null;
 };
 
 /* ---------- View ---------- */
-function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices, alerts, sales, team, mapDevices, info, filter }: ViewProps) {
+function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices, alerts, sales, team, mapDevices, info, filter, service, showAllService, invoices, platformInvoices }: ViewProps) {
   const online = devices.filter((d) => d.status === 'ONLINE').length;
   const offline = devices.filter((d) => d.status === 'OFFLINE').length;
   const problems = devices.filter((d) => d.status === 'ALERT' || d.status === 'OUT_OF_STOCK').length;
   const withLevel = devices.filter((d) => d.levelL != null && d.capacity > 0);
   const avgLevel = withLevel.length ? Math.round(withLevel.reduce((s, d) => s + (d.levelL! / d.capacity) * 100, 0) / withLevel.length) : null;
   const cleaningDue = devices.filter((d) => { const h = hoursSince(d.cleaning); return h === null || h > CLEAN_WARN_H; }).length;
+  const serviceDue = devices.filter((d) => { const s = dueState(d.nextService); return s === 'overdue' || s === 'soon'; }).length;
   const hasGps = mapDevices.some((d) => d.latitude != null && d.longitude != null);
   const msg = info ? INFO[info] : null;
   const now = new Date();
   const today = new Intl.DateTimeFormat('ro-RO', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+  const todayIso = dayKey(now);
 
   const shown = devices.filter((d) =>
     filter === 'online' ? d.status === 'ONLINE' : filter === 'offline' ? d.status === 'OFFLINE' : filter === 'probleme' ? d.status === 'ALERT' || d.status === 'OUT_OF_STOCK' || d.status === 'MAINTENANCE' : true
@@ -310,11 +528,16 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
     { href: '#prezentare', label: 'Prezentare', icon: 'dashboard' },
     { href: '#automate', label: 'Automate', icon: 'machine', badge: devices.length },
     { href: '#alerte', label: 'Alerte', icon: 'bell', badge: alerts.length || undefined },
+    { href: '#service', label: 'Service', icon: 'shield', badge: serviceDue || undefined },
     ...(isOwner ? [{ href: '#vanzari', label: 'Vânzări', icon: 'chart' as DIconName }] : []),
+    ...(isOwner ? [{ href: '#facturi', label: 'Facturi', icon: 'chart' as DIconName }] : []),
     ...(hasGps ? [{ href: '#harta', label: 'Hartă', icon: 'pin' as DIconName }] : []),
     ...(isOwner ? [{ href: '#echipa', label: 'Echipă', icon: 'users' as DIconName, badge: team?.length }] : []),
   ];
   const sevDot: Record<Severity, string> = { CRITICAL: 'bg-red-500', WARNING: 'bg-amber-500', INFO: 'bg-blue-500' };
+
+  const serviceShown = showAllService ? service : service.slice(0, SERVICE_PREVIEW);
+  const invoiceTotal = invoices ? invoices.reduce((s, i) => s + i.amount, 0) : 0;
 
   const sidebarBody = (
     <>
@@ -457,6 +680,7 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
                 const cleanH = hoursSince(d.cleaning);
                 const cleanLate = cleanH === null || cleanH > CLEAN_WARN_H;
                 const hot = d.temp != null && d.temp > TEMP_WARN;
+                const due = dueState(d.nextService);
                 return (
                   <article key={d.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                     <div className="flex items-start justify-between gap-3">
@@ -487,6 +711,8 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
                       <span className="text-slate-500 dark:text-slate-400">{d.seen ? `Semnal ${ago(d.seen)}` : 'Fără semnal înregistrat'}</span>
                       <span className={cleanLate ? 'font-medium text-amber-600' : 'text-slate-500 dark:text-slate-400'}>{d.cleaning ? `Igienizat ${ago(d.cleaning)}` : 'Fără igienizare'}</span>
                       {d.door && <span className="font-medium text-amber-600">Ușă deschisă</span>}
+                      {due === 'overdue' && <a href="#service" className="font-medium text-red-600">Revizie depășită</a>}
+                      {due === 'soon' && <a href="#service" className="font-medium text-amber-600">Revizie: {dueLabel(d.nextService).toLowerCase()}</a>}
                     </div>
                     <div className="mt-4 flex flex-wrap items-center gap-2">
                       <form action={markCleaned.bind(null, d.id)}><button type="submit" className={btnSmall}>Marchează igienizat</button></form>
@@ -509,6 +735,8 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
                         <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Firmware</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.firmware}</dd></div>
                         <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Ultima igienizare</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.cleaning ? dateTime(d.cleaning) : '—'}</dd></div>
                         <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Ultimul semnal</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.seen ? dateTime(d.seen) : '—'}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Ultimul service</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.lastService ? dayOnly(d.lastService) : '—'}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Următoarea revizie</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.nextService ? dayOnly(d.nextService) : '—'}</dd></div>
                         {isOwner && <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Preț pe litru</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.price != null ? money(d.price) : '—'}</dd></div>}
                       </dl>
                       {isOwner && (
@@ -552,6 +780,128 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
           )}
         </Panel>
 
+        {/* ---------- Service și revizii ---------- */}
+        <Panel
+          id="service"
+          title="Service și revizii"
+          hint="Consemnează intervențiile și programează următoarea revizie"
+          right={
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${serviceDue ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'}`}>
+              {serviceDue ? `${serviceDue} de programat` : 'La zi'}
+            </span>
+          }
+        >
+          {devices.length === 0 ? (
+            <p className="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">Adaugă un automat ca să poți consemna service și revizii.</p>
+          ) : (
+            <div className="space-y-6 p-5">
+              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {devices.map((d) => {
+                  const due = dueState(d.nextService);
+                  return (
+                    <li key={d.id} className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="min-w-0 truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{d.publicName}</p>
+                        <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${DUE_CLS[due]}`}>{dueLabel(d.nextService)}</span>
+                      </div>
+                      <dl className="mt-3 space-y-1.5 text-xs">
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Ultima intervenție</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.lastService ? dayOnly(d.lastService) : 'Niciuna'}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Următoarea revizie</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.nextService ? dayOnly(d.nextService) : '—'}</dd></div>
+                      </dl>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <details className="group rounded-xl border border-slate-200 dark:border-slate-800">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800/60 [&::-webkit-details-marker]:hidden">
+                  <span>Adaugă intervenție</span>
+                  <DIcon name="back" className="h-3.5 w-3.5 -rotate-90 transition group-open:rotate-90" />
+                </summary>
+                <form action={addServiceEntry} className="grid gap-3 border-t border-slate-100 p-4 dark:border-slate-800 sm:grid-cols-2">
+                  <label className={lblCls}>Automat
+                    <select name="deviceId" required defaultValue={devices[0].id} className={`${inputCls} mt-1`}>
+                      {devices.map((d) => <option key={d.id} value={d.id}>{d.publicName}</option>)}
+                    </select>
+                  </label>
+                  <label className={lblCls}>Tip
+                    <select name="kind" defaultValue="SERVICE" className={`${inputCls} mt-1`}>
+                      {SERVICE_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+                    </select>
+                  </label>
+                  <label className={lblCls}>Data intervenției
+                    <input type="date" name="performedAt" required max={todayIso} defaultValue={todayIso} className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className={lblCls}>Următoarea revizie (opțional)
+                    <input type="date" name="nextDueAt" min={todayIso} className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className={`${lblCls} sm:col-span-2`}>Ce s-a făcut
+                    <textarea name="description" required minLength={3} maxLength={1000} rows={3} placeholder="Ex: Înlocuit filtru, verificat compresor, curățat condensator" className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className={lblCls}>Executat de (opțional)
+                    <input name="performedBy" maxLength={120} placeholder="Tehnician sau firmă de service" className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className={lblCls}>Cost, lei (opțional)
+                    <input name="cost" inputMode="decimal" placeholder="350,00" className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className={lblCls}>Nr. factură (opțional)
+                    <input name="invoiceNumber" maxLength={40} className={`${inputCls} mt-1`} />
+                  </label>
+                  <label className={lblCls}>Link factură / deviz (opțional)
+                    <input type="url" name="invoiceUrl" maxLength={500} placeholder="https://..." className={`${inputCls} mt-1`} />
+                  </label>
+                  <div className="sm:col-span-2"><button type="submit" className={btnPrimary}>Salvează intervenția</button></div>
+                </form>
+              </details>
+
+              <div>
+                <h3 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Istoric</h3>
+                {service.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">Nicio intervenție consemnată încă.</p>
+                ) : (
+                  <>
+                    <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {serviceShown.map((e) => (
+                        <li key={e.id} className="flex items-start gap-3 py-3.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${KIND_CLS[e.kind]}`}>{KIND_LABEL[e.kind]}</span>
+                              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{e.device}</span>
+                              <span className="text-xs text-slate-500 dark:text-slate-400">{dayOnly(e.performedAt)}</span>
+                            </div>
+                            <p className="mt-1.5 whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">{e.description}</p>
+                            <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                              {e.performedBy && <span>Executat de {e.performedBy}</span>}
+                              {e.cost != null && <span>Cost {money(e.cost)}</span>}
+                              {e.nextDueAt && <span>Următoarea revizie {dayOnly(e.nextDueAt)}</span>}
+                              {(e.invoiceNumber || e.invoiceUrl) && (
+                                <span>
+                                  Factură {e.invoiceNumber ?? ''}{' '}
+                                  {e.invoiceUrl && <a href={e.invoiceUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>Deschide</a>}
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          {isOwner && (
+                            <form action={deleteServiceEntry.bind(null, e.id)}><button type="submit" className={`${btnSmall} text-red-600 dark:text-red-400`} aria-label={`Șterge intervenția din ${dayOnly(e.performedAt)}`}>Șterge</button></form>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {service.length > SERVICE_PREVIEW && (
+                      <div className="mt-3">
+                        <Link href={showAllService ? '/cont#service' : '/cont?service=toate#service'} className={`${btnSmall}`}>
+                          {showAllService ? 'Arată mai puține' : `Arată tot istoricul (${service.length})`}
+                        </Link>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </Panel>
+
         {isOwner && sales && (
           <Panel id="vanzari" title="Venit pe zile" hint="Ultimele 14 zile, în lei">
             <div className="p-5">
@@ -564,6 +914,108 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
           </Panel>
         )}
 
+        {/* ---------- Facturi ---------- */}
+        {isOwner && invoices && (
+          <Panel
+            id="facturi"
+            title="Facturi"
+            hint="Facturile aparatelor tale și documentele primite de la Vender-MLK"
+            right={invoices.length > 0 ? <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{money(invoiceTotal)}</span> : undefined}
+          >
+            <div className="space-y-6 p-5">
+              {devices.length > 0 ? (
+                <details className="group rounded-xl border border-slate-200 dark:border-slate-800">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800/60 [&::-webkit-details-marker]:hidden">
+                    <span>Adaugă factură</span>
+                    <DIcon name="back" className="h-3.5 w-3.5 -rotate-90 transition group-open:rotate-90" />
+                  </summary>
+                  <form action={addDeviceInvoice} className="grid gap-3 border-t border-slate-100 p-4 dark:border-slate-800 sm:grid-cols-2">
+                    <label className={lblCls}>Automat
+                      <select name="deviceId" required defaultValue={devices[0].id} className={`${inputCls} mt-1`}>
+                        {devices.map((d) => <option key={d.id} value={d.id}>{d.publicName}</option>)}
+                      </select>
+                    </label>
+                    <label className={lblCls}>Număr factură
+                      <input name="number" required maxLength={40} className={`${inputCls} mt-1`} />
+                    </label>
+                    <label className={lblCls}>Furnizor / emitent (opțional)
+                      <input name="supplier" maxLength={120} className={`${inputCls} mt-1`} />
+                    </label>
+                    <label className={lblCls}>Data facturii
+                      <input type="date" name="issuedAt" required max={todayIso} defaultValue={todayIso} className={`${inputCls} mt-1`} />
+                    </label>
+                    <label className={lblCls}>Valoare, lei
+                      <input name="amount" required inputMode="decimal" placeholder="1.250,00" className={`${inputCls} mt-1`} />
+                    </label>
+                    <label className={lblCls}>Link către factură (opțional)
+                      <input type="url" name="fileUrl" maxLength={500} placeholder="https://..." className={`${inputCls} mt-1`} />
+                    </label>
+                    <label className={`${lblCls} sm:col-span-2`}>Notă (opțional)
+                      <input name="note" maxLength={500} className={`${inputCls} mt-1`} />
+                    </label>
+                    <div className="sm:col-span-2"><button type="submit" className={btnPrimary}>Salvează factura</button></div>
+                  </form>
+                </details>
+              ) : (
+                <p className="text-sm text-slate-500 dark:text-slate-400">Adaugă un automat ca să poți atașa facturi.</p>
+              )}
+
+              <div>
+                <h3 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Facturi aparate</h3>
+                {invoices.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">Nicio factură adăugată încă.</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {invoices.map((i) => (
+                      <li key={i.id} className="flex items-start gap-3 py-3.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            Factura {i.number} <span className="font-normal text-slate-500 dark:text-slate-400">· {i.device}</span>
+                          </p>
+                          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                            <span>{dayOnly(i.issuedAt)}</span>
+                            {i.supplier && <span>{i.supplier}</span>}
+                            {i.fileUrl && <a href={i.fileUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>Deschide factura</a>}
+                          </p>
+                          {i.note && <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{i.note}</p>}
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-2">
+                          <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">{money(i.amount)}</span>
+                          <form action={deleteDeviceInvoice.bind(null, i.id)}><button type="submit" className={`${btnSmall} text-red-600 dark:text-red-400`} aria-label={`Șterge factura ${i.number}`}>Șterge</button></form>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {platformInvoices && platformInvoices.length > 0 && (
+                <div>
+                  <h3 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">De la Vender-MLK</h3>
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {platformInvoices.map((p) => (
+                      <li key={p.id} className="flex items-start justify-between gap-3 py-3.5">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{p.number}</p>
+                          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                            <span>Emisă {dayOnly(p.createdAt)}</span>
+                            {p.dueDate && <span>Scadență {dayOnly(p.dueDate)}</span>}
+                            {p.pdfUrl && <a href={p.pdfUrl} target="_blank" rel="noopener noreferrer" className={linkCls}>Descarcă PDF</a>}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1.5">
+                          <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">{money(p.amount)}</span>
+                          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${p.isPaid ? DUE_CLS.ok : DUE_CLS.soon}`}>{p.isPaid ? 'Plătită' : 'De plătit'}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </Panel>
+        )}
+
         {hasGps && (
           <Panel id="harta" title="Locațiile automatelor tale" hint="Apasă pe un pin pentru temperatură și stoc">
             <div className="overflow-hidden rounded-b-2xl"><DevicesMap devices={mapDevices} /></div>
@@ -571,7 +1023,7 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
         )}
 
         {isOwner && team && (
-          <Panel id="echipa" title={`Echipa fermei (${team.length})`} hint="Operatorii văd starea tehnică și pot marca igienizări, fără acces la încasări">
+          <Panel id="echipa" title={`Echipa fermei (${team.length})`} hint="Operatorii văd starea tehnică, pot marca igienizări și consemna service-ul, fără acces la încasări și facturi">
             <div className="space-y-4 p-5">
               <form action={inviteOperator} className="flex flex-col gap-3 sm:flex-row">
                 <input type="email" name="email" required placeholder="Email angajat, ex: ion@ferma.ro" className={inputCls} aria-label="Email angajat" />
@@ -603,11 +1055,12 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
 }
 
 /* ---------- Data ---------- */
-type SP = { info?: string; stare?: string };
+type SP = { info?: string; stare?: string; service?: string };
 
 async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const info = sp.info ?? null;
+  const showAllService = sp.service === 'toate';
   const filter: Filter = sp.stare === 'online' || sp.stare === 'offline' || sp.stare === 'probleme' ? sp.stare : 'toate';
   const user = await requireAppUser();
   if (user.role === 'SUPER_ADMIN') redirect('/admin');
@@ -645,13 +1098,35 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
   const since14 = new Date(Date.now() - 14 * 86_400_000);
   const since24h = new Date(Date.now() - 24 * 3_600_000);
 
-  const [org, deviceRows, alertRows, telemetryRows, saleRows, members] = await Promise.all([
+  const [org, deviceRows, alertRows, telemetryRows, saleRows, members, serviceRows, invoiceRows, platformRows] = await Promise.all([
     db.organization.findUnique({ where: { id: orgId }, select: { name: true } }),
     db.device.findMany({ where: { organizationId: orgId }, orderBy: { publicName: 'asc' } }),
     db.deviceAlert.findMany({ where: { isResolved: false, device: { organizationId: orgId } }, include: { device: { select: { publicName: true } } }, orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }], take: 30 }),
     db.telemetryLog.findMany({ where: { recordedAt: { gte: since24h }, device: { organizationId: orgId } }, select: { deviceId: true, tempC: true, recordedAt: true }, orderBy: { recordedAt: 'desc' }, take: 6000 }),
     isOwner ? db.saleLog.findMany({ where: { soldAt: { gte: since14 }, device: { organizationId: orgId } }, select: { litersDispensed: true, amountPaid: true, soldAt: true }, take: 50000 }) : Promise.resolve(null),
     isOwner ? db.user.findMany({ where: { organizationId: orgId }, select: { id: true, email: true, fullName: true, role: true }, orderBy: { createdAt: 'asc' } }) : Promise.resolve(null),
+    db.deviceServiceLog.findMany({
+      where: { device: { organizationId: orgId } },
+      orderBy: [{ performedAt: 'desc' }, { createdAt: 'desc' }],
+      take: 200,
+      include: { device: { select: { publicName: true } } },
+    }),
+    isOwner
+      ? db.deviceInvoice.findMany({
+          where: { device: { organizationId: orgId } },
+          orderBy: [{ issuedAt: 'desc' }, { createdAt: 'desc' }],
+          take: 200,
+          include: { device: { select: { publicName: true } } },
+        })
+      : Promise.resolve(null),
+    isOwner
+      ? db.invoice.findMany({
+          where: { organizationId: orgId },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: { id: true, invoiceNumber: true, amount: true, isPaid: true, dueDate: true, pdfUrl: true, createdAt: true },
+        })
+      : Promise.resolve(null),
   ]);
 
   const lastTelemetry = new Map<string, Date>();
@@ -674,6 +1149,14 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
     return a && b ? (a > b ? a : b) : a ?? b;
   };
 
+  // service: ultima intervenție și cea mai recentă revizie programată, pe aparat (lista e deja sortată descrescător)
+  const lastServiceBy = new Map<string, Date>();
+  const nextServiceBy = new Map<string, Date>();
+  for (const e of serviceRows) {
+    if (!lastServiceBy.has(e.deviceId)) lastServiceBy.set(e.deviceId, e.performedAt);
+    if (e.nextDueAt && !nextServiceBy.has(e.deviceId)) nextServiceBy.set(e.deviceId, e.nextDueAt);
+  }
+
   const devices: DeviceRow[] = deviceRows.map((d) => {
     const seen = seenOf(d);
     return {
@@ -682,6 +1165,8 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
       capacity: d.tankCapacityL, door: d.doorOpen, seen, cleaning: d.lastCleaningAt,
       firmware: d.firmwareVersion, price: isOwner && d.milkPricePerLiter != null ? Number(d.milkPricePerLiter) : null,
       isPublic: d.isPublicOnMap, spark: sparkFor(d.id),
+      lastService: lastServiceBy.get(d.id) ?? null,
+      nextService: nextServiceBy.get(d.id) ?? null,
     };
   });
 
@@ -706,6 +1191,46 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
     currentTempC: d.currentTempC, currentLevelL: d.currentLevelL, tankCapacityL: d.tankCapacityL,
   }));
 
+  const service: ServiceEntry[] = serviceRows.map((e) => ({
+    id: e.id,
+    deviceId: e.deviceId,
+    device: e.device?.publicName ?? 'Automat',
+    kind: (SERVICE_KINDS as readonly string[]).includes(e.kind) ? (e.kind as ServiceKind) : 'OTHER',
+    performedAt: e.performedAt,
+    description: e.description,
+    performedBy: e.performedBy,
+    cost: e.cost != null ? Number(e.cost) : null,
+    nextDueAt: e.nextDueAt,
+    invoiceNumber: e.invoiceNumber,
+    invoiceUrl: e.invoiceUrl,
+  }));
+
+  const invoices: DevInvoice[] | null = invoiceRows
+    ? invoiceRows.map((i) => ({
+        id: i.id,
+        deviceId: i.deviceId,
+        device: i.device?.publicName ?? 'Automat',
+        number: i.number,
+        supplier: i.supplier,
+        issuedAt: i.issuedAt,
+        amount: Number(i.amount),
+        fileUrl: i.fileUrl,
+        note: i.note,
+      }))
+    : null;
+
+  const platformInvoices: PlatInvoice[] | null = platformRows
+    ? platformRows.map((p) => ({
+        id: p.id,
+        number: p.invoiceNumber,
+        amount: Number(p.amount),
+        isPaid: p.isPaid,
+        dueDate: p.dueDate,
+        pdfUrl: p.pdfUrl,
+        createdAt: p.createdAt,
+      }))
+    : null;
+
   return (
     <View
       orgName={org?.name ?? 'Ferma ta'}
@@ -721,6 +1246,10 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
       mapDevices={mapDevices}
       info={info}
       filter={filter}
+      service={service}
+      showAllService={showAllService}
+      invoices={invoices}
+      platformInvoices={platformInvoices}
     />
   );
 }
