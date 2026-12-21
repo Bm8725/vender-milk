@@ -1,15 +1,15 @@
 /**
  * src/app/(cont)/admin/vanzari/proforma/page.tsx
- * Proformă lunară pentru o firmă: cât a încasat fiecare aparat în luna aleasă.
- * Se poate tipări / salva PDF și se poate salva în Invoice (o singură dată pe firmă și lună).
+ * Proformă pentru o firmă pe o perioadă (lună sau interval): cât a încasat fiecare aparat.
+ * Se tipărește / salvează PDF și se poate salva în Invoice (una pe firmă și perioadă).
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { parseMonth, proformaNumber } from '@/lib/proforma';
+import { requireSuperAdmin } from '@/lib/admin-guard';
+import { parsePeriod, proformaNumber, fmtDay, addDays } from '@/lib/period';
 import PrintButton from '@/components/admin/PrintButton';
 
 export const metadata: Metadata = {
@@ -22,24 +22,16 @@ const money = (n: number) =>
   n.toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const int = (n: number) => n.toLocaleString('ro-RO', { maximumFractionDigits: 0 });
 const fmtDate = (d: Date) =>
-  d.toLocaleDateString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  d.toLocaleDateString('ro-RO', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Bucharest' });
 const errCode = (e: unknown) => (e as { code?: string } | null)?.code;
+const groupIban = (v: string) => v.replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim();
 
 const MESSAGES: Record<string, string> = {
-  gol: 'Nu există încasări de facturat în luna aleasă.',
+  gol: 'Nu există încasări de facturat în perioada aleasă.',
   server: 'Nu am putut salva proforma. Încearcă din nou.',
 };
 
-async function requireSuperAdmin() {
-  const { data: session } = await auth.getSession();
-  const email = session?.user?.email;
-  if (!email) redirect('/login');
-  const user = await db.user.findUnique({ where: { email } });
-  if (!user || user.role !== 'SUPER_ADMIN' || user.approvalStatus !== 'APPROVED') redirect('/');
-  return user;
-}
-
-/** Cota de facturat, 0–100 (100 = toată suma încasată). */
+/** Cota de facturat din încasări, 0–100 (100 = toată suma încasată). */
 function parseRate(v?: string | null) {
   if (!v) return 100;
   const n = Number(v.replace(',', '.'));
@@ -47,7 +39,7 @@ function parseRate(v?: string | null) {
   return Math.min(100, Math.max(0, Math.round(n * 100) / 100));
 }
 
-async function collect(orgId: string, start: Date, end: Date) {
+async function collect(orgId: string, from: Date | null, to: Date) {
   const devices = await db.device.findMany({
     where: { organizationId: orgId },
     orderBy: { publicName: 'asc' },
@@ -56,7 +48,10 @@ async function collect(orgId: string, start: Date, end: Date) {
   const sums = devices.length
     ? await db.saleLog.groupBy({
         by: ['deviceId'],
-        where: { deviceId: { in: devices.map((d) => d.id) }, soldAt: { gte: start, lt: end } },
+        where: {
+          deviceId: { in: devices.map((d) => d.id) },
+          soldAt: from ? { gte: from, lt: to } : { lt: to },
+        },
         _count: true,
         _sum: { amountPaid: true, litersDispensed: true },
       })
@@ -75,34 +70,49 @@ async function collect(orgId: string, start: Date, end: Date) {
   return { lines, collectedCents };
 }
 
+/** Bază + TVA, în cenți. */
+function totals(collectedCents: number, rate: number, vatRate: number) {
+  const baseCents = Math.round((collectedCents * rate) / 100);
+  const vatCents = Math.round((baseCents * vatRate) / 100);
+  return { baseCents, vatCents, totalCents: baseCents + vatCents };
+}
+
 async function saveProforma(formData: FormData) {
   'use server';
   await requireSuperAdmin();
 
   const orgId = String(formData.get('firma') ?? '');
-  const month = parseMonth(String(formData.get('luna') ?? ''));
+  const period = parsePeriod({
+    perioada: String(formData.get('perioada') ?? ''),
+    de: String(formData.get('de') ?? ''),
+    pana: String(formData.get('pana') ?? ''),
+  });
   const rate = parseRate(String(formData.get('comision') ?? ''));
 
   const org = await db.organization.findUnique({ where: { id: orgId }, select: { id: true } });
   if (!org) redirect('/admin/vanzari');
 
-  const back = `/admin/vanzari/proforma?firma=${org.id}&luna=${month.key}&comision=${rate}`;
-  const { collectedCents } = await collect(org.id, month.start, month.end);
-  const amountCents = Math.round((collectedCents * rate) / 100);
-  if (amountCents <= 0) redirect(`${back}&eroare=gol`);
+  const settings = await db.platformSetting.findUnique({ where: { id: 'global' } });
+  const vatRate = Number(settings?.vatRate ?? 0);
+  const dueDays = settings?.proformaDueDays ?? 15;
+
+  const back = `/admin/vanzari/proforma?firma=${org.id}&${period.pqs}&comision=${rate}`;
+  const { collectedCents } = await collect(org.id, period.from, period.to);
+  const { totalCents } = totals(collectedCents, rate, vatRate);
+  if (totalCents <= 0) redirect(`${back}&eroare=gol`);
 
   try {
     await db.invoice.create({
       data: {
-        invoiceNumber: proformaNumber(month.key, org.id),
-        amount: amountCents / 100,
+        invoiceNumber: proformaNumber(period, org.id),
+        amount: totalCents / 100,
         isPaid: false,
-        dueDate: new Date(Date.now() + 15 * 86_400_000),
+        dueDate: new Date(Date.now() + dueDays * 86_400_000),
         organizationId: org.id,
       },
     });
   } catch (e) {
-    // P2002 = există deja pentru firma și luna aceasta: nu o duplicăm
+    // P2002 = există deja pentru firma și perioada aceasta: nu o duplicăm
     if (errCode(e) !== 'P2002') redirect(`${back}&eroare=server`);
   }
 
@@ -113,45 +123,54 @@ async function saveProforma(formData: FormData) {
 export default async function ProformaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ firma?: string; luna?: string; comision?: string; ok?: string; eroare?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireSuperAdmin();
 
   const sp = await searchParams;
-  if (!sp.firma) redirect('/admin/vanzari');
-  const month = parseMonth(sp.luna);
+  const q = (k: string) => {
+    const v = sp[k];
+    return Array.isArray(v) ? v[0] : v;
+  };
+
+  const firma = q('firma');
+  if (!firma) redirect('/admin/vanzari');
+  const period = parsePeriod({ perioada: q('perioada'), de: q('de'), pana: q('pana') });
 
   const [org, settings] = await Promise.all([
-    db.organization.findUnique({ where: { id: sp.firma } }),
+    db.organization.findUnique({ where: { id: firma } }),
     db.platformSetting.findUnique({ where: { id: 'global' } }),
   ]);
   if (!org) redirect('/admin/vanzari');
 
-  const number = proformaNumber(month.key, org.id);
+  const number = proformaNumber(period, org.id);
   const [{ lines, collectedCents }, saved] = await Promise.all([
-    collect(org.id, month.start, month.end),
+    collect(org.id, period.from, period.to),
     db.invoice.findUnique({ where: { invoiceNumber: number } }),
   ]);
 
-  const rate = parseRate(sp.comision);
-  const collected = collectedCents / 100;
-  const billed = saved ? Number(saved.amount) : Math.round((collectedCents * rate) / 100) / 100;
+  const rate = parseRate(q('comision'));
+  const vatRate = Number(settings?.vatRate ?? 0);
+  const dueDays = settings?.proformaDueDays ?? 15;
+  const calc = totals(collectedCents, rate, vatRate);
+  const billed = saved ? Number(saved.amount) : calc.totalCents / 100;
   const issueDate = saved?.createdAt ?? new Date();
-  const dueDate = saved?.dueDate ?? new Date(issueDate.getTime() + 15 * 86_400_000);
+  const dueDate = saved?.dueDate ?? new Date(issueDate.getTime() + dueDays * 86_400_000);
   const totalTx = lines.reduce((a, l) => a + l.tx, 0);
   const totalLiters = lines.reduce((a, l) => a + l.liters, 0);
-  const message = sp.eroare ? MESSAGES[sp.eroare] : null;
+  const message = q('eroare') ? MESSAGES[q('eroare')!] : null;
 
-  const backHref = `/admin/vanzari?luna=${month.key}`;
+  const backHref = `/admin/vanzari?${period.pqs}`;
   const issuerAddress = [settings?.companyAddress, settings?.companyCity, settings?.companyCounty]
     .filter(Boolean)
     .join(', ');
+  const periodRange = period.fromDay
+    ? `${fmtDay(period.fromDay)} – ${fmtDay(period.toDay)}`
+    : `până la ${fmtDay(period.toDay)}`;
+  void addDays;
 
   return (
-    <div
-      className="min-h-screen bg-slate-100 px-4 py-6 print:bg-white print:p-0"
-      style={{ colorScheme: 'light' }}
-    >
+    <div className="min-h-screen bg-slate-100 px-4 py-6 print:bg-white print:p-0" style={{ colorScheme: 'light' }}>
       <div className="mx-auto max-w-3xl">
         {/* unelte (nu se tipăresc) */}
         <div className="mb-4 space-y-3 print:hidden">
@@ -168,7 +187,7 @@ export default async function ProformaPage({
             <PrintButton />
           </div>
 
-          {sp.ok && (
+          {q('ok') && (
             <p role="status" className="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
               Proforma a fost salvată în facturi.
             </p>
@@ -178,15 +197,29 @@ export default async function ProformaPage({
               {message}
             </p>
           )}
+          {!settings?.companyIban && (
+            <p className="border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Nu ai completat IBAN-ul.{' '}
+              <Link href="/admin/vanzari/setari" className="font-medium underline underline-offset-2">
+                Completează datele proformei
+              </Link>
+              .
+            </p>
+          )}
 
           <div className="flex flex-col gap-3 border border-slate-200 bg-white p-4 sm:flex-row sm:items-end sm:justify-between">
             <form method="get" className="flex flex-wrap items-end gap-3">
               <input type="hidden" name="firma" value={org.id} />
-              <input type="hidden" name="luna" value={month.key} />
+              {period.fromDay ? (
+                <>
+                  <input type="hidden" name="de" value={period.fromDay} />
+                  <input type="hidden" name="pana" value={period.toDay} />
+                </>
+              ) : (
+                <input type="hidden" name="perioada" value="tot" />
+              )}
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500">
-                  Cotă de facturat din încasări (%)
-                </span>
+                <span className="mb-1 block text-xs font-medium text-slate-500">Cotă de facturat din încasări (%)</span>
                 <input
                   name="comision"
                   type="number"
@@ -216,7 +249,14 @@ export default async function ProformaPage({
             ) : (
               <form action={saveProforma}>
                 <input type="hidden" name="firma" value={org.id} />
-                <input type="hidden" name="luna" value={month.key} />
+                {period.fromDay ? (
+                  <>
+                    <input type="hidden" name="de" value={period.fromDay} />
+                    <input type="hidden" name="pana" value={period.toDay} />
+                  </>
+                ) : (
+                  <input type="hidden" name="perioada" value="tot" />
+                )}
                 <input type="hidden" name="comision" value={rate} />
                 <button
                   type="submit"
@@ -260,15 +300,12 @@ export default async function ProformaPage({
             </div>
             <div className="leading-relaxed">
               <p className="mb-1 text-xs font-medium text-slate-500">Perioadă</p>
-              <p className="font-semibold capitalize">{month.label}</p>
-              <p>
-                {fmtDate(month.start)} – {fmtDate(new Date(month.end.getTime() - 86_400_000))}
-              </p>
+              <p className="font-semibold">{period.label}</p>
+              {period.monthKey ? null : <p>{periodRange}</p>}
             </div>
           </section>
 
           <section className="py-6">
-            {/* desktop / tipar */}
             <div className="hidden overflow-x-auto sm:block print:block">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 text-xs font-medium text-slate-500">
@@ -291,9 +328,7 @@ export default async function ProformaPage({
                     <tr key={l.id}>
                       <td className="py-3 pr-4">
                         <span className="block font-medium">{l.publicName}</span>
-                        <span className="text-xs text-slate-500">
-                          {[l.serialNumber, l.city].filter(Boolean).join(' · ')}
-                        </span>
+                        <span className="text-xs text-slate-500">{[l.serialNumber, l.city].filter(Boolean).join(' · ')}</span>
                       </td>
                       <td className="py-3 pr-4 text-right tabular-nums">{int(l.tx)}</td>
                       <td className="py-3 pr-4 text-right tabular-nums">{money(l.liters)}</td>
@@ -304,7 +339,6 @@ export default async function ProformaPage({
               </table>
             </div>
 
-            {/* mobil */}
             <ul className="divide-y divide-slate-100 text-sm sm:hidden print:hidden">
               {lines.map((l) => (
                 <li key={l.id} className="py-3">
@@ -313,8 +347,7 @@ export default async function ProformaPage({
                     <span className="shrink-0 tabular-nums">{money(l.amount)} RON</span>
                   </div>
                   <p className="text-xs text-slate-500">
-                    {[l.serialNumber, l.city].filter(Boolean).join(' · ')} · {int(l.tx)} tranzacții ·{' '}
-                    {money(l.liters)} litri
+                    {[l.serialNumber, l.city].filter(Boolean).join(' · ')} · {int(l.tx)} tranzacții · {money(l.liters)} litri
                   </p>
                 </li>
               ))}
@@ -330,12 +363,18 @@ export default async function ProformaPage({
             </div>
             <div className="flex justify-between">
               <span className="text-slate-600">Total încasat</span>
-              <span className="tabular-nums">{money(collected)} RON</span>
+              <span className="tabular-nums">{money(collectedCents / 100)} RON</span>
             </div>
             {!saved && rate !== 100 && (
               <div className="flex justify-between">
-                <span className="text-slate-600">Cotă facturată</span>
-                <span className="tabular-nums">{rate}%</span>
+                <span className="text-slate-600">Cotă facturată ({rate}%)</span>
+                <span className="tabular-nums">{money(calc.baseCents / 100)} RON</span>
+              </div>
+            )}
+            {!saved && vatRate > 0 && (
+              <div className="flex justify-between">
+                <span className="text-slate-600">TVA {vatRate}%</span>
+                <span className="tabular-nums">{money(calc.vatCents / 100)} RON</span>
               </div>
             )}
             <div className="flex justify-between border-t border-slate-200 pt-3 text-base font-semibold">
@@ -344,12 +383,18 @@ export default async function ProformaPage({
             </div>
           </section>
 
-          {(settings?.companyBank || settings?.companyIban) && (
-            <footer className="mt-8 border-t border-slate-200 pt-4 text-xs leading-relaxed text-slate-600">
-              <p className="font-medium text-slate-900">Date pentru plată</p>
-              {settings?.companyBank && <p>Banca: {settings.companyBank}</p>}
-              {settings?.companyIban && <p>IBAN: {settings.companyIban}</p>}
-              <p>Menționați numărul proformei la plată: {number}</p>
+          {(settings?.companyBank || settings?.companyIban || settings?.proformaNote) && (
+            <footer className="mt-8 space-y-3 border-t border-slate-200 pt-4 text-xs leading-relaxed text-slate-600">
+              {(settings?.companyBank || settings?.companyIban) && (
+                <div>
+                  <p className="font-medium text-slate-900">Date pentru plată</p>
+                  {settings?.companyBank && <p>Banca: {settings.companyBank}</p>}
+                  {settings?.companyIban && <p>IBAN: {groupIban(settings.companyIban)}</p>}
+                  {settings?.companySwift && <p>SWIFT / BIC: {settings.companySwift}</p>}
+                  <p>Menționați numărul proformei la plată: {number}</p>
+                </div>
+              )}
+              {settings?.proformaNote && <p className="whitespace-pre-line">{settings.proformaNote}</p>}
             </footer>
           )}
         </article>

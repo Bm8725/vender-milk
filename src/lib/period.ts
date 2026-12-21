@@ -152,7 +152,7 @@ export function parsePeriod(p: { perioada?: string; de?: string; pana?: string }
       pf = shiftMonth(fromDay, -1);
       pt = addDays(pf, n - 1);
       const end = lastOfMonth(pf);
-      if (pt > end) pt = end;
+      if (pt > end || key === 'luna-trecuta') pt = end;
     } else if (key === 'an') {
       pf = `${Number(fromDay.slice(0, 4)) - 1}-01-01`;
       pt = addDays(pf, n - 1);
