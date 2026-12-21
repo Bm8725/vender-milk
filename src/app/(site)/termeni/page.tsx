@@ -77,7 +77,7 @@ export default function TermeniSiConditiiPage() {
             răspunde pentru pierderi comerciale generate de defecțiuni tehnice
             sau lipsa semnalului. Sisteme noastre folosesc cele mai noi tehnologii de criptare al datelor,
              dar nu putem garanta securitatea absolută a datelor transmise prin Internet. Modulele din aparatele vendor dispun de microcontrollere de tip 
-            ARM Cortex-M3  cu criptare AES-256 și TLS 1.3 pentru comunicațiile GSM/Internet/GPS, firmware compilate cu ARMCC și certificate de securitate digitale.
+            ARM Cortex-M3  cu criptare AES-256 și TLS 1.3 pentru comunicațiile GSM/Internet/GPS modul utilizat SIM767x, firmware compilate cu ARMCC și certificate de securitate digitale.
             Folosim coduri sursa exclusive ale noastre și nu folosim librării open-source cu vulnerabilități cunoscute. De asemenea, app web face 
             uzul celor mai noi tehnologii full stack Next.js  16.4.6 cu versionari git hub si executate de serverele vercel cu SERVER ACTION * Frankfurt, Germany (West) - eu-central-1 - fra1,  versiunea curenta  a app fiind V0.9.13 BETA. 
 
@@ -105,7 +105,7 @@ export default function TermeniSiConditiiPage() {
             5. Plăți Online
           </h2>
           <p className="mt-2">
-            Tranzacțiile efectuate prin Platformă sunt procesate securizat prin{" 2xpay.online powered by  "}
+            Tranzacțiile QR efectuate prin Platformă sunt procesate securizat prin{" x2pay.online powered by  "}
             <strong>www.viva.com</strong> în numele Comerciantului, conform
             condițiilor comerciale ale acestuia. Operatorul Platformei nu are acces la datele cardurilor și isi rezeva dreptul sa intervina acolo cand este cazul. Comisionul platformei
             este stipulat in contarctul B2B/B2C dintre comerciant si operatorul platformei. Plata se efectuează direct către Comerciant,
@@ -118,9 +118,13 @@ export default function TermeniSiConditiiPage() {
             6. Proprietate Intelectuală și Date Personale
           </h2>
           <p className="mt-2">
-            Software-ul, designul și marca <strong>VENDORMILK.online</strong> aparțin
-            operatorului Platformei BM. Datele cu caracter personal sunt prelucrate
-            conform GDPR, detalii disponibile în{" "}
+            Software-ul si designul  <strong>VENDORMILK.online</strong> aparțin
+            operatorului platformei digitale vendormilk.online cu surse proprii de know-how dar si surse verificate MIT al codurilor sursa.
+             Datele cu caracter personal sunt prelucrate
+            conform GDPR si conforme cu modulele de securitate ale serverelor noastre. 
+            Operatorul platformei nu va folosi datele personale pentru scopuri comerciale sau de marketing fără consimțământul
+             explicit al utilizatorului.
+             cookie , detalii disponibile în{" "}
             <Link href="/politica-confidentialitate" className="text-emerald-700 underline">
               Politica de Confidențialitate
             </Link>{" "}

@@ -30,8 +30,8 @@ export default function CookiePolicyPage() {
     <LegalPage title="Politica Cookie" updated={LEGAL.updated}>
       <p>
         Modulele cookie sunt fișiere de mici dimensiuni stocate pe dispozitivul dumneavoastră.{' '}
-        {LEGAL.brand} utilizează exclusiv cookie-uri strict necesare pentru funcționarea site-ului.
-        Nu folosim cookie-uri de publicitate, profilare sau analiză (analytics).
+        {LEGAL.brand} utilizează exclusiv cookie-uri strict necesare pentru funcționarea platfornei web.
+        
       </p>
 
       <LegalSection title="Cookie-uri esențiale">
