@@ -16,7 +16,7 @@ import { BarChart, TankGauge } from '@/components/dashboard/charts';
 import { DIcon, type DIconName } from '@/components/dashboard/icons';
 import ThemeToggle from '@/components/dashboard/ThemeToggle';
 import NotificationSound from '@/components/dashboard/NotificationSound';
-import AvatarUpload from '@/components/dashboard/AvatarUpload';
+import ConfirmDelete from './ConfirmDelete';
 
 const TZ = 'Europe/Bucharest';
 const OFFLINE_AFTER_MIN = 15;
@@ -114,11 +114,25 @@ async function createFarm(fd: FormData) {
 
 async function markCleaned(deviceId: string) {
   'use server';
-  const { orgId } = await currentMember();
+  const { orgId, user } = await currentMember();
   const device = await db.device.findFirst({ where: { id: deviceId, organizationId: orgId }, select: { id: true } });
   if (!device) throw new Error('Nu ai acces la acest automat.');
-  await db.device.update({ where: { id: deviceId }, data: { lastCleaningAt: new Date() } });
+  const now = new Date();
+  await db.device.update({ where: { id: deviceId }, data: { lastCleaningAt: now } });
   await db.device.updateMany({ where: { id: deviceId, status: 'MAINTENANCE' }, data: { status: 'ONLINE' } });
+
+  // Consemnează și în istoric ca intervenție de tip Service
+  await db.deviceServiceLog.create({
+    data: {
+      deviceId,
+      kind: 'SERVICE',
+      performedAt: now,
+      description: 'Igienizare (marcată din panou)',
+      performedBy: user.fullName || user.email,
+      createdById: user.id,
+    },
+  });
+
   revalidatePath('/cont');
 }
 
@@ -495,12 +509,19 @@ type ViewProps = {
   orgName: string; firstName: string; fullName: string; email: string; avatarUrl: string | null; isOwner: boolean;
   devices: DeviceRow[]; alerts: AlertRow[]; sales: SalesData | null; team: Member[] | null;
   mapDevices: MapDevice[]; info: string | null; filter: Filter;
-  service: ServiceEntry[]; showAllService: boolean;
-  invoices: DevInvoice[] | null; platformInvoices: PlatInvoice[] | null;
+  service: ServiceEntry[];
+  servicePage: number;
+  servicePages: number;
+  serviceTotal: number;
+  invoices: DevInvoice[] | null;
+  facturaPage: number;
+  invoicePages: number;
+  invoiceTotalCount: number;
+  platformInvoices: PlatInvoice[] | null;
 };
 
 /* ---------- View ---------- */
-function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices, alerts, sales, team, mapDevices, info, filter, service, showAllService, invoices, platformInvoices }: ViewProps) {
+function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices, alerts, sales, team, mapDevices, info, filter, service, servicePage, servicePages, serviceTotal, invoices, facturaPage, invoicePages, invoiceTotalCount, platformInvoices }: ViewProps) {
   const online = devices.filter((d) => d.status === 'ONLINE').length;
   const offline = devices.filter((d) => d.status === 'OFFLINE').length;
   const problems = devices.filter((d) => d.status === 'ALERT' || d.status === 'OUT_OF_STOCK').length;
@@ -536,8 +557,7 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
   ];
   const sevDot: Record<Severity, string> = { CRITICAL: 'bg-red-500', WARNING: 'bg-amber-500', INFO: 'bg-blue-500' };
 
-  const serviceShown = showAllService ? service : service.slice(0, SERVICE_PREVIEW);
-  const invoiceTotal = invoices ? invoices.reduce((s, i) => s + i.amount, 0) : 0;
+  const serviceShown = service;
 
   const sidebarBody = (
     <>
@@ -806,6 +826,7 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
                       </div>
                       <dl className="mt-3 space-y-1.5 text-xs">
                         <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Ultima intervenție</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.lastService ? dayOnly(d.lastService) : 'Niciuna'}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Ultima igienizare</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.cleaning ? dayOnly(d.cleaning) : 'Niciuna'}</dd></div>
                         <div className="flex justify-between gap-3"><dt className="text-slate-500 dark:text-slate-400">Următoarea revizie</dt><dd className="font-medium text-slate-800 dark:text-slate-200">{d.nextService ? dayOnly(d.nextService) : '—'}</dd></div>
                       </dl>
                     </li>
@@ -883,16 +904,29 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
                             </p>
                           </div>
                           {isOwner && (
-                            <form action={deleteServiceEntry.bind(null, e.id)}><button type="submit" className={`${btnSmall} text-red-600 dark:text-red-400`} aria-label={`Șterge intervenția din ${dayOnly(e.performedAt)}`}>Șterge</button></form>
+                            <ConfirmDelete
+                              action={deleteServiceEntry.bind(null, e.id)}
+                              label="Șterge"
+                              message={`Ștergi intervenția din ${dayOnly(e.performedAt)} de pe ${e.device}?`}
+                              className={`${btnSmall} text-red-600 dark:text-red-400`}
+                            />
                           )}
                         </li>
                       ))}
                     </ul>
-                    {service.length > SERVICE_PREVIEW && (
-                      <div className="mt-3">
-                        <Link href={showAllService ? '/cont#service' : '/cont?service=toate#service'} className={`${btnSmall}`}>
-                          {showAllService ? 'Arată mai puține' : `Arată tot istoricul (${service.length})`}
-                        </Link>
+                    {servicePages > 1 && (
+                      <div className="mt-4 flex items-center justify-between text-sm">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          Pagina {servicePage} din {servicePages} · {serviceTotal} intervenții
+                        </span>
+                        <div className="flex gap-2">
+                          {servicePage > 1 && (
+                            <Link href={`/cont?servicePage=${servicePage - 1}#service`} className={btnSmall}>Anterior</Link>
+                          )}
+                          {servicePage < servicePages && (
+                            <Link href={`/cont?servicePage=${servicePage + 1}#service`} className={btnSmall}>Următor</Link>
+                          )}
+                        </div>
                       </div>
                     )}
                   </>
@@ -920,7 +954,7 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
             id="facturi"
             title="Facturi"
             hint="Facturile aparatelor tale și documentele primite de la Vender-MLK"
-            right={invoices.length > 0 ? <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{money(invoiceTotal)}</span> : undefined}
+            right={invoiceTotalCount > 0 ? <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{invoiceTotalCount} facturi</span> : undefined}
           >
             <div className="space-y-6 p-5">
               {devices.length > 0 ? (
@@ -981,11 +1015,31 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-2">
                           <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">{money(i.amount)}</span>
-                          <form action={deleteDeviceInvoice.bind(null, i.id)}><button type="submit" className={`${btnSmall} text-red-600 dark:text-red-400`} aria-label={`Șterge factura ${i.number}`}>Șterge</button></form>
+                          <ConfirmDelete
+                            action={deleteDeviceInvoice.bind(null, i.id)}
+                            label="Șterge"
+                            message={`Ștergi factura ${i.number}?`}
+                            className={`${btnSmall} text-red-600 dark:text-red-400`}
+                          />
                         </div>
                       </li>
                     ))}
                   </ul>
+                )}
+                {invoicePages > 1 && (
+                  <div className="mt-4 flex items-center justify-between text-sm">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      Pagina {facturaPage} din {invoicePages}
+                    </span>
+                    <div className="flex gap-2">
+                      {facturaPage > 1 && (
+                        <Link href={`/cont?facturaPage=${facturaPage - 1}#facturi`} className={btnSmall}>Anterior</Link>
+                      )}
+                      {facturaPage < invoicePages && (
+                        <Link href={`/cont?facturaPage=${facturaPage + 1}#facturi`} className={btnSmall}>Următor</Link>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
 
@@ -1055,13 +1109,16 @@ function View({ orgName, firstName, fullName, email, avatarUrl, isOwner, devices
 }
 
 /* ---------- Data ---------- */
-type SP = { info?: string; stare?: string; service?: string };
+type SP = { info?: string; stare?: string; service?: string; servicePage?: string; facturaPage?: string };
 
 async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const info = sp.info ?? null;
   const showAllService = sp.service === 'toate';
   const filter: Filter = sp.stare === 'online' || sp.stare === 'offline' || sp.stare === 'probleme' ? sp.stare : 'toate';
+  const servicePage = Math.max(1, parseInt(sp.servicePage ?? '1', 10) || 1);
+  const facturaPage = Math.max(1, parseInt(sp.facturaPage ?? '1', 10) || 1);
+  const PAGE_SIZE = 10;
   const user = await requireAppUser();
   if (user.role === 'SUPER_ADMIN') redirect('/admin');
 
@@ -1191,7 +1248,7 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
     currentTempC: d.currentTempC, currentLevelL: d.currentLevelL, tankCapacityL: d.tankCapacityL,
   }));
 
-  const service: ServiceEntry[] = serviceRows.map((e) => ({
+  const serviceAll: ServiceEntry[] = serviceRows.map((e) => ({
     id: e.id,
     deviceId: e.deviceId,
     device: e.device?.publicName ?? 'Automat',
@@ -1205,7 +1262,11 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
     invoiceUrl: e.invoiceUrl,
   }));
 
-  const invoices: DevInvoice[] | null = invoiceRows
+  const serviceTotal = serviceAll.length;
+  const servicePages = Math.max(1, Math.ceil(serviceTotal / PAGE_SIZE));
+  const service = serviceAll.slice((servicePage - 1) * PAGE_SIZE, servicePage * PAGE_SIZE);
+
+  const invoicesAll: DevInvoice[] | null = invoiceRows
     ? invoiceRows.map((i) => ({
         id: i.id,
         deviceId: i.deviceId,
@@ -1217,6 +1278,12 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
         fileUrl: i.fileUrl,
         note: i.note,
       }))
+    : null;
+
+  const invoiceTotal = invoicesAll ? invoicesAll.length : 0;
+  const invoicePages = Math.max(1, Math.ceil(invoiceTotal / PAGE_SIZE));
+  const invoices = invoicesAll
+    ? invoicesAll.slice((facturaPage - 1) * PAGE_SIZE, facturaPage * PAGE_SIZE)
     : null;
 
   const platformInvoices: PlatInvoice[] | null = platformRows
@@ -1247,8 +1314,13 @@ async function ContData({ searchParams }: { searchParams: Promise<SP> }) {
       info={info}
       filter={filter}
       service={service}
-      showAllService={showAllService}
+      servicePage={servicePage}
+      servicePages={servicePages}
+      serviceTotal={serviceTotal}
       invoices={invoices}
+      facturaPage={facturaPage}
+      invoicePages={invoicePages}
+      invoiceTotalCount={invoiceTotal}
       platformInvoices={platformInvoices}
     />
   );
