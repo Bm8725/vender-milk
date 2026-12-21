@@ -345,7 +345,7 @@ async function NetworkSection() {
   const devices = await getNetwork();
   const online = devices.filter((d) => d.online);
   const cities = new Set(devices.map((d) => d.city).filter(Boolean)).size;
-  const shown = [...online].sort((a, b) => (a.price ?? 9999) - (b.price ?? 9999)).slice(0, 3);
+  const shown = [...online].sort((a, b) => (a.price ?? 9999) - (b.price ?? 9999)).slice(0, 4);
   const updated = new Intl.DateTimeFormat('ro-RO', {
     timeZone: 'Europe/Bucharest',
     hour: '2-digit',
@@ -354,148 +354,119 @@ async function NetworkSection() {
   const hasData = devices.length > 0;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6 sm:pb-28 lg:px-8" aria-labelledby="retea-title">
-      <Reveal dir="scale">
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 px-5 py-10 sm:px-10 sm:py-14 lg:px-12">
-          {/* Background subtle */}
-          <div
-            className="pointer-events-none absolute inset-0 opacity-20"
-            aria-hidden="true"
-            style={{
-              backgroundImage: 'radial-gradient(circle at 1px 1px, #94a3b8 1px, transparent 0)',
-              backgroundSize: '28px 28px',
-            }}
-          />
-          <div className="pointer-events-none absolute -right-20 -top-20 h-80 w-80 rounded-full bg-blue-600/20 blur-3xl" aria-hidden="true" />
+    <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8" aria-labelledby="retea-title">
+      <Reveal>
+        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <div className="grid lg:grid-cols-[1.15fr_0.85fr]">
+            {/* STÂNGA – Hartă */}
+            <div className="relative min-h-[380px] bg-gradient-to-br from-slate-50 to-blue-50/40 p-6 sm:p-8 lg:min-h-[480px]">
+              <div className="absolute inset-0 opacity-40" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #cbd5e1 1px, transparent 0)', backgroundSize: '24px 24px' }} />
 
-          <div className="relative grid items-center gap-10 lg:grid-cols-[1fr_26rem] lg:gap-16">
-            {/* LEFT - Content */}
-            <div>
-              <p className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-blue-400">
-                <Icon name="map" className="h-4 w-4" />
-                Rețeaua live
-              </p>
-              <h2 id="retea-title" className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              {/* Pinuri */}
+              <div className="relative h-full w-full">
+                {hasData
+                  ? devices.slice(0, 28).map((d, i) => (
+                      <span
+                        key={d.id}
+                        className="group absolute -translate-x-1/2 -translate-y-1/2"
+                        style={{ left: `${d.left}%`, top: `${d.top}%` }}
+                      >
+                        {d.online && i < 8 && (
+                          <span className="absolute -inset-4 animate-ping rounded-full bg-emerald-400/30" style={{ animationDuration: '2.8s', animationDelay: `${i * 250}ms` }} />
+                        )}
+                        <span
+                          className={`relative block h-4 w-4 rounded-full shadow-lg ring-4 transition-all group-hover:scale-125 ${
+                            d.online
+                              ? 'bg-emerald-500 ring-emerald-500/30'
+                              : 'bg-slate-400 ring-slate-400/40'
+                          }`}
+                        />
+                        <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-xl bg-slate-900 px-3 py-1.5 text-xs text-white opacity-0 shadow-xl transition group-hover:opacity-100 lg:block">
+                          <p className="font-semibold">{d.name}</p>
+                          {d.city && <p className="text-slate-300">{d.city}</p>}
+                        </div>
+                      </span>
+                    ))
+                  : pins.map((p) => (
+                      <span key={p.left + p.top} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: p.left, top: p.top }}>
+                        <span className="absolute -inset-4 animate-ping rounded-full bg-blue-400/40" style={{ animationDelay: `${p.delay}ms` }} />
+                        <span className="relative block h-4 w-4 rounded-full bg-blue-500 shadow-lg ring-4 ring-blue-500/30" />
+                      </span>
+                    ))}
+              </div>
+
+              {/* Legendă */}
+              <div className="absolute bottom-5 left-5 flex items-center gap-4 rounded-full bg-white/90 px-4 py-2 text-xs font-medium text-slate-600 shadow-sm ring-1 ring-slate-200 backdrop-blur">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Online
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-slate-400" /> Offline
+                </span>
+              </div>
+            </div>
+
+            {/* DREAPTA – Info */}
+            <div className="flex flex-col justify-center p-6 sm:p-8 lg:p-10">
+              <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">Rețeaua live</p>
+              <h2 id="retea-title" className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
                 Găsește lapte proaspăt lângă tine
               </h2>
-              <p className="mt-4 max-w-xl text-slate-300">
-                Vezi automatele din rețea pe hartă, cu prețul pe litru și starea în timp real.
+              <p className="mt-3 text-slate-600">
+                Vezi automatele din rețea, prețul pe litru și starea lor în timp real.
               </p>
 
               {hasData && (
-                <div className="mt-6 grid grid-cols-3 gap-4">
-                  <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-center">
-                    <p className="text-2xl font-bold text-white">{devices.length}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">automate</p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <div className="rounded-2xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
+                    <p className="text-2xl font-bold text-slate-900">{devices.length}</p>
+                    <p className="text-xs text-slate-500">automate</p>
                   </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-center">
-                    <p className="text-2xl font-bold text-white">{cities || '–'}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">orașe</p>
+                  <div className="rounded-2xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
+                    <p className="text-2xl font-bold text-slate-900">{cities || '–'}</p>
+                    <p className="text-xs text-slate-500">orașe</p>
                   </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-center">
-                    <p className="text-2xl font-bold text-emerald-400">{online.length}</p>
-                    <p className="mt-0.5 text-xs text-slate-400">online</p>
+                  <div className="rounded-2xl bg-emerald-50 px-4 py-3 ring-1 ring-emerald-100">
+                    <p className="text-2xl font-bold text-emerald-600">{online.length}</p>
+                    <p className="text-xs text-emerald-700">online acum</p>
                   </div>
                 </div>
               )}
 
               {shown.length > 0 && (
                 <div className="mt-6">
-                  <p className="mb-3 text-xs font-medium uppercase tracking-wider text-slate-500">Cele mai accesibile acum</p>
-                  <ul className="space-y-2.5">
+                  <p className="mb-3 text-xs font-medium uppercase tracking-wider text-slate-500">Cele mai accesibile</p>
+                  <div className="space-y-2.5">
                     {shown.map((d) => (
-                      <li
+                      <div
                         key={d.id}
-                        className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3 transition hover:bg-white/10"
+                        className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3.5 transition hover:border-blue-200 hover:shadow-sm"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="flex items-center gap-2 truncate text-sm font-semibold text-white">
-                            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                          <p className="flex items-center gap-2 truncate text-sm font-semibold text-slate-900">
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
                             {d.name}
                           </p>
-                          <p className="mt-0.5 truncate text-xs text-slate-400">{d.city || 'Rețea'}</p>
+                          <p className="mt-0.5 truncate text-xs text-slate-500">{d.city || 'Rețea'}</p>
                         </div>
                         {d.price != null && (
-                          <span className="ml-3 shrink-0 text-sm font-bold text-blue-300">{fmtPriceL(d.price)}</span>
+                          <span className="ml-3 shrink-0 text-sm font-bold text-blue-600">{fmtPriceL(d.price)}</span>
                         )}
-                      </li>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 </div>
               )}
 
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="mt-8">
                 <Link
                   href="/retea"
-                  className="group inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 shadow-lg transition hover:-translate-y-0.5 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                  className="group inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-3.5 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
                 >
                   Deschide harta live
                   <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
                 </Link>
-                {hasData && (
-                  <p className="text-xs text-slate-500">Actualizat la {updated}</p>
-                )}
-              </div>
-            </div>
-
-            {/* RIGHT - Map */}
-            <div className="relative mx-auto w-full max-w-md lg:max-w-none">
-              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-slate-950/60 shadow-2xl">
-                {/* Grid subtle */}
-                <div
-                  className="pointer-events-none absolute inset-0 opacity-30"
-                  style={{
-                    backgroundImage: 'linear-gradient(to right, rgba(148,163,184,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.08) 1px, transparent 1px)',
-                    backgroundSize: '32px 32px',
-                  }}
-                />
-
-                {/* Pins */}
-                {hasData ? (
-                  devices.slice(0, 35).map((d, i) => (
-                    <span
-                      key={d.id}
-                      className="group absolute -translate-x-1/2 -translate-y-1/2"
-                      style={{ left: `${d.left}%`, top: `${d.top}%` }}
-                    >
-                      {d.online && i < 12 && (
-                        <span
-                          className="absolute -inset-3 rounded-full bg-emerald-400/30 animate-ping"
-                          style={{ animationDuration: '2.5s', animationDelay: `${i * 200}ms` }}
-                        />
-                      )}
-                      <span
-                        className={`relative block h-3.5 w-3.5 rounded-full ring-4 transition-transform group-hover:scale-125 ${
-                          d.online
-                            ? 'bg-emerald-400 ring-emerald-400/40'
-                            : 'bg-slate-500 ring-slate-500/40'
-                        }`}
-                      />
-                      {/* Tooltip on hover (desktop) */}
-                      <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-black/90 px-2.5 py-1.5 text-xs text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 lg:block">
-                        <span className="font-medium">{d.name}</span>
-                        {d.city && <span className="text-slate-300"> · {d.city}</span>}
-                      </span>
-                    </span>
-                  ))
-                ) : (
-                  pins.map((p) => (
-                    <span key={p.left + p.top} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: p.left, top: p.top }}>
-                      <span className="absolute -inset-3 rounded-full bg-blue-400/40 animate-ping" style={{ animationDelay: `${p.delay}ms` }} />
-                      <span className="relative block h-3.5 w-3.5 rounded-full bg-blue-400 ring-4 ring-blue-400/40" />
-                    </span>
-                  ))
-                )}
-
-                {/* Legend */}
-                <div className="absolute bottom-3 left-3 flex items-center gap-4 rounded-lg bg-black/60 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur">
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" /> Online
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-slate-500" /> Offline
-                  </span>
-                </div>
+                {hasData && <p className="mt-3 text-xs text-slate-400">Actualizat la {updated}</p>}
               </div>
             </div>
           </div>
