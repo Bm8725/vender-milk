@@ -346,42 +346,49 @@ async function NetworkSection() {
   const hasData = devices.length > 0;
 
   return (
-    <section className="mx-auto max-w-4xl px-4 py-16" aria-label="Harta rețelei">
+    <section className="mx-auto max-w-4xl px-4 py-20" aria-label="Harta rețelei">
       <Reveal>
-        <div className="relative mx-auto aspect-[16/10] max-w-3xl">
-          {/* Fundal foarte subtil */}
-          <div className="absolute inset-0 rounded-3xl bg-gradient-to-br from-slate-50 to-white ring-1 ring-slate-100" />
+        <div className="relative mx-auto aspect-[16/9] max-w-2xl">
+          {/* Contur foarte subtil de România */}
+          <svg viewBox="0 0 800 500" className="absolute inset-0 h-full w-full" aria-hidden="true">
+            <path
+              d="M160,190 C175,150 220,135 270,145 C320,130 370,120 420,135 C470,115 520,125 570,140 C620,155 660,185 670,230 C675,275 650,315 600,340 C550,360 500,375 450,385 C400,395 350,400 300,390 C250,375 200,350 170,310 C150,270 155,230 160,190 Z"
+              fill="none"
+              stroke="#f9a8d4"
+              strokeWidth="1.5"
+              strokeOpacity="0.6"
+              strokeLinejoin="round"
+            />
+          </svg>
 
-          {/* Punctele */}
-          <div className="absolute inset-0">
-            {hasData
-              ? devices.slice(0, 50).map((d) => (
+          {/* Punctele rețelei */}
+          {hasData
+            ? devices.slice(0, 45).map((d) => (
+                <span
+                  key={d.id}
+                  className="absolute -translate-x-1/2 -translate-y-1/2"
+                  style={{ left: `${d.left}%`, top: `${d.top}%` }}
+                >
+                  {d.online && (
+                    <span className="absolute -inset-3 rounded-full bg-pink-400/30 animate-ping" />
+                  )}
                   <span
-                    key={d.id}
-                    className="absolute -translate-x-1/2 -translate-y-1/2"
-                    style={{ left: `${d.left}%`, top: `${d.top}%` }}
-                  >
-                    {d.online && (
-                      <span className="absolute -inset-3 rounded-full bg-pink-400/40 animate-ping" />
-                    )}
-                    <span
-                      className={`relative block h-3.5 w-3.5 rounded-full shadow-sm ${
-                        d.online ? 'bg-pink-500' : 'bg-pink-300'
-                      }`}
-                    />
-                  </span>
-                ))
-              : pins.map((p) => (
-                  <span
-                    key={p.left + p.top}
-                    className="absolute -translate-x-1/2 -translate-y-1/2"
-                    style={{ left: p.left, top: p.top }}
-                  >
-                    <span className="absolute -inset-3 rounded-full bg-pink-400/40 animate-ping" style={{ animationDelay: `${p.delay}ms` }} />
-                    <span className="relative block h-3.5 w-3.5 rounded-full bg-pink-500 shadow-sm" />
-                  </span>
-                ))}
-          </div>
+                    className={`relative block h-3 w-3 rounded-full ${
+                      d.online ? 'bg-pink-500' : 'bg-pink-300/80'
+                    }`}
+                  />
+                </span>
+              ))
+            : pins.map((p) => (
+                <span
+                  key={p.left + p.top}
+                  className="absolute -translate-x-1/2 -translate-y-1/2"
+                  style={{ left: p.left, top: p.top }}
+                >
+                  <span className="absolute -inset-3 rounded-full bg-pink-400/30 animate-ping" style={{ animationDelay: `${p.delay}ms` }} />
+                  <span className="relative block h-3 w-3 rounded-full bg-pink-500" />
+                </span>
+              ))}
         </div>
       </Reveal>
     </section>
