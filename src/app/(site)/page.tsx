@@ -343,101 +343,44 @@ const fmtPriceL = (n: number) =>
 
 async function NetworkSection() {
   const devices = await getNetwork();
-  const online = devices.filter((d) => d.online);
-  const cities = new Set(devices.map((d) => d.city).filter(Boolean)).size;
-  const shown = [...online].sort((a, b) => (a.price ?? 9999) - (b.price ?? 9999)).slice(0, 3);
-  const updated = new Intl.DateTimeFormat('ro-RO', {
-    timeZone: 'Europe/Bucharest',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date());
   const hasData = devices.length > 0;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6 sm:pb-28 lg:px-8" aria-labelledby="retea-title">
-      <Reveal dir="scale">
-        <div className="relative overflow-hidden rounded-3xl bg-slate-900 px-6 py-12 sm:px-12 sm:py-16">
-          <div
-            className="pointer-events-none absolute inset-0 opacity-25"
-            aria-hidden="true"
-            style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #94a3b8 1px, transparent 0)', backgroundSize: '24px 24px' }}
-          />
-          <div className="vm-blob pointer-events-none absolute -right-10 -top-10 hidden h-72 w-72 rounded-full bg-blue-600/30 blur-3xl sm:block" aria-hidden="true" />
+    <section className="mx-auto max-w-4xl px-4 py-16" aria-label="Harta rețelei">
+      <Reveal>
+        <div className="relative mx-auto aspect-[16/10] max-w-3xl">
+          {/* Fundal foarte subtil */}
+          <div className="absolute inset-0 rounded-3xl bg-gradient-to-br from-slate-50 to-white ring-1 ring-slate-100" />
 
-          <div className="relative grid items-center gap-10 lg:grid-cols-[1fr_22rem]">
-            <div className="max-w-2xl">
-              <p className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-blue-300">
-                <Icon name="map" className="h-4 w-4" /> Rețeaua Vender-MLK
-              </p>
-              <h2 id="retea-title" className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                Găsește lapte proaspăt lângă tine
-              </h2>
-              <p className="mt-4 text-slate-300">
-                Vezi pe hartă automatele din rețea, cu prețul pe litru. Harta live arată starea lor în timp real.
-              </p>
-
-              {hasData && (
-                <>
-                  <p className="mt-5 text-sm text-slate-400">
-                    <span className="font-semibold text-white">{devices.length}</span> automate
-                    {cities > 0 && (
-                      <>
-                        {' · '}
-                        <span className="font-semibold text-white">{cities}</span> {cities === 1 ? 'oraș' : 'orașe'}
-                      </>
+          {/* Punctele */}
+          <div className="absolute inset-0">
+            {hasData
+              ? devices.slice(0, 50).map((d) => (
+                  <span
+                    key={d.id}
+                    className="absolute -translate-x-1/2 -translate-y-1/2"
+                    style={{ left: `${d.left}%`, top: `${d.top}%` }}
+                  >
+                    {d.online && (
+                      <span className="absolute -inset-3 rounded-full bg-pink-400/40 animate-ping" />
                     )}
-                    {' · '}
-                    <span className="font-semibold text-white">{online.length}</span> online la {updated}
-                  </p>
-
-                  {shown.length > 0 && (
-                    <ul className="mt-5 grid gap-2.5 sm:grid-cols-3">
-                      {shown.map((d) => (
-                        <li key={d.id} className="min-w-0 rounded-xl border border-white/10 bg-white/5 px-3.5 py-3">
-                          <p className="flex items-center gap-2 truncate text-sm font-semibold text-white">
-                            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
-                            <span className="truncate">{d.name}</span>
-                          </p>
-                          <p className="mt-1 truncate text-xs text-slate-400">
-                            {[d.city, d.price != null ? fmtPriceL(d.price) : null].filter(Boolean).join(' · ') || 'Automat din rețea'}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              )}
-
-              <Link
-                href="/retea"
-                className="group mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 transition hover:-translate-y-0.5 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
-              >
-                Deschide harta live <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
-              </Link>
-            </div>
-
-            {/* Hartă stilizată: automatele reale, puse după coordonate */}
-            <div className="relative hidden h-60 rounded-2xl border border-white/10 bg-white/5 lg:block" aria-hidden="true">
-              {hasData
-                ? devices.slice(0, 40).map((d, i) => (
-                    <span key={d.id} className="absolute" style={{ left: `${d.left}%`, top: `${d.top}%` }}>
-                      {d.online && i < 10 && (
-                        <span className="vm-ring absolute -inset-1.5 rounded-full bg-blue-400/60" style={{ animationDelay: `${i * 300}ms` }} />
-                      )}
-                      <span
-                        className={`relative block h-3 w-3 rounded-full ring-4 ${
-                          d.online ? 'bg-blue-400 ring-blue-400/30' : 'bg-slate-500 ring-slate-500/30'
-                        }`}
-                      />
-                    </span>
-                  ))
-                : pins.map((p) => (
-                    <span key={p.left + p.top} className="absolute" style={{ left: p.left, top: p.top }}>
-                      <span className="vm-ring absolute -inset-1.5 rounded-full bg-blue-400/60" style={{ animationDelay: `${p.delay}ms` }} />
-                      <span className="relative block h-3 w-3 rounded-full bg-blue-400 ring-4 ring-blue-400/30" />
-                    </span>
-                  ))}
-            </div>
+                    <span
+                      className={`relative block h-3.5 w-3.5 rounded-full shadow-sm ${
+                        d.online ? 'bg-pink-500' : 'bg-pink-300'
+                      }`}
+                    />
+                  </span>
+                ))
+              : pins.map((p) => (
+                  <span
+                    key={p.left + p.top}
+                    className="absolute -translate-x-1/2 -translate-y-1/2"
+                    style={{ left: p.left, top: p.top }}
+                  >
+                    <span className="absolute -inset-3 rounded-full bg-pink-400/40 animate-ping" style={{ animationDelay: `${p.delay}ms` }} />
+                    <span className="relative block h-3.5 w-3.5 rounded-full bg-pink-500 shadow-sm" />
+                  </span>
+                ))}
           </div>
         </div>
       </Reveal>
