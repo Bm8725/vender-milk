@@ -4,9 +4,6 @@
  *
  * Concept: partea de sus e tancul (negru, riglă de nivel, apel la acțiune), iar partea de jos
  * e laptele (alb), cu suprafața ondulată statică, pe două straturi.
- *
- * Pe mobil, fiecare link e un mic rezervor: are un nivel de lapte la bază, iar la atingere
- * rezervorul se umple până sus (doar CSS, fără JavaScript). Pe desktop rămâne lista clasică.
  */
 import Link from 'next/link';
 import { brand, footerColumns, legalLinks, ctaLink } from '@/lib/brand';
@@ -40,23 +37,19 @@ const rulerStyle = {
 const WAVE_PATH =
   'M0 60 C240 10 480 10 720 60 S1200 110 1440 60 C1680 10 1920 10 2160 60 S2640 110 2880 60 V120 H0 Z';
 
-// Suprafața laptelui din rezervor (meniscul): o undă mică, repetată pe orizontală
-const MENISCUS =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 8' preserveAspectRatio='none'%3E%3Cpath d='M0 4 Q10 0 20 4 T40 4 V8 H0Z' fill='%2322d3ee' fill-opacity='0.55'/%3E%3C/svg%3E\")";
-
 export default function Footer() {
   return (
     <footer className="relative overflow-hidden bg-black text-neutral-400">
       {/* ===== TANCUL ===== */}
 
       {/* Riglă de nivel */}
-      <div aria-hidden="true" className="mx-auto hidden max-w-7xl sm:block" style={rulerStyle} />
+      <div aria-hidden="true" className="mx-auto max-w-7xl" style={rulerStyle} />
 
       {/* Apel la acțiune */}
-      <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 sm:pt-12 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 sm:pt-12 lg:px-8">
         <section
           aria-labelledby="footer-cta"
-          className="relative overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950 p-5 sm:p-10 lg:p-12"
+          className="relative overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950 p-6 sm:p-10 lg:p-12"
         >
           <div
             aria-hidden="true"
@@ -64,11 +57,11 @@ export default function Footer() {
             style={{ background: 'radial-gradient(60% 120% at 100% 0%, rgba(34,211,238,0.10), transparent 60%)' }}
           />
 
-          <div className="relative grid gap-7 lg:grid-cols-[1fr_auto] lg:items-end lg:gap-16">
+          <div className="relative grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end lg:gap-16">
             <div className="max-w-2xl">
               <h2
                 id="footer-cta"
-                className="text-xl font-semibold leading-tight tracking-tight text-white sm:text-3xl lg:text-4xl"
+                className="text-2xl font-semibold leading-tight tracking-tight text-white sm:text-3xl lg:text-4xl"
               >
                 Vrei un automat de lapte sau echipamente de răcire?
               </h2>
@@ -76,7 +69,7 @@ export default function Footer() {
                 Consultanță tehnică dedicată, configurații personalizate și suport complet pentru afacerea sau ferma ta.
               </p>
 
-              <ul className="mt-5 grid grid-cols-1 gap-2 text-sm text-neutral-300 sm:mt-6 sm:flex sm:flex-wrap sm:gap-x-6 sm:gap-y-2.5">
+              <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2.5 text-sm text-neutral-300">
                 {PROOF.map((p) => (
                   <li key={p} className="flex items-center gap-2">
                     <svg
@@ -100,13 +93,13 @@ export default function Footer() {
             <div className="flex flex-col gap-3 sm:flex-row lg:flex-col">
               <Link
                 href={ctaLink.href}
-                className={`inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-cyan-500 px-7 text-sm font-semibold text-black transition-colors hover:bg-cyan-400 sm:w-auto ${ringDark}`}
+                className={`inline-flex min-h-12 items-center justify-center rounded-lg bg-cyan-500 px-7 text-sm font-semibold text-black transition-colors hover:bg-cyan-400 ${ringDark}`}
               >
                 {ctaLink.label}
               </Link>
               <Link
                 href="/retea"
-                className={`inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-neutral-700 px-7 text-sm font-semibold text-white transition-colors hover:border-neutral-500 hover:bg-neutral-900 sm:w-auto ${ringDark}`}
+                className={`inline-flex min-h-12 items-center justify-center rounded-lg border border-neutral-700 px-7 text-sm font-semibold text-white transition-colors hover:border-neutral-500 hover:bg-neutral-900 ${ringDark}`}
               >
                 Vezi rețeaua de automate
               </Link>
@@ -116,7 +109,7 @@ export default function Footer() {
       </div>
 
       {/* Conținut principal */}
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-16">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8 lg:py-16">
         <div className="lg:col-span-4">
           <Link href="/" aria-label={brand.name} className={`inline-block rounded-sm ${ringDark}`}>
             <Logo variant="dark" />
@@ -140,54 +133,29 @@ export default function Footer() {
           </address>
         </div>
 
-        {/* Linkuri.
-            Mobil: fiecare coloană are un titlu, apoi „rezervoare” pe 2 coloane.
-            Un rezervor are nivel de lapte la bază; la atingere se umple până sus.
-            Dacă numărul de linkuri e impar, ultimul ocupă tot rândul.
-            Desktop (lg): listă clasică, ca înainte. */}
+        {/* Pe mobil: două coloane deschise, fără acordeon, zone de atingere de ~44 px.
+            Dacă numărul de coloane e impar, ultima ocupă tot rândul. */}
         <nav
           aria-label="Navigare subsol"
-          className="flex flex-col gap-8 border-t border-neutral-800 pt-8 sm:grid sm:grid-cols-3 sm:gap-x-6 lg:col-span-8 lg:gap-y-9 lg:border-t-0 lg:pl-10 lg:pt-0"
+          className="grid grid-cols-2 gap-x-6 gap-y-9 border-t border-neutral-800 pt-9 sm:grid-cols-3 lg:col-span-8 lg:border-t-0 lg:pl-10 lg:pt-0"
         >
           {footerColumns.map((col) => (
-            <div key={col.title}>
-              <h3 className="flex items-center gap-2.5 pb-3 text-base font-semibold text-white sm:border-b sm:border-neutral-800 lg:text-sm">
-                <span aria-hidden="true" className="h-4 w-1 rounded-full bg-cyan-400 lg:h-3.5 lg:w-0.5" />
+            <div
+              key={col.title}
+              className="[&:last-child:nth-child(odd)]:col-span-2 sm:[&:last-child:nth-child(odd)]:col-span-1"
+            >
+              <h3 className="flex items-center gap-2.5 border-b border-neutral-800 pb-3 text-sm font-semibold text-white">
+                <span aria-hidden="true" className="h-3.5 w-0.5 rounded-full bg-cyan-400" />
                 {col.title}
               </h3>
-
-              <ul className="grid grid-cols-2 gap-2.5 sm:mt-1.5 sm:grid-cols-1 sm:gap-0">
+              <ul className="mt-1.5">
                 {col.links.map((l) => (
-                  <li key={l.label} className="[&:last-child:nth-child(odd)]:col-span-2 sm:[&:last-child:nth-child(odd)]:col-span-1">
+                  <li key={l.label}>
                     <Link
                       href={l.href}
-                      className={`group relative isolate flex min-h-[4.5rem] items-start justify-between gap-2 overflow-hidden rounded-xl border border-neutral-800 bg-neutral-950 px-4 pb-6 pt-3.5 text-[15px] font-medium leading-snug text-neutral-100 transition-colors active:border-cyan-500/60 active:text-white sm:min-h-0 sm:rounded-sm sm:border-0 sm:bg-transparent sm:p-0 sm:py-2.5 sm:text-sm sm:font-normal sm:text-neutral-400 sm:hover:text-white sm:active:text-cyan-400 lg:py-2 ${ringDark}`}
+                      className={`inline-flex w-full items-center rounded-sm py-2.5 text-sm text-neutral-400 transition-colors hover:text-white active:text-cyan-400 lg:py-2 ${ringDark}`}
                     >
-                      {/* Laptele din rezervor: nivel scăzut în repaus, plin la atingere (doar mobil) */}
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 -z-10 origin-bottom scale-y-[0.16] bg-gradient-to-t from-cyan-500/25 via-cyan-500/10 to-cyan-500/5 transition-transform duration-500 ease-out group-active:scale-y-100 motion-reduce:transition-none sm:hidden"
-                      />
-                      {/* Meniscul: unda de la suprafața laptelui, urcă odată cu nivelul */}
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 bottom-[16%] -z-10 h-2 translate-y-1/2 bg-repeat-x transition-all duration-500 ease-out group-active:bottom-full group-active:translate-y-0 motion-reduce:transition-none sm:hidden"
-                        style={{ backgroundImage: MENISCUS, backgroundSize: '40px 100%' }}
-                      />
-
-                      <span>{l.label}</span>
-                      <svg
-                        className="mt-0.5 h-4 w-4 shrink-0 text-neutral-500 transition-transform duration-300 group-active:-translate-y-0.5 group-active:translate-x-0.5 group-active:text-cyan-300 sm:hidden"
-                        viewBox="0 0 20 20"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M6 14L14 6M7 6h7v7" />
-                      </svg>
+                      {l.label}
                     </Link>
                   </li>
                 ))}
@@ -198,10 +166,10 @@ export default function Footer() {
       </div>
 
       {/* ===== SUPRAFAȚA LAPTELUI ===== */}
-      <div aria-hidden="true" className="relative h-12 w-full overflow-hidden sm:h-14 lg:h-20">
+      <div aria-hidden="true" className="relative h-10 w-full overflow-hidden sm:h-14 lg:h-20">
         {/* val din spate, mai transparent, deplasat pe jumătate de perioadă */}
         <svg
-          className="absolute bottom-0 left-0 h-full w-[400%] -translate-x-[10%] sm:w-[200%] sm:-translate-x-1/4"
+          className="absolute bottom-0 left-0 h-full w-[200%] -translate-x-1/4"
           viewBox="0 0 2880 120"
           preserveAspectRatio="none"
           fill="rgba(250,250,250,0.35)"
@@ -210,7 +178,7 @@ export default function Footer() {
         </svg>
         {/* val din față, plin */}
         <svg
-          className="absolute bottom-0 left-0 h-[80%] w-[400%] sm:w-[200%]"
+          className="absolute bottom-0 left-0 h-[80%] w-[200%]"
           viewBox="0 0 2880 120"
           preserveAspectRatio="none"
           fill={MILK}
@@ -221,10 +189,10 @@ export default function Footer() {
 
       {/* ===== LAPTELE ===== */}
       <div style={{ backgroundColor: MILK }} className="text-neutral-600">
-        <div className="mx-auto max-w-7xl space-y-5 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 text-xs sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl space-y-5 px-4 pt-4 text-xs sm:px-6 lg:px-8">
           {/* Plăți și cloud */}
-          <div className="flex flex-col items-center justify-between gap-5 border-b border-neutral-300 pb-5 sm:items-start md:flex-row md:items-center">
-            <div className="flex select-none flex-wrap items-center justify-center gap-x-5 gap-y-3 sm:justify-start">
+          <div className="flex flex-col items-start justify-between gap-5 border-b border-neutral-300 pb-5 md:flex-row md:items-center">
+            <div className="flex select-none flex-wrap items-center gap-x-5 gap-y-3">
               <span className="text-sm font-extrabold tracking-tight text-sky-600">
                 viva<span className="font-normal text-neutral-500">.com</span>
               </span>
@@ -246,9 +214,8 @@ export default function Footer() {
               </span>
             </div>
 
-            {/* Cloud: ascuns pe mobil, nu ajută vizitatorul */}
-            <div className="hidden select-none flex-wrap items-center gap-x-5 gap-y-3 sm:flex">
-              <span className="text-[11px] uppercase tracking-wider text-neutral-600">Cloud</span>
+            <div className="flex select-none flex-wrap items-center gap-x-5 gap-y-3">
+              <span className="text-[11px] uppercase tracking-wider text-neutral-500">Cloud</span>
 
               <div className="flex items-center gap-1.5 text-neutral-800">
                 <svg
@@ -282,9 +249,9 @@ export default function Footer() {
           </div>
 
           {/* Legal și copyright */}
-          <div className="flex flex-col items-center justify-between gap-4 sm:flex-row sm:items-center">
-            <nav aria-label="Informații legale" className="w-full sm:w-auto">
-              <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-1">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <nav aria-label="Informații legale">
+              <ul className="flex flex-wrap items-center gap-x-5 gap-y-1">
                 {legalLinks.map((link) => (
                   <li key={link.label}>
                     <Link
@@ -299,7 +266,7 @@ export default function Footer() {
                   <a
                     href="https://anpc.ro"
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener noreferrer nofollow"
                     className={`inline-block rounded-sm py-1.5 transition-colors hover:text-black hover:underline hover:underline-offset-4 ${ringLight}`}
                   >
                     ANPC – SAL<span className="sr-only"> (se deschide într-o filă nouă)</span>
@@ -309,7 +276,7 @@ export default function Footer() {
                   <a
                     href="https://europa.eu"
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener noreferrer nofollow"
                     className={`inline-block rounded-sm py-1.5 transition-colors hover:text-black hover:underline hover:underline-offset-4 ${ringLight}`}
                   >
                     Soluționarea Litigiilor<span className="sr-only"> (se deschide într-o filă nouă)</span>
@@ -318,12 +285,12 @@ export default function Footer() {
               </ul>
             </nav>
 
-            <div className="flex flex-col items-center gap-1 text-center sm:items-end sm:text-right">
+            <div className="flex flex-col items-start gap-1 sm:items-end">
               <p>
-               © 2025- <CurrentYear /> <strong className="font-medium text-neutral-900">{brand.name}</strong>. All rights
-                reserved and crafted by BM • Vendor Milk
+                © <CurrentYear /> <strong className="font-medium text-neutral-900">{brand.name}</strong>. All rights
+                reserved and crafted by BM • Vendor Milk 
               </p>
-              <p className="text-xs text-neutral-600">Automatic systems for milk fresh delivery.</p>
+              <p className="text-[11px] text-neutral-500">Automatic systems for milk fresh delivery. </p>
             </div>
           </div>
         </div>
