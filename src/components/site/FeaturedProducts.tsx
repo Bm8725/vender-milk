@@ -89,7 +89,7 @@ export default async function FeaturedProducts() {
       <Reveal className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className={eyebrow}>Catalog</p>
-          <h2 id="produse-title" className={h2}>Produsele noastre</h2>
+          <h2 id="produse-title" className={h2}>Puteti gasi </h2>
         </div>
         <Link href="/produse" className="group inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline">
           Vezi tot catalogul <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />

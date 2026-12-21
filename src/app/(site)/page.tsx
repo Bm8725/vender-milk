@@ -1,8 +1,8 @@
 /**
  * src/app/(site)/page.tsx
  * Prima pagină (Home), cu ilustrațiile din /public/images și animații CSS.
- * Conținut static, în afară de secțiunea „Produsele noastre”, care citește câteva produse din magazin.
- * Pagina se reîmprospătează singură la 5 minute (revalidate).
+ * Conținut static, în afară de secțiunea „Produsele noastre” (definită mai jos în acest fișier), care citește câteva produse din magazin.
+ * Pagina se reîmprospătează singură la 2 ore (revalidate).
  */
 import type { Metadata } from 'next';
 import Image from 'next/image';
@@ -12,10 +12,10 @@ import { Icon, type IconName } from '@/components/site/icons';
 import SiteAnimations from '@/components/site/animations';
 import Reveal from '@/components/site/Reveal';
 import HeroLive from '@/components/site/HeroLive';
-import FeaturedProducts from '@/components/site/FeaturedProducts';
+import { db } from '@/lib/db';
 
-// Produsele din secțiunea „Produsele noastre” se actualizează la maximum 5 minute.
-export const revalidate = 300;
+// Produsele și rețeaua de automate se actualizează la fiecare 2 ore (pagina e servită din cache).
+export const revalidate = 7200;
 
 export const metadata: Metadata = {
   title: 'vendormilk.online | Automate de lapte pentru fermieri. Solutii de automatizare',
@@ -101,6 +101,349 @@ const pins: { left: string; top: string; delay: number }[] = [
 
 const eyebrow = 'text-sm font-semibold uppercase tracking-wider text-blue-600';
 const h2 = 'mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl';
+
+/* ---------- Secțiunea „Produsele noastre” (produse reale din magazin) ---------- */
+
+const CATEGORIES: { icon: IconName; title: string; text: string; href: string }[] = [
+  { icon: 'machine', title: 'Automate de lapte', text: 'Pentru interior sau exterior, cu răcire și plată cu cardul.', href: '/produse?categorie=automate' },
+  { icon: 'tank', title: 'Tancuri de răcire', text: 'Tancuri pentru păstrarea și schimbul laptelui.', href: '/produse?categorie=tancuri' },
+  { icon: 'box', title: 'Consumabile', text: 'Sticle, capace și soluții de igienizare.', href: '/produse?categorie=consumabile' },
+  { icon: 'wrench', title: 'Piese de schimb', text: 'Pompe, electrovalve, senzori și plăci de comandă.', href: '/produse?categorie=piese' },
+];
+
+const HOW_MANY = 4;
+
+type Featured = {
+  id: string;
+  slug: string;
+  name: string;
+  brand: string | null;
+  price: number;
+  currency: string;
+  image: string | null;
+  category: string | null;
+};
+
+async function getFeatured(): Promise<Featured[]> {
+  try {
+    const rows = await db.product.findMany({
+      where: { isActive: true },
+      orderBy: { createdAt: 'desc' },
+      take: 12,
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        brand: true,
+        basePrice: true,
+        currency: true,
+        images: true,
+        category: { select: { name: true } },
+      },
+    });
+
+    // Întâi produsele care au poză, ca secțiunea să arate bine.
+    const sorted = [...rows].sort((a, b) => Number(b.images.length > 0) - Number(a.images.length > 0));
+
+    return sorted.slice(0, HOW_MANY).map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      brand: p.brand,
+      price: Number(p.basePrice),
+      currency: p.currency || 'RON',
+      image: p.images[0] ?? null,
+      category: p.category?.name ?? null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function formatPrice(value: number, currency: string) {
+  try {
+    return new Intl.NumberFormat('ro-RO', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: value % 1 === 0 ? 0 : 2,
+    }).format(value);
+  } catch {
+    return `${value} ${currency}`;
+  }
+}
+
+async function FeaturedProducts() {
+  const products = await getFeatured();
+
+  return (
+    <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8" aria-labelledby="produse-title">
+      <Reveal className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className={eyebrow}>Catalog</p>
+          <h2 id="produse-title" className={h2}>Produsele noastre</h2>
+        </div>
+        <Link href="/produse" className="group inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline">
+          Vezi tot catalogul <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
+        </Link>
+      </Reveal>
+
+      {products.length > 0 ? (
+        <>
+          <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {products.map((p, i) => (
+              <li key={p.id}>
+                <Reveal delay={i * 100} className="h-full">
+                  <Link
+                    href={`/produse/${p.slug}`}
+                    className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    <div className="relative aspect-[4/3] bg-gradient-to-b from-slate-50 to-slate-100">
+                      {p.image ? (
+                        <Image
+                          src={p.image}
+                          alt=""
+                          fill
+                          unoptimized
+                          sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                          className="object-contain p-6 transition duration-500 group-hover:scale-105"
+                        />
+                      ) : (
+                        <span className="absolute inset-0 flex items-center justify-center text-slate-300">
+                          <Icon name="machine" className="h-14 w-14" />
+                        </span>
+                      )}
+                      {p.category && (
+                        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm ring-1 ring-slate-900/5 backdrop-blur">
+                          {p.category}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-1 flex-col p-5">
+                      {p.brand && (
+                        <p className="text-xs font-medium uppercase tracking-wider text-slate-500">{p.brand}</p>
+                      )}
+                      <h3 className="mt-1 line-clamp-2 text-base font-semibold leading-snug text-slate-900">{p.name}</h3>
+
+                      <div className="mt-auto flex items-end justify-between gap-3 pt-5">
+                        <p className="text-lg font-bold tracking-tight text-slate-900">{formatPrice(p.price, p.currency)}</p>
+                        <span className="inline-flex items-center gap-1 text-sm font-semibold text-blue-700">
+                          Detalii
+                          <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                </Reveal>
+              </li>
+            ))}
+          </ul>
+
+          {/* Scurtături pe categorii */}
+          <Reveal delay={200}>
+            <nav aria-label="Categorii de produse" className="mt-8 flex flex-wrap items-center gap-2.5">
+              <span className="text-sm text-slate-500">Caută după categorie:</span>
+              {CATEGORIES.map((c) => (
+                <Link
+                  key={c.title}
+                  href={c.href}
+                  className="inline-flex min-h-10 items-center rounded-full border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  {c.title}
+                </Link>
+              ))}
+            </nav>
+          </Reveal>
+        </>
+      ) : (
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {CATEGORIES.map((c, i) => (
+            <Reveal key={c.title} delay={i * 100}>
+              <Link
+                href={c.href}
+                className="group block h-full rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white">
+                  <Icon name={c.icon} className="h-6 w-6" />
+                </span>
+                <h3 className="mt-5 text-base font-semibold text-slate-900">{c.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">{c.text}</p>
+              </Link>
+            </Reveal>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ---------- Secțiunea „Rețeaua” (automate reale, actualizată la 2 ore) ---------- */
+
+type NetDevice = {
+  id: string;
+  name: string;
+  city: string | null;
+  price: number | null;
+  online: boolean;
+  left: number;
+  top: number;
+};
+
+// Cadrul României în coordonate, ca să punem automatele pe harta stilizată
+const RO_BOX = { latMin: 43.6, latMax: 48.3, lngMin: 20.2, lngMax: 29.7 };
+
+function projectToMap(lat: number, lng: number) {
+  const left = ((lng - RO_BOX.lngMin) / (RO_BOX.lngMax - RO_BOX.lngMin)) * 100;
+  const top = ((RO_BOX.latMax - lat) / (RO_BOX.latMax - RO_BOX.latMin)) * 100;
+  const clamp = (v: number) => Math.min(94, Math.max(6, v));
+  return { left: clamp(left), top: clamp(top) };
+}
+
+async function getNetwork(): Promise<NetDevice[]> {
+  try {
+    const [rows, platform] = await Promise.all([
+      db.device.findMany({
+        where: { isPublicOnMap: true, latitude: { not: null }, longitude: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        take: 60,
+        select: {
+          id: true,
+          publicName: true,
+          city: true,
+          latitude: true,
+          longitude: true,
+          milkPricePerLiter: true,
+          status: true,
+          masterEnabled: true,
+          organization: { select: { isSuspended: true } },
+        },
+      }),
+      db.platformSetting.findUnique({ where: { id: 'global' }, select: { allDevicesStopped: true } }),
+    ]);
+    const platformStopped = platform?.allDevicesStopped ?? false;
+
+    return rows.map((d) => {
+      const pos = projectToMap(d.latitude as number, d.longitude as number);
+      return {
+        id: d.id,
+        name: d.publicName,
+        city: d.city,
+        price: d.milkPricePerLiter != null ? Number(d.milkPricePerLiter) : null,
+        online: !platformStopped && !d.organization?.isSuspended && d.masterEnabled && d.status === 'ONLINE',
+        ...pos,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+const fmtPriceL = (n: number) =>
+  `${n.toLocaleString('ro-RO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} lei/l`;
+
+async function NetworkSection() {
+  const devices = await getNetwork();
+  const online = devices.filter((d) => d.online);
+  const cities = new Set(devices.map((d) => d.city).filter(Boolean)).size;
+  const shown = [...online].sort((a, b) => (a.price ?? 9999) - (b.price ?? 9999)).slice(0, 3);
+  const updated = new Intl.DateTimeFormat('ro-RO', {
+    timeZone: 'Europe/Bucharest',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date());
+  const hasData = devices.length > 0;
+
+  return (
+    <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6 sm:pb-28 lg:px-8" aria-labelledby="retea-title">
+      <Reveal dir="scale">
+        <div className="relative overflow-hidden rounded-3xl bg-slate-900 px-6 py-12 sm:px-12 sm:py-16">
+          <div
+            className="pointer-events-none absolute inset-0 opacity-25"
+            aria-hidden="true"
+            style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #94a3b8 1px, transparent 0)', backgroundSize: '24px 24px' }}
+          />
+          <div className="vm-blob pointer-events-none absolute -right-10 -top-10 hidden h-72 w-72 rounded-full bg-blue-600/30 blur-3xl sm:block" aria-hidden="true" />
+
+          <div className="relative grid items-center gap-10 lg:grid-cols-[1fr_22rem]">
+            <div className="max-w-2xl">
+              <p className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-blue-300">
+                <Icon name="map" className="h-4 w-4" /> Rețeaua Vender-MLK
+              </p>
+              <h2 id="retea-title" className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                Găsește lapte proaspăt lângă tine
+              </h2>
+              <p className="mt-4 text-slate-300">
+                Vezi pe hartă automatele din rețea, cu prețul pe litru. Harta live arată starea lor în timp real.
+              </p>
+
+              {hasData && (
+                <>
+                  <p className="mt-5 text-sm text-slate-400">
+                    <span className="font-semibold text-white">{devices.length}</span> automate
+                    {cities > 0 && (
+                      <>
+                        {' · '}
+                        <span className="font-semibold text-white">{cities}</span> {cities === 1 ? 'oraș' : 'orașe'}
+                      </>
+                    )}
+                    {' · '}
+                    <span className="font-semibold text-white">{online.length}</span> online la {updated}
+                  </p>
+
+                  {shown.length > 0 && (
+                    <ul className="mt-5 grid gap-2.5 sm:grid-cols-3">
+                      {shown.map((d) => (
+                        <li key={d.id} className="min-w-0 rounded-xl border border-white/10 bg-white/5 px-3.5 py-3">
+                          <p className="flex items-center gap-2 truncate text-sm font-semibold text-white">
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+                            <span className="truncate">{d.name}</span>
+                          </p>
+                          <p className="mt-1 truncate text-xs text-slate-400">
+                            {[d.city, d.price != null ? fmtPriceL(d.price) : null].filter(Boolean).join(' · ') || 'Automat din rețea'}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+
+              <Link
+                href="/retea"
+                className="group mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 transition hover:-translate-y-0.5 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+              >
+                Deschide harta live <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
+              </Link>
+            </div>
+
+            {/* Hartă stilizată: automatele reale, puse după coordonate */}
+            <div className="relative hidden h-60 rounded-2xl border border-white/10 bg-white/5 lg:block" aria-hidden="true">
+              {hasData
+                ? devices.slice(0, 40).map((d, i) => (
+                    <span key={d.id} className="absolute" style={{ left: `${d.left}%`, top: `${d.top}%` }}>
+                      {d.online && i < 10 && (
+                        <span className="vm-ring absolute -inset-1.5 rounded-full bg-blue-400/60" style={{ animationDelay: `${i * 300}ms` }} />
+                      )}
+                      <span
+                        className={`relative block h-3 w-3 rounded-full ring-4 ${
+                          d.online ? 'bg-blue-400 ring-blue-400/30' : 'bg-slate-500 ring-slate-500/30'
+                        }`}
+                      />
+                    </span>
+                  ))
+                : pins.map((p) => (
+                    <span key={p.left + p.top} className="absolute" style={{ left: p.left, top: p.top }}>
+                      <span className="vm-ring absolute -inset-1.5 rounded-full bg-blue-400/60" style={{ animationDelay: `${p.delay}ms` }} />
+                      <span className="relative block h-3 w-3 rounded-full bg-blue-400 ring-4 ring-blue-400/30" />
+                    </span>
+                  ))}
+            </div>
+          </div>
+        </div>
+      </Reveal>
+    </section>
+  );
+}
 
 export default function HomePage() {
   return (
@@ -443,48 +786,8 @@ export default function HomePage() {
       {/* ============ PRODUSE (produse reale din magazin) ============ */}
       <FeaturedProducts />
 
-      {/* ============ REȚEA ============ */}
-      <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6 sm:pb-28 lg:px-8" aria-labelledby="retea-title">
-        <Reveal dir="scale">
-          <div className="relative overflow-hidden rounded-3xl bg-slate-900 px-6 py-12 sm:px-12 sm:py-16">
-            <div
-              className="pointer-events-none absolute inset-0 opacity-25"
-              aria-hidden="true"
-              style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #94a3b8 1px, transparent 0)', backgroundSize: '24px 24px' }}
-            />
-            <div className="vm-blob pointer-events-none absolute -right-10 -top-10 hidden h-72 w-72 rounded-full bg-blue-600/30 blur-3xl sm:block" aria-hidden="true" />
-
-            <div className="relative grid items-center gap-10 lg:grid-cols-[1fr_20rem]">
-              <div className="max-w-2xl">
-                <p className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-blue-300">
-                  <Icon name="map" className="h-4 w-4" /> Rețeaua Vender-MLK
-                </p>
-                <h2 id="retea-title" className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                  Găsește lapte proaspăt lângă tine
-                </h2>
-                <p className="mt-4 text-slate-300">
-                  Vezi pe hartă automatele din rețea, cu prețul pe litru și starea lor în timp real.
-                </p>
-                <Link
-                  href="/retea"
-                  className="group mt-8 inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 transition hover:-translate-y-0.5 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
-                >
-                  Deschide harta <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
-                </Link>
-              </div>
-
-              <div className="relative hidden h-56 rounded-2xl border border-white/10 bg-white/5 lg:block" aria-hidden="true">
-                {pins.map((p) => (
-                  <span key={p.left + p.top} className="absolute" style={{ left: p.left, top: p.top }}>
-                    <span className="vm-ring absolute -inset-1.5 rounded-full bg-blue-400/60" style={{ animationDelay: `${p.delay}ms` }} />
-                    <span className="relative block h-3 w-3 rounded-full bg-blue-400 ring-4 ring-blue-400/30" />
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </Reveal>
-      </section>
+      {/* ============ REȚEA (automate reale, actualizată la 2 ore) ============ */}
+      <NetworkSection />
 
       {/* ============ FAQ ============ */}
       <section className="bg-slate-50" aria-labelledby="faq-title">
