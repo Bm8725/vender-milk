@@ -181,10 +181,10 @@ export default function DesprePage() {
             <p className={eyebrow}>Despre {LEGAL.brand}</p>
             <span className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
               <span className="relative flex h-2 w-2">
-                <span className="vm-ring absolute inset-0 rounded-full bg-amber-400/70" />
-                <span className="relative h-2 w-2 rounded-full bg-amber-500" />
+               
+                
               </span>
-              Versiune beta
+              VERSION {APP_VERSION}
             </span>
           </div>
 
