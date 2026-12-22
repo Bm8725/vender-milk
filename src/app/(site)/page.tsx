@@ -842,7 +842,7 @@ export default function HomePage() {
           <Reveal dir="left" className="order-2 lg:order-1">
             <div className="overflow-hidden rounded-3xl shadow-xl shadow-blue-900/10 ring-1 ring-slate-900/5">
               <Image
-                src="/images/milk-fresh.svg"
+                src="/images/vendormilk.jpg"
                 alt="Sticlă și pahar cu lapte proaspăt"
                 width={1200}
                 height={800}
