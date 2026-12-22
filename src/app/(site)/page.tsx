@@ -384,7 +384,7 @@ async function NetworkSection() {
           {/* Text */}
           <div className="relative z-10 lg:flex lg:min-h-[32rem] lg:w-[44%] lg:flex-col lg:justify-center">
             <p className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-pink-600">
-              <Icon name="map" className="h-4 w-4" /> Rețeaua vendormilk
+              <Icon name="map" className="h-4 w-4" /> Rețeaua Vender-MLK
             </p>
             <h2 id="retea-title" className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
               Găsește lapte proaspăt lângă tine
@@ -509,6 +509,74 @@ async function NetworkSection() {
   );
 }
 
+/* ---------- Bara cu cifre din rețea, sub hero (date reale, actualizate la 2 ore) ---------- */
+
+async function getHeroStats() {
+  try {
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [devices, cityRows, sales] = await Promise.all([
+      db.device.count({ where: { isPublicOnMap: true } }),
+      db.device.groupBy({ by: ['city'], where: { isPublicOnMap: true, city: { not: null } } }),
+      db.saleLog.aggregate({ _sum: { litersDispensed: true }, where: { soldAt: { gte: since } } }),
+    ]);
+    return { devices, cities: cityRows.length, liters: Math.round(sales._sum.litersDispensed ?? 0) };
+  } catch {
+    return null;
+  }
+}
+
+// Numărătoare animată fără JavaScript (@property + counter). Dacă animația lipsește, se vede direct cifra finală.
+const HERO_STATS_CSS = `
+@property --n{syntax:'<integer>';inherits:false;initial-value:0}
+.vm-count{--n:var(--to);counter-reset:vmn var(--n);animation:vm-count 1.8s cubic-bezier(.2,.8,.2,1) both}
+.vm-count::after{content:counter(vmn)}
+@keyframes vm-count{from{--n:0}}
+@media (prefers-reduced-motion:reduce){.vm-count{animation:none}}
+`;
+
+async function HeroStats() {
+  const stats = await getHeroStats();
+  if (!stats) return null;
+
+  const items: { value: number; label: string }[] = [];
+  if (stats.devices > 0) items.push({ value: stats.devices, label: stats.devices === 1 ? 'automat în rețea' : 'automate în rețea' });
+  if (stats.cities > 0) items.push({ value: stats.cities, label: stats.cities === 1 ? 'oraș acoperit' : 'orașe acoperite' });
+  if (stats.liters >= 1000) items.push({ value: Math.round(stats.liters / 1000), label: 'mii de litri vânduți în ultima lună' });
+  else if (stats.liters > 0) items.push({ value: stats.liters, label: 'litri vânduți în ultima lună' });
+
+  if (items.length === 0) return null;
+
+  const updated = new Intl.DateTimeFormat('ro-RO', {
+    timeZone: 'Europe/Bucharest',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date());
+
+  return (
+    <div className="relative mx-auto max-w-7xl px-4 pb-14 sm:px-6 lg:px-8">
+      <style dangerouslySetInnerHTML={{ __html: HERO_STATS_CSS }} />
+      <div className="vm-fade-up rounded-2xl bg-white/75 p-2 shadow-lg shadow-blue-900/5 ring-1 ring-slate-900/5 backdrop-blur" style={{ '--d': '600ms' } as React.CSSProperties}>
+        <dl className={`grid divide-slate-200/80 max-sm:divide-y sm:divide-x ${items.length === 1 ? 'sm:grid-cols-1' : items.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+          {items.map((it) => (
+            <div key={it.label} className="flex items-baseline justify-center gap-3 px-4 py-4 text-center sm:flex-col sm:items-center sm:gap-1 sm:py-5">
+              <dt className="order-2 text-sm text-slate-500 sm:order-none">{it.label}</dt>
+              <dd className="order-1 sm:order-none">
+                <span className="sr-only">{it.value}</span>
+                <span
+                  aria-hidden="true"
+                  className="vm-count vm-gradient-text text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl"
+                  style={{ '--to': it.value } as React.CSSProperties}
+                />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <p className="mt-2 text-center text-[11px] text-slate-400">Cifre din rețea, actualizate la {updated}</p>
+    </div>
+  );
+}
+
 export default function HomePage() {
   return (
     <>
@@ -528,7 +596,7 @@ export default function HomePage() {
           style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #bfdbfe 1px, transparent 0)', backgroundSize: '28px 28px', maskImage: 'linear-gradient(to bottom, black, transparent 80%)', WebkitMaskImage: 'linear-gradient(to bottom, black, transparent 80%)' }}
         />
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-4 pb-24 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.02fr_1fr] lg:gap-10 lg:px-8 lg:pb-28 lg:pt-24">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.02fr_1fr] lg:gap-10 lg:px-8 lg:pb-20 lg:pt-24">
           <div>
 
             <h1
@@ -614,6 +682,8 @@ export default function HomePage() {
             </div>
           </div>
         </div>
+
+        <HeroStats />
       </section>
 
       {/* ============ BANDĂ CU AVANTAJE ============ */}
