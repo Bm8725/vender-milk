@@ -5,6 +5,7 @@
  * Pagina se reîmprospătează singură la 2 ore (revalidate).
  */
 import type { Metadata } from 'next';
+import { cache } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { brand, ctaLink } from '@/lib/brand';
@@ -305,7 +306,7 @@ type NetDevice = {
   top: number;
 };
 
-async function getNetwork(): Promise<NetDevice[]> {
+const getNetwork = cache(async (): Promise<NetDevice[]> => {
   try {
     const [rows, platform] = await Promise.all([
       db.device.findMany({
@@ -339,7 +340,7 @@ async function getNetwork(): Promise<NetDevice[]> {
   } catch {
     return [];
   }
-}
+});
 
 const fmtPriceL = (n: number) =>
   `${n.toLocaleString('ro-RO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} lei/l`;
@@ -384,7 +385,7 @@ async function NetworkSection() {
           {/* Text */}
           <div className="relative z-10 lg:flex lg:min-h-[32rem] lg:w-[44%] lg:flex-col lg:justify-center">
             <p className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-pink-600">
-              <Icon name="map" className="h-4 w-4" /> Rețeaua Vender-MLK
+              <Icon name="map" className="h-4 w-4" /> Rețeaua Vendormilk.online
             </p>
             <h2 id="retea-title" className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
               Găsește lapte proaspăt lângă tine
@@ -509,70 +510,129 @@ async function NetworkSection() {
   );
 }
 
-/* ---------- Bara cu cifre din rețea, sub hero (date reale, actualizate la 2 ore) ---------- */
+/* ---------- Hero: harta în fundal + ultima vânzare din rețea (date reale, actualizate la 2 ore) ---------- */
 
-async function getHeroStats() {
+const getLastSale = cache(async () => {
   try {
-    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const [devices, cityRows, sales] = await Promise.all([
-      db.device.count({ where: { isPublicOnMap: true } }),
-      db.device.groupBy({ by: ['city'], where: { isPublicOnMap: true, city: { not: null } } }),
-      db.saleLog.aggregate({ _sum: { litersDispensed: true }, where: { soldAt: { gte: since } } }),
-    ]);
-    return { devices, cities: cityRows.length, liters: Math.round(sales._sum.litersDispensed ?? 0) };
+    const r = await db.saleLog.findFirst({
+      where: { device: { isPublicOnMap: true, latitude: { not: null }, longitude: { not: null } } },
+      orderBy: { soldAt: 'desc' },
+      select: {
+        litersDispensed: true,
+        amountPaid: true,
+        soldAt: true,
+        device: { select: { id: true, publicName: true, city: true, latitude: true, longitude: true } },
+      },
+    });
+    if (!r) return null;
+    // O vânzare veche de câteva zile nu mai spune nimic: o arătăm doar dacă e din ultimele 48 de ore.
+    if (Date.now() - r.soldAt.getTime() > 48 * 60 * 60 * 1000) return null;
+    return {
+      id: safeId(r.device.id),
+      name: r.device.publicName,
+      city: r.device.city,
+      liters: r.litersDispensed,
+      amount: Number(r.amountPaid),
+      at: r.soldAt,
+      ...toPercent(r.device.longitude as number, r.device.latitude as number),
+    };
   } catch {
     return null;
   }
-}
+});
 
-// Numărătoare animată fără JavaScript (@property + counter). Dacă animația lipsește, se vede direct cifra finală.
-const HERO_STATS_CSS = `
-@property --n{syntax:'<integer>';inherits:false;initial-value:0}
-.vm-count{--n:var(--to);counter-reset:vmn var(--n);animation:vm-count 1.8s cubic-bezier(.2,.8,.2,1) both}
-.vm-count::after{content:counter(vmn)}
-@keyframes vm-count{from{--n:0}}
-@media (prefers-reduced-motion:reduce){.vm-count{animation:none}}
+const HERO_MAP_CSS = `
+.vm-herobg{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 32%,#000 84%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 32%,#000 84%,transparent)}
+@media (min-width:1024px){.vm-herobg{-webkit-mask-image:radial-gradient(ellipse 64% 80% at 66% 50%,#000 36%,transparent 100%);mask-image:radial-gradient(ellipse 64% 80% at 66% 50%,#000 36%,transparent 100%)}}
 `;
 
-async function HeroStats() {
-  const stats = await getHeroStats();
-  if (!stats) return null;
-
-  const items: { value: number; label: string }[] = [];
-  if (stats.devices > 0) items.push({ value: stats.devices, label: stats.devices === 1 ? 'automat în rețea' : 'automate în rețea' });
-  if (stats.cities > 0) items.push({ value: stats.cities, label: stats.cities === 1 ? 'oraș acoperit' : 'orașe acoperite' });
-  if (stats.liters >= 1000) items.push({ value: Math.round(stats.liters / 1000), label: 'mii de litri vânduți în ultima lună' });
-  else if (stats.liters > 0) items.push({ value: stats.liters, label: 'litri vânduți în ultima lună' });
-
-  if (items.length === 0) return null;
-
-  const updated = new Intl.DateTimeFormat('ro-RO', {
-    timeZone: 'Europe/Bucharest',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date());
+/** Harta Mapbox (aceeași imagine din cache) ca fundal al hero-ului, cu automatele reale ca puncte albastre */
+async function HeroMapBackdrop() {
+  const [devices, sale] = await Promise.all([getNetwork(), getLastSale()]);
+  const hasMap = Boolean(process.env.NEXT_PUBLIC_MAPBOX_TOKEN || process.env.MAPBOX_TOKEN);
+  if (!hasMap && devices.length === 0) return null;
 
   return (
-    <div className="relative mx-auto max-w-7xl px-4 pb-14 sm:px-6 lg:px-8">
-      <style dangerouslySetInnerHTML={{ __html: HERO_STATS_CSS }} />
-      <div className="vm-fade-up rounded-2xl bg-white/75 p-2 shadow-lg shadow-blue-900/5 ring-1 ring-slate-900/5 backdrop-blur" style={{ '--d': '600ms' } as React.CSSProperties}>
-        <dl className={`grid divide-slate-200/80 max-sm:divide-y sm:divide-x ${items.length === 1 ? 'sm:grid-cols-1' : items.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
-          {items.map((it) => (
-            <div key={it.label} className="flex items-baseline justify-center gap-3 px-4 py-4 text-center sm:flex-col sm:items-center sm:gap-1 sm:py-5">
-              <dt className="order-2 text-sm text-slate-500 sm:order-none">{it.label}</dt>
-              <dd className="order-1 sm:order-none">
-                <span className="sr-only">{it.value}</span>
-                <span
-                  aria-hidden="true"
-                  className="vm-count vm-gradient-text text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl"
-                  style={{ '--to': it.value } as React.CSSProperties}
-                />
-              </dd>
-            </div>
-          ))}
-        </dl>
+    <div
+      aria-hidden="true"
+      className="vm-herobg pointer-events-none absolute inset-x-0 bottom-0 aspect-[1000/640] w-full opacity-70 lg:inset-x-auto lg:bottom-auto lg:right-[-3%] lg:top-1/2 lg:w-[64%] lg:-translate-y-1/2 lg:opacity-80"
+    >
+      <style dangerouslySetInnerHTML={{ __html: HERO_MAP_CSS }} />
+      {hasMap && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src="/api/retea-fundal"
+          alt=""
+          width={1000}
+          height={640}
+          decoding="async"
+          className="absolute inset-0 h-full w-full select-none object-fill grayscale"
+        />
+      )}
+      <div className="absolute inset-0 bg-pink-300/25 mix-blend-multiply" />
+
+      {devices.slice(0, 40).map((d, i) => (
+        <span
+          key={d.id}
+          className="absolute -ml-1 -mt-1 h-2 w-2 sm:-ml-1.5 sm:-mt-1.5 sm:h-3 sm:w-3"
+          style={{ left: `${d.left}%`, top: `${d.top}%` }}
+        >
+          {d.online && i < 10 && (
+            <span className="vm-ring absolute -inset-2 rounded-full bg-blue-400/45" style={{ animationDelay: `${i * 320}ms` }} />
+          )}
+          <span
+            className={`relative block h-full w-full rounded-full ring-2 ring-white ${
+              d.online ? 'bg-blue-500' : 'bg-slate-400'
+            }`}
+          />
+        </span>
+      ))}
+
+      {/* Locul ultimei vânzări: ondulație mai mare și numele orașului */}
+      {sale && (
+        <span className="absolute" style={{ left: `${sale.left}%`, top: `${sale.top}%` }}>
+          <span className="vm-ring absolute -left-6 -top-6 h-12 w-12 rounded-full bg-blue-500/30" />
+          <span className="vm-ring absolute -left-6 -top-6 h-12 w-12 rounded-full bg-blue-500/20" style={{ animationDelay: '700ms' }} />
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-blue-700 shadow-sm ring-1 ring-blue-100">
+            {sale.city ?? sale.name}
+          </span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+const dayKey = (d: Date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Bucharest' }).format(d); // AAAA-LL-ZZ
+
+/** Cardul plutitor cu ultima vânzare: aceeași locație pulsează pe harta din fundal */
+async function HeroSaleToast() {
+  const sale = await getLastSale();
+  if (!sale) return null;
+
+  const now = new Date();
+  const time = new Intl.DateTimeFormat('ro-RO', { timeZone: 'Europe/Bucharest', hour: '2-digit', minute: '2-digit' }).format(sale.at);
+  const when = dayKey(sale.at) === dayKey(now) ? `azi, ${time}` : `ieri, ${time}`;
+  const liters = `${sale.liters.toLocaleString('ro-RO', { maximumFractionDigits: 2 })} L`;
+  const amount = `${sale.amount.toLocaleString('ro-RO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} lei`;
+
+  return (
+    <div className="vm-fade-up max-sm:mt-14 sm:absolute sm:-bottom-7 sm:-right-4" style={{ '--d': '1200ms' } as React.CSSProperties}>
+      <div className="vm-float flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur max-sm:ml-auto max-sm:w-fit">
+        <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+          <span className="vm-ring absolute inset-0 rounded-xl bg-blue-400/30" />
+          <Icon name="drop" className="relative h-4 w-4" />
+        </span>
+        <div className="leading-tight">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Ultima vânzare din rețea</p>
+          <p className="mt-0.5 text-sm font-bold text-slate-900">
+            {liters} · {amount}
+          </p>
+          <p className="text-[11px] text-slate-500">
+            {sale.city ?? sale.name} · {when}
+          </p>
+        </div>
       </div>
-      <p className="mt-2 text-center text-[11px] text-slate-400">Cifre din rețea, actualizate la {updated}</p>
     </div>
   );
 }
@@ -596,7 +656,9 @@ export default function HomePage() {
           style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #bfdbfe 1px, transparent 0)', backgroundSize: '28px 28px', maskImage: 'linear-gradient(to bottom, black, transparent 80%)', WebkitMaskImage: 'linear-gradient(to bottom, black, transparent 80%)' }}
         />
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.02fr_1fr] lg:gap-10 lg:px-8 lg:pb-20 lg:pt-24">
+        <HeroMapBackdrop />
+
+        <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-4 pb-24 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.02fr_1fr] lg:gap-10 lg:px-8 lg:pb-28 lg:pt-24">
           <div>
 
             <h1
@@ -680,10 +742,10 @@ export default function HomePage() {
                 </div>
               </div>
             </div>
+
+            <HeroSaleToast />
           </div>
         </div>
-
-        <HeroStats />
       </section>
 
       {/* ============ BANDĂ CU AVANTAJE ============ */}
