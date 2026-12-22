@@ -2,6 +2,11 @@
   "name": "vender-mlk",
   "version": "0.9.13",
   "private": true,
+  "license": "UNLICENSED",
+  "author": {
+    "name": "B. Marius (BM)",
+    "url": "https://vendormilk.online"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",

@@ -25,8 +25,10 @@ const CURRENCIES = ['RON', 'EUR'];
 const MAX_IMAGES = 8;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
-const press = 'transition duration-150 ease-out active:scale-[0.98]';
+// Animație la apăsare pentru linkuri și butoane obișnuite
+const press = 'transition duration-150 ease-out active:scale-[0.97] active:brightness-95';
 
+// Set de pornire pentru catalogul de automatizări (creat dintr-un click, doar dacă nu există categorii)
 const STARTER: [string, string[]][] = [
   ['Controllere și PLC', ['PLC compacte', 'PLC modulare', 'Module I/O']],
   ['Senzori și traductoare', ['Temperatură', 'Presiune', 'Nivel', 'Proximitate']],
@@ -66,7 +68,7 @@ const FLASH_ERR: Record<string, string> = {
   'companie-produse': 'Compania are produse asociate. Mută sau șterge produsele înainte să o ștergi.',
 };
 
-/* ---------- Utilitare (neschimbate) ---------- */
+/* ---------- Utilitare ---------- */
 
 const slugify = (text: string) =>
   text
@@ -116,6 +118,7 @@ function normUrl(raw: string) {
   }
 }
 
+// Pozele încărcate se salvează ca data URL în baza de date (max 2 MB / poză)
 async function readImages(fd: FormData) {
   const out: string[] = [];
   for (const file of fd.getAll('images') as File[]) {
@@ -144,7 +147,7 @@ function revalidateAll() {
   revalidatePath('/produse');
 }
 
-/* ---------- Server Actions (neschimbate) ---------- */
+/* ---------- Acțiuni: produse ---------- */
 
 async function createProduct(formData: FormData) {
   'use server';
@@ -267,13 +270,15 @@ async function deleteProduct(formData: FormData) {
   try {
     await db.product.delete({ where: { id } });
   } catch {
-    failed = true;
+    failed = true; // de obicei: produsul e folosit în comenzi/oferte
   }
   if (failed) redirect(`${BASE}?eroare=stergere`);
 
   revalidateAll();
   redirect(`${BASE}?ok=sters`);
 }
+
+/* ---------- Acțiuni: categorii ---------- */
 
 async function createCategory(formData: FormData) {
   'use server';
@@ -306,6 +311,7 @@ async function updateCategory(formData: FormData) {
       db.category.findUnique({ where: { id: parentId }, select: { parentId: true } }),
       db.category.count({ where: { parentId: id } }),
     ]);
+    // Doar două niveluri: părintele trebuie să fie principal, iar o categorie cu copii nu devine copil
     if (parentId === id || !parent || parent.parentId || kids > 0) redirect(`${BASE}?tab=categorii&eroare=categorie-parinte`);
   }
 
@@ -357,6 +363,8 @@ async function seedStarterCategories() {
   revalidateAll();
   redirect(`${BASE}?tab=categorii&ok=categorii-pornire`);
 }
+
+/* ---------- Acțiuni: companii vânzătoare ---------- */
 
 async function createVendor(formData: FormData) {
   'use server';
@@ -422,12 +430,12 @@ async function deleteVendor(formData: FormData) {
   redirect(`${BASE}?tab=companii&ok=companie-stearsa`);
 }
 
-/* ---------- Componente UI (redesign) ---------- */
+/* ---------- Componente locale ---------- */
 
 function Field({ label, className = '', children }: { label: string; className?: string; children: React.ReactNode }) {
   return (
     <div className={className}>
-      <label className="mb-1.5 block text-xs font-medium text-slate-600">{label}</label>
+      <label className="mb-1 block text-xs font-medium text-slate-700">{label}</label>
       {children}
     </div>
   );
@@ -435,7 +443,7 @@ function Field({ label, className = '', children }: { label: string; className?:
 
 function Chip({ className, children }: { className: string; children: React.ReactNode }) {
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${className}`}>
+    <span className={`inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${className}`}>
       {children}
     </span>
   );
@@ -461,7 +469,7 @@ function ActiveChip({ active, on, off }: { active: boolean; on: string; off: str
   return active ? (
     <Chip className="border-emerald-200 bg-emerald-50 text-emerald-700">{on}</Chip>
   ) : (
-    <Chip className="border-slate-200 bg-slate-50 text-slate-500">{off}</Chip>
+    <Chip className="border-slate-200 bg-slate-100 text-slate-600">{off}</Chip>
   );
 }
 
@@ -477,18 +485,20 @@ function NewPanel({
   children: React.ReactNode;
 }) {
   return (
-    <details id="nou" open={open} className="group scroll-mt-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-5 [&::-webkit-details-marker]:hidden">
+    <details id="nou" open={open} className="group scroll-mt-4 rounded-2xl border border-slate-200 bg-white">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-          <p className="mt-0.5 text-sm text-slate-500">{hint}</p>
+          <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+          <p className="text-xs text-slate-500">{hint}</p>
         </div>
-        <span className={`inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white group-open:bg-slate-100 group-open:text-slate-700 ${press}`}>
+        <span
+          className={`inline-flex items-center gap-2 rounded-xl bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white group-open:bg-slate-100 group-open:text-slate-700 group-active:scale-95 ${press}`}
+        >
           <span className="group-open:hidden">+ Adaugă</span>
           <span className="hidden group-open:inline">Închide</span>
         </span>
       </summary>
-      <div className="border-t border-slate-100 px-6 py-6">{children}</div>
+      <div className="border-t border-slate-100 p-5">{children}</div>
     </details>
   );
 }
@@ -512,28 +522,31 @@ type ProductFormValues = {
 
 function ProductFields({ p, vendors, cats }: { p?: ProductFormValues; vendors: VendorOpt[]; cats: CatOpt[] }) {
   return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <Field label="Nume produs" className="sm:col-span-2">
         <input name="name" required defaultValue={p?.name} placeholder="ex: PLC compact 24 I/O, 24 V DC" className={inputCls} />
       </Field>
       <Field label="Cod SKU">
-        <input name="sku" required defaultValue={p?.sku} placeholder="ex: PLC-24IO" className={`${inputCls} font-mono text-sm`} />
+        <input name="sku" required defaultValue={p?.sku} placeholder="ex: PLC-24IO" className={`${inputCls} font-mono`} />
       </Field>
 
       <Field label="Categorie">
         <select name="categoryId" required defaultValue={p?.categoryId ?? ''} className={inputCls}>
-          <option value="" disabled>Alege categoria</option>
+          <option value="" disabled>
+            Alege categoria
+          </option>
           {cats
             .filter((c) => c.isActive || c.id === p?.categoryId)
             .map((c) => (
               <option key={c.id} value={c.id}>
-                {c.label}{c.isActive ? '' : ' (inactivă)'}
+                {c.label}
+                {c.isActive ? '' : ' (inactivă)'}
               </option>
             ))}
         </select>
       </Field>
       <Field label="Brand / producător">
-        <input name="brand" defaultValue={p?.brand ?? ''} placeholder="ex: Siemens, Schneider" className={inputCls} />
+        <input name="brand" defaultValue={p?.brand ?? ''} placeholder="ex: Siemens, Schneider, Vendormilk" className={inputCls} />
       </Field>
       <Field label="Companie vânzătoare">
         <select name="vendorId" defaultValue={p?.vendorId ?? ''} className={inputCls}>
@@ -542,7 +555,8 @@ function ProductFields({ p, vendors, cats }: { p?: ProductFormValues; vendors: V
             .filter((v) => v.isActive || v.id === p?.vendorId)
             .map((v) => (
               <option key={v.id} value={v.id}>
-                {v.name}{v.isActive ? '' : ' (inactivă)'}
+                {v.name}
+                {v.isActive ? '' : ' (inactivă)'}
               </option>
             ))}
         </select>
@@ -562,7 +576,9 @@ function ProductFields({ p, vendors, cats }: { p?: ProductFormValues; vendors: V
           />
           <select name="currency" defaultValue={p?.currency ?? 'RON'} className={`${inputCls} !w-24 shrink-0`}>
             {CURRENCIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
+              <option key={c} value={c}>
+                {c}
+              </option>
             ))}
           </select>
         </div>
@@ -576,18 +592,18 @@ function ProductFields({ p, vendors, cats }: { p?: ProductFormValues; vendors: V
           name="specs"
           rows={4}
           defaultValue={specsToText(p?.specs)}
-          placeholder={'Tensiune alimentare: 24 V DC\nIntrări digitale: 14\nIeșiri digitale: 10'}
+          placeholder={'Tensiune alimentare: 24 V DC\nIntrări digitale: 14\nIeșiri digitale: 10\nGrad de protecție: IP20'}
           className={`${inputCls} font-mono text-xs`}
         />
       </Field>
 
-      <Field label={`Poze (max 2 MB fiecare, cel mult ${MAX_IMAGES})`} className="sm:col-span-2">
+      <Field label={`Poze (max 2 MB fiecare, cel mult ${MAX_IMAGES} în total)`} className="sm:col-span-2">
         <input
           type="file"
           name="images"
           accept="image/*"
           multiple
-          className="block w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-4 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-slate-800"
+          className="block w-full rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white file:transition file:duration-150 hover:file:bg-blue-700 active:file:scale-95"
         />
       </Field>
       <Field label="Sau URL-uri poze (separate prin virgulă)">
@@ -595,7 +611,7 @@ function ProductFields({ p, vendors, cats }: { p?: ProductFormValues; vendors: V
       </Field>
 
       {p?.id && (p.imageCount ?? 0) > 0 && (
-        <label className="flex items-center gap-2.5 text-sm text-slate-600 sm:col-span-2 lg:col-span-3">
+        <label className="flex items-center gap-2 text-sm text-slate-600 sm:col-span-2 lg:col-span-3">
           <input type="checkbox" name="removeImages" className="h-4 w-4 rounded border-slate-300" />
           Elimină pozele existente ({p.imageCount}) înainte să le adaug pe cele noi
         </label>
@@ -606,12 +622,12 @@ function ProductFields({ p, vendors, cats }: { p?: ProductFormValues; vendors: V
 
 function VendorFields({ v }: { v?: { name: string; cui: string | null; email: string | null; phone: string | null; website: string | null } }) {
   return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <Field label="Nume companie" className="sm:col-span-2 lg:col-span-1">
         <input name="name" required defaultValue={v?.name} placeholder="ex: Automatizări Industriale SRL" className={inputCls} />
       </Field>
       <Field label="CUI">
-        <input name="cui" defaultValue={v?.cui ?? ''} placeholder="RO12345678" className={`${inputCls} font-mono text-sm`} />
+        <input name="cui" defaultValue={v?.cui ?? ''} placeholder="RO12345678" className={`${inputCls} font-mono`} />
       </Field>
       <Field label="Website">
         <input name="website" defaultValue={v?.website ?? ''} placeholder="exemplu.ro" className={inputCls} />
@@ -642,18 +658,20 @@ function ConfirmDelete({
   if (disabled) return <p className="text-xs text-slate-500">{warning}</p>;
   return (
     <details className="relative">
-      <summary className={`inline-flex cursor-pointer list-none items-center rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100 [&::-webkit-details-marker]:hidden ${press}`}>
+      <summary
+        className={`inline-flex cursor-pointer list-none items-center rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 active:bg-red-200 [&::-webkit-details-marker]:hidden ${press}`}
+      >
         {label}
       </summary>
       <form
         action={action}
-        className="mt-2 space-y-3 rounded-xl border border-red-200 bg-white p-4 shadow-lg sm:absolute sm:bottom-full sm:left-0 sm:z-10 sm:mb-2 sm:w-80"
+        className="mt-2 space-y-2 rounded-xl border border-red-200 bg-white p-3 shadow-lg sm:absolute sm:bottom-full sm:left-0 sm:z-10 sm:mb-2 sm:w-72"
       >
         <p className="text-sm text-slate-700">{warning}</p>
         <input type="hidden" name="id" value={id} />
         <SubmitButton
           pendingText="Se șterge..."
-          className="w-full rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700"
+          className="w-full rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
         >
           Confirmă ștergerea
         </SubmitButton>
@@ -677,25 +695,25 @@ function CategoryRow({ c, level, tops, childCount }: { c: CatRow; level: 0 | 1; 
     <li>
       <details className="group">
         <summary
-          className={`flex cursor-pointer list-none items-center gap-4 py-4 pr-5 transition-colors hover:bg-slate-50 [&::-webkit-details-marker]:hidden ${level ? 'pl-12' : 'pl-5'} ${c.isActive ? '' : 'opacity-60'}`}
+          className={`flex cursor-pointer list-none items-center gap-3 py-3 pr-4 transition-colors hover:bg-slate-50 active:bg-slate-100 [&::-webkit-details-marker]:hidden ${level ? 'pl-10 sm:pl-12' : 'pl-4'} ${c.isActive ? '' : 'opacity-60'}`}
         >
           <div className="min-w-0 flex-1">
             <p className={`truncate text-sm text-slate-900 ${level ? 'font-medium' : 'font-semibold'}`}>
-              {level ? <span className="mr-2 text-slate-300">└</span> : null}
+              {level ? <span className="mr-1.5 text-slate-300">└</span> : null}
               {c.name}
             </p>
           </div>
-          <span className="hidden shrink-0 text-sm text-slate-500 sm:block">
+          <span className="hidden shrink-0 text-sm text-slate-600 sm:block">
             {c._count.products} {c._count.products === 1 ? 'produs' : 'produse'}
           </span>
           <ActiveChip active={c.isActive} on="Activă" off="Inactivă" />
           <Chevron />
         </summary>
 
-        <div className="space-y-6 border-t border-slate-100 bg-slate-50/50 px-5 py-6 sm:px-6">
-          <form action={updateCategory} className="space-y-6">
+        <div className="space-y-5 border-t border-slate-100 bg-slate-50/60 p-4 sm:p-5">
+          <form action={updateCategory} className="space-y-5">
             <input type="hidden" name="id" value={c.id} />
-            <div className="grid gap-5 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Nume categorie">
                 <input name="name" required defaultValue={c.name} className={inputCls} />
               </Field>
@@ -705,10 +723,12 @@ function CategoryRow({ c, level, tops, childCount }: { c: CatRow; level: 0 | 1; 
                   {tops
                     .filter((t) => t.id !== c.id)
                     .map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}</option>
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
                     ))}
                 </select>
-                {childCount > 0 && <p className="mt-1.5 text-xs text-slate-500">Are subcategorii, deci rămâne principală.</p>}
+                {childCount > 0 && <p className="mt-1 text-xs text-slate-500">Are subcategorii, deci rămâne principală.</p>}
               </Field>
               <Field label="Ordine de afișare">
                 <input name="sortOrder" type="number" defaultValue={c.sortOrder} className={inputCls} />
@@ -721,7 +741,7 @@ function CategoryRow({ c, level, tops, childCount }: { c: CatRow; level: 0 | 1; 
             </div>
           </form>
 
-          <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">
             <form action={toggleCategory}>
               <input type="hidden" name="id" value={c.id} />
               <input type="hidden" name="active" value={String(!c.isActive)} />
@@ -763,6 +783,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
   const flashErr = sp.eroare ? FLASH_ERR[sp.eroare] : null;
   const nou = sp.nou === '1';
 
+  // Categoriile sunt puține: le luăm pe toate, pentru selecturi, filtre și arborele din tab
   const [categoryRows, vendors, totalProducts, activeProducts] = await Promise.all([
     db.category.findMany({
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -786,6 +807,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
     .sort((a, b) => a.label.localeCompare(b.label, 'ro'));
 
   const catFilter = sp.cat && catById.has(sp.cat) ? sp.cat : '';
+  // Filtrul pe o categorie principală include și subcategoriile ei
   const catFilterIds = catFilter
     ? [catFilter, ...categoryRows.filter((c) => c.parentId === catFilter).map((c) => c.id)]
     : [];
@@ -837,7 +859,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
       href={key === 'produse' ? BASE : `${BASE}?tab=${key}`}
       aria-current={tab === key ? 'page' : undefined}
       className={
-        `whitespace-nowrap rounded-lg px-5 py-2.5 text-sm font-medium transition ${press} ` +
+        `whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition duration-150 active:scale-95 ` +
         (tab === key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')
       }
     >
@@ -849,7 +871,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <main className="mx-auto max-w-6xl space-y-8 p-4 sm:p-6 lg:p-8">
+      <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader
           back={{ href: '/admin', label: 'Înapoi la administrare' }}
           title="Catalog produse"
@@ -862,29 +884,32 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
         />
 
         {flashOk && (
-          <p role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3.5 text-sm font-medium text-emerald-800">
+          <p role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
             {flashOk}
           </p>
         )}
         {flashErr && (
-          <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-5 py-3.5 text-sm font-medium text-red-800">
+          <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
             {flashErr}
           </p>
         )}
 
-        {/* KPI */}
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 sm:grid-cols-4">
-          {kpis.map(([label, value]) => (
-            <div key={label} className="bg-white px-6 py-5">
+        {/* Indicatori */}
+        <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border border-slate-200 bg-white sm:grid-cols-4 sm:divide-x sm:divide-slate-200">
+          {kpis.map(([label, value], i) => (
+            <div
+              key={label}
+              className={`px-5 py-4 ${i % 2 === 1 ? 'border-l border-slate-200 sm:border-l-0' : ''} ${i > 1 ? 'border-t border-slate-200 sm:border-t-0' : ''}`}
+            >
               <dt className="text-xs font-medium text-slate-500">{label}</dt>
-              <dd className="mt-1.5 text-3xl font-semibold tabular-nums tracking-tight text-slate-900">{value}</dd>
+              <dd className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-slate-900">{value}</dd>
             </div>
           ))}
         </dl>
 
-        {/* Tabs */}
+        {/* Secțiuni */}
         <nav aria-label="Secțiuni" className="max-w-full overflow-x-auto">
-          <div className="inline-flex rounded-xl bg-slate-100 p-1">
+          <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
             {tabLink('produse', 'Produse')}
             {tabLink('categorii', 'Categorii')}
             {tabLink('companii', 'Companii vânzătoare')}
@@ -895,19 +920,19 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
         {tab === 'produse' && (
           <>
             {categoryRows.length === 0 ? (
-              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
                 <p className="font-semibold">Adaugă mai întâi categoriile catalogului</p>
-                <p className="mt-1 text-amber-800">Fiecare produs trebuie să aparțină unei categorii.</p>
+                <p className="mt-1">Fiecare produs trebuie să aparțină unei categorii.</p>
                 <Link
                   href={`${BASE}?tab=categorii`}
-                  className={`mt-4 inline-flex rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-amber-700 ${press}`}
+                  className={`mt-3 inline-flex rounded-xl bg-amber-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-amber-700 ${press}`}
                 >
                   Mergi la Categorii
                 </Link>
               </div>
             ) : (
               <NewPanel title="Produs nou" hint="Adaugă un produs în catalog" open={totalProducts === 0 || nou}>
-                <form action={createProduct} className="space-y-6">
+                <form action={createProduct} className="space-y-5">
                   <ProductFields vendors={vendors} cats={catOpts} />
                   <div className="flex justify-end">
                     <SubmitButton pendingText="Se publică..." className={`${btn.primary} w-full justify-center sm:w-auto`}>
@@ -919,19 +944,23 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
             )}
 
             {/* Filtre */}
-            <form method="get" className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto]">
+            <form method="get" className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_auto]">
               <input name="q" defaultValue={q} placeholder="Caută după nume, SKU sau brand" aria-label="Caută" className={inputCls} />
               <select name="cat" defaultValue={catFilter} aria-label="Categorie" className={inputCls}>
                 <option value="">Toate categoriile</option>
                 {catOpts.map((c) => (
-                  <option key={c.id} value={c.id}>{c.label}</option>
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
                 ))}
               </select>
               <select name="vendor" defaultValue={vendorFilter} aria-label="Companie" className={inputCls}>
                 <option value="">Toate companiile</option>
                 <option value="none">Vendormilk (implicit)</option>
                 {vendors.map((v) => (
-                  <option key={v.id} value={v.id}>{v.name}</option>
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
                 ))}
               </select>
               <select name="status" defaultValue={status} aria-label="Stare" className={inputCls}>
@@ -940,20 +969,24 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
                 <option value="hidden">Ascunse</option>
               </select>
               <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
+                {/* Formular GET (nu server action), deci doar animație la apăsare */}
                 <button type="submit" className={`${btn.secondary} flex-1 justify-center ${press}`}>
                   Filtrează
                 </button>
                 {hasFilters && (
-                  <Link href={BASE} className={`inline-flex items-center rounded-xl px-3 text-sm font-medium text-slate-600 hover:text-slate-900 ${press}`}>
+                  <Link
+                    href={BASE}
+                    className={`inline-flex items-center rounded-xl px-3 text-sm font-medium text-slate-600 hover:text-slate-900 ${press}`}
+                  >
                     Resetează
                   </Link>
                 )}
               </div>
             </form>
 
-            {/* Listă produse */}
-            <section aria-label="Produse" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="hidden grid-cols-[3.5rem_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_8rem_6rem_1.25rem] gap-4 border-b border-slate-100 bg-slate-50 px-5 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 md:grid">
+            {/* Listă */}
+            <section aria-label="Produse" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <div className="hidden grid-cols-[3rem_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_8rem_5.5rem_1rem] gap-4 border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-xs font-medium text-slate-500 md:grid">
                 <span />
                 <span>Produs</span>
                 <span>Categorie</span>
@@ -964,7 +997,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
               </div>
 
               {products.length === 0 ? (
-                <p className="p-10 text-center text-sm text-slate-500">
+                <p className="p-8 text-center text-sm text-slate-500">
                   {hasFilters ? 'Niciun produs nu se potrivește filtrelor.' : 'Nu există produse în catalog încă.'}
                 </p>
               ) : (
@@ -973,23 +1006,26 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
                     <li key={p.id}>
                       <details className="group">
                         <summary
-                          className={`flex cursor-pointer list-none items-center gap-4 px-5 py-4 transition-colors hover:bg-slate-50 md:grid md:grid-cols-[3.5rem_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_8rem_6rem_1.25rem] md:gap-4 [&::-webkit-details-marker]:hidden ${p.isActive ? '' : 'opacity-60'}`}
+                          className={`flex cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 active:bg-slate-100 md:grid md:grid-cols-[3rem_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_8rem_5.5rem_1rem] md:gap-4 [&::-webkit-details-marker]:hidden ${p.isActive ? '' : 'opacity-60'}`}
                         >
                           {p.images?.[0] ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={p.images[0]} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 object-cover" />
                           ) : (
-                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[10px] font-medium text-slate-400">
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[10px] text-slate-400">
                               Foto
                             </div>
                           )}
 
                           <div className="min-w-0 flex-1 md:flex-none">
                             <p className="truncate text-sm font-semibold text-slate-900">{p.name}</p>
-                            <p className="mt-0.5 truncate text-xs text-slate-500">
+                            <p className="truncate text-xs text-slate-500">
                               <span className="font-mono">{p.sku}</span>
                               {p.brand ? ` · ${p.brand}` : ''}
-                              <span className="md:hidden"> · {labelOf(p.categoryId)}</span>
+                              <span className="md:hidden">
+                                {' · '}
+                                {labelOf(p.categoryId)}
+                              </span>
                             </p>
                           </div>
 
@@ -1006,8 +1042,8 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
                           <Chevron />
                         </summary>
 
-                        <div className="space-y-6 border-t border-slate-100 bg-slate-50/50 px-5 py-6 sm:px-6">
-                          <form action={updateProduct} className="space-y-6">
+                        <div className="space-y-5 border-t border-slate-100 bg-slate-50/60 p-4 sm:p-5">
+                          <form action={updateProduct} className="space-y-5">
                             <input type="hidden" name="id" value={p.id} />
                             <ProductFields
                               vendors={vendors}
@@ -1033,7 +1069,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
                             </div>
                           </form>
 
-                          <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
+                          <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">
                             <form action={toggleActive}>
                               <input type="hidden" name="id" value={p.id} />
                               <input type="hidden" name="active" value={String(!p.isActive)} />
@@ -1065,12 +1101,12 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
         {tab === 'categorii' && (
           <>
             {categoryRows.length === 0 && (
-              <div className="rounded-2xl border border-blue-200 bg-blue-50 p-6">
+              <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5">
                 <p className="text-sm font-semibold text-blue-900">Pornește rapid cu categorii pentru automatizări</p>
                 <p className="mt-1 text-sm text-blue-800">
                   Adaugă un set recomandat (PLC, senzori, actuatoare, variatoare, HMI, surse, tablouri, cabluri și altele), pe care îl poți modifica după aceea.
                 </p>
-                <form action={seedStarterCategories} className="mt-4">
+                <form action={seedStarterCategories} className="mt-3">
                   <SubmitButton pendingText="Se adaugă categoriile..." className={btn.primary}>
                     Adaugă categoriile recomandate
                   </SubmitButton>
@@ -1079,8 +1115,8 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
             )}
 
             <NewPanel title="Categorie nouă" hint="Categorie principală sau subcategorie" open={categoryRows.length === 0 || nou}>
-              <form action={createCategory} className="space-y-6">
-                <div className="grid gap-5 sm:grid-cols-2">
+              <form action={createCategory} className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Nume categorie">
                     <input name="name" required placeholder="ex: Variatoare de frecvență" className={inputCls} />
                   </Field>
@@ -1088,7 +1124,9 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
                     <select name="parentId" defaultValue="" className={inputCls}>
                       <option value="">— Categorie principală —</option>
                       {tops.map((t) => (
-                        <option key={t.id} value={t.id}>{t.name}</option>
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
                       ))}
                     </select>
                   </Field>
@@ -1102,7 +1140,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
             </NewPanel>
 
             {categoryRows.length > 0 && (
-              <section aria-label="Categorii" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <section aria-label="Categorii" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 <ul className="divide-y divide-slate-100">
                   {tops.map((t) => (
                     <li key={t.id}>
@@ -1124,7 +1162,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
         {tab === 'companii' && (
           <>
             <NewPanel title="Companie nouă" hint="Adaugă o companie care vinde produse în catalog" open={vendors.length === 0 || nou}>
-              <form action={createVendor} className="space-y-6">
+              <form action={createVendor} className="space-y-5">
                 <VendorFields />
                 <div className="flex justify-end">
                   <SubmitButton pendingText="Se adaugă..." className={`${btn.primary} w-full justify-center sm:w-auto`}>
@@ -1134,9 +1172,9 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
               </form>
             </NewPanel>
 
-            <section aria-label="Companii" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <section aria-label="Companii" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
               {vendorRows.length === 0 ? (
-                <p className="p-10 text-center text-sm text-slate-500">
+                <p className="p-8 text-center text-sm text-slate-500">
                   Nu ai adăugat nicio companie încă. Produsele fără companie sunt afișate ca vândute de Vendormilk.
                 </p>
               ) : (
@@ -1145,23 +1183,23 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
                     <li key={v.id}>
                       <details className="group">
                         <summary
-                          className={`flex cursor-pointer list-none items-center gap-4 px-5 py-4 transition-colors hover:bg-slate-50 [&::-webkit-details-marker]:hidden ${v.isActive ? '' : 'opacity-60'}`}
+                          className={`flex cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50 active:bg-slate-100 [&::-webkit-details-marker]:hidden ${v.isActive ? '' : 'opacity-60'}`}
                         >
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-slate-900">{v.name}</p>
-                            <p className="mt-0.5 truncate text-xs text-slate-500">
+                            <p className="truncate text-xs text-slate-500">
                               {[v.cui ? `CUI ${v.cui}` : null, v.email, v.phone].filter(Boolean).join(' · ') || 'Fără date de contact'}
                             </p>
                           </div>
-                          <span className="hidden shrink-0 text-sm text-slate-500 sm:block">
+                          <span className="hidden shrink-0 text-sm text-slate-600 sm:block">
                             {v._count.products} {v._count.products === 1 ? 'produs' : 'produse'}
                           </span>
                           <ActiveChip active={v.isActive} on="Activă" off="Inactivă" />
                           <Chevron />
                         </summary>
 
-                        <div className="space-y-6 border-t border-slate-100 bg-slate-50/50 px-5 py-6 sm:px-6">
-                          <form action={updateVendor} className="space-y-6">
+                        <div className="space-y-5 border-t border-slate-100 bg-slate-50/60 p-4 sm:p-5">
+                          <form action={updateVendor} className="space-y-5">
                             <input type="hidden" name="id" value={v.id} />
                             <VendorFields v={v} />
                             <div className="flex justify-end">
@@ -1171,7 +1209,7 @@ export default async function AdminProdusePage({ searchParams }: { searchParams:
                             </div>
                           </form>
 
-                          <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
+                          <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">
                             <form action={toggleVendor}>
                               <input type="hidden" name="id" value={v.id} />
                               <input type="hidden" name="active" value={String(!v.isActive)} />
