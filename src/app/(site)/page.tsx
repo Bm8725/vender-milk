@@ -356,6 +356,12 @@ async function NetworkSection() {
   }).format(new Date());
   const hasMap = Boolean(process.env.NEXT_PUBLIC_MAPBOX_TOKEN || process.env.MAPBOX_TOKEN);
 
+  // Marginile hărții se topesc în fundalul paginii (fără chenar). Pe desktop harta se topește mai mult spre text.
+  const fadeMobile =
+    'linear-gradient(to right,transparent,#000 10%,#000 90%,transparent),linear-gradient(to bottom,transparent,#000 16%,#000 84%,transparent)';
+  const fadeDesktop =
+    'linear-gradient(to right,transparent,#000 32%,#000 90%,transparent),linear-gradient(to bottom,transparent,#000 12%,#000 88%,transparent)';
+
   // Când treci cu mouse-ul (sau atingi) un automat din listă, punctul lui de pe hartă se mărește. Doar CSS.
   const hoverCss = devices
     .map(
@@ -364,19 +370,21 @@ async function NetworkSection() {
     )
     .join('');
 
+  const css =
+    `.vm-netmap{-webkit-mask-image:${fadeMobile};-webkit-mask-composite:source-in;mask-image:${fadeMobile};mask-composite:intersect}` +
+    `@media (min-width:1024px){.vm-netmap{-webkit-mask-image:${fadeDesktop};mask-image:${fadeDesktop}}}` +
+    hoverCss;
+
   return (
     <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6 sm:pb-28 lg:px-8" aria-labelledby="retea-title">
       <Reveal dir="scale">
-        <div
-          id="net"
-          className="relative overflow-hidden rounded-3xl bg-white shadow-xl shadow-pink-900/5 ring-1 ring-pink-100 lg:min-h-[30rem]"
-        >
-          {hoverCss && <style dangerouslySetInnerHTML={{ __html: hoverCss }} />}
+        <div id="net" className="relative lg:min-h-[32rem]">
+          <style dangerouslySetInnerHTML={{ __html: css }} />
 
           {/* Text */}
-          <div className="relative z-10 px-6 pb-2 pt-10 sm:px-10 sm:pt-12 lg:flex lg:min-h-[30rem] lg:w-[46%] lg:flex-col lg:justify-center lg:py-14 lg:pr-0">
+          <div className="relative z-10 lg:flex lg:min-h-[32rem] lg:w-[44%] lg:flex-col lg:justify-center">
             <p className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-pink-600">
-              <Icon name="map" className="h-4 w-4" /> Rețeaua Vender-MLK
+              <Icon name="map" className="h-4 w-4" /> Rețeaua vendormilk
             </p>
             <h2 id="retea-title" className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
               Găsește lapte proaspăt lângă tine
@@ -400,16 +408,16 @@ async function NetworkSection() {
                 </p>
 
                 {shown.length > 0 && (
-                  <ul className="mt-5 max-w-md space-y-2.5">
+                  <ul className="mt-5 grid gap-2.5 sm:grid-cols-3 lg:max-w-md lg:grid-cols-1">
                     {shown.map((d) => (
-                      <li key={d.id}>
+                      <li key={d.id} className="min-w-0">
                         <Link
                           id={`nrow-${d.id}`}
                           href={`/retea#automat-${d.id.slice(0, 8)}`}
-                          className="group flex items-center justify-between gap-3 rounded-xl bg-white/80 px-4 py-3 shadow-sm ring-1 ring-pink-100 backdrop-blur transition hover:-translate-y-0.5 hover:ring-pink-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
+                          className="group flex h-full items-center justify-between gap-3 rounded-xl bg-white/80 px-4 py-3 shadow-sm ring-1 ring-pink-100 backdrop-blur transition hover:-translate-y-0.5 hover:ring-pink-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500"
                         >
                           <span className="flex min-w-0 items-center gap-3">
-                            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-pink-500" aria-hidden="true" />
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-blue-500" aria-hidden="true" />
                             <span className="min-w-0">
                               <span className="block truncate text-sm font-semibold text-slate-900">{d.name}</span>
                               {d.city && <span className="block truncate text-xs text-slate-500">{d.city}</span>}
@@ -428,70 +436,65 @@ async function NetworkSection() {
 
             <Link
               href="/retea"
-              className="group mt-8 inline-flex w-fit items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-3.5 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-pink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2"
+              className="group mt-8 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-3.5 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-pink-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2 sm:w-fit"
             >
               Deschide harta live <Icon name="arrow" className="h-4 w-4 transition group-hover:translate-x-1" />
             </Link>
           </div>
 
-          {/* Harta din fundal: pe mobil sub text, pe desktop în dreapta, topită în card */}
+          {/* Harta: pe mobil sub text, pe desktop în dreapta, topită în fundalul paginii */}
           <div
             aria-hidden="true"
-            className="relative mt-4 aspect-[1000/640] w-full lg:absolute lg:right-0 lg:top-1/2 lg:mt-0 lg:w-[66%] lg:-translate-y-1/2"
+            className="relative mt-6 aspect-[1000/640] w-full sm:mx-auto sm:max-w-3xl lg:absolute lg:right-0 lg:top-1/2 lg:mx-0 lg:mt-0 lg:w-[68%] lg:max-w-none lg:-translate-y-1/2"
           >
-            {hasMap ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src="/api/retea-fundal"
-                alt=""
-                width={1000}
-                height={640}
-                loading="lazy"
-                decoding="async"
-                className="absolute inset-0 h-full w-full select-none object-fill grayscale"
-              />
-            ) : (
-              <div className="absolute inset-0 bg-gradient-to-br from-pink-50 to-white" />
-            )}
-
-            {/* Tentă roz foarte ușoară peste harta alb-gri */}
-            <div className="pointer-events-none absolute inset-0 bg-pink-300/25 mix-blend-multiply" />
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{ background: 'radial-gradient(60% 60% at 62% 45%, rgba(244,114,182,0.14), transparent 70%)' }}
-            />
-
-            {/* Pe mobil: harta se topește sub text */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-white to-transparent lg:hidden" />
-
-            {/* Automatele reale */}
-            {devices.slice(0, 40).map((d, i) => (
-              <span
-                key={d.id}
-                id={`pin-${d.id}`}
-                className="absolute -ml-1.5 -mt-1.5 h-3 w-3 transition-transform duration-300"
-                style={{ left: `${d.left}%`, top: `${d.top}%` }}
-              >
-                {d.online && i < 12 && (
-                  <span className="vm-ring absolute -inset-2 rounded-full bg-pink-400/50" style={{ animationDelay: `${i * 280}ms` }} />
-                )}
-                <span
-                  className={`relative block h-3 w-3 rounded-full ring-[3px] ring-white ${
-                    d.online ? 'bg-pink-500 shadow-[0_0_0_4px_rgba(244,114,182,0.25)]' : 'bg-slate-400'
-                  }`}
+            {/* Imaginea hărții, cu marginile topite */}
+            <div className="vm-netmap absolute inset-0">
+              {hasMap ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src="/api/retea-fundal"
+                  alt=""
+                  width={1000}
+                  height={640}
+                  loading="lazy"
+                  decoding="async"
+                  className="absolute inset-0 h-full w-full select-none object-fill grayscale"
                 />
-              </span>
-            ))}
+              ) : (
+                <div className="absolute inset-0 bg-gradient-to-br from-pink-50 to-white" />
+              )}
+              {/* Tentă roz foarte ușoară peste harta alb-gri */}
+              <div className="pointer-events-none absolute inset-0 bg-pink-300/25 mix-blend-multiply" />
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{ background: 'radial-gradient(60% 60% at 62% 45%, rgba(244,114,182,0.14), transparent 70%)' }}
+              />
+            </div>
+
+            {/* Automatele reale: strat separat, ca să nu fie topite de margini */}
+            <div className="absolute inset-0">
+              {devices.slice(0, 40).map((d, i) => (
+                <span
+                  key={d.id}
+                  id={`pin-${d.id}`}
+                  className="absolute -ml-1.5 -mt-1.5 h-3 w-3 transition-transform duration-300 sm:-ml-2 sm:-mt-2 sm:h-4 sm:w-4"
+                  style={{ left: `${d.left}%`, top: `${d.top}%` }}
+                >
+                  {d.online && i < 12 && (
+                    <span className="vm-ring absolute -inset-2 rounded-full bg-blue-400/50" style={{ animationDelay: `${i * 280}ms` }} />
+                  )}
+                  <span
+                    className={`relative block h-full w-full rounded-full ring-[3px] ring-white ${
+                      d.online ? 'bg-blue-500 shadow-[0_0_0_4px_rgba(59,130,246,0.22)]' : 'bg-slate-400'
+                    }`}
+                  />
+                </span>
+              ))}
+            </div>
           </div>
 
-          {/* Topirea în card: harta dispare spre text (desktop) și spre text (mobil) */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 hidden w-[62%] bg-gradient-to-r from-white from-45% via-white/80 to-transparent lg:block"
-          />
-
           {hasMap && (
-            <p className="absolute bottom-2 right-3 z-10 text-[10px] text-slate-500">
+            <p className="absolute bottom-0 right-1 z-10 text-[10px] text-slate-500">
               <a href="https://www.mapbox.com/about/maps/" target="_blank" rel="noopener noreferrer" className="hover:underline">
                 © Mapbox
               </a>{' '}
